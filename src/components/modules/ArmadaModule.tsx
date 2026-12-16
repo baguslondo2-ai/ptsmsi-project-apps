@@ -1,0 +1,478 @@
+import React, { useMemo, useState } from 'react';
+import { Car, Eye, Loader2, Plus, Wrench, X } from 'lucide-react';
+import { apiFetch } from '../../lib/api';
+import type { AppDataset, UserProfile } from '../../types';
+import { NAMA_BULAN, formatRupiah, formatTanggal } from '../../utils/format';
+import { FeatureHeader } from '../FeatureHeader';
+import { ReceiptUpload } from '../ReceiptUpload';
+import { StatusLabel } from '../StatusLabel';
+
+interface ArmadaModuleProps {
+  data: AppDataset;
+  token: string;
+  user: UserProfile;
+  onRefresh: () => Promise<void>;
+}
+
+export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
+  data,
+  token,
+  user,
+  onRefresh,
+}) => {
+  const canAddUnit = user.role !== 'supervisor';
+  const now = new Date();
+  const [bulan, setBulan] = useState(now.getMonth() + 1);
+  const [tahun, setTahun] = useState(now.getFullYear());
+
+  const [showAddUnit, setShowAddUnit] = useState(false);
+  const [kodeUnit, setKodeUnit] = useState('');
+  const [namaUnit, setNamaUnit] = useState('');
+  const [jenisUnit, setJenisUnit] = useState<'Kendaraan Operasional' | 'Alat Kerja Jaringan'>('Kendaraan Operasional');
+  const [platNomor, setPlatNomor] = useState('');
+  const [pemegang, setPemegang] = useState('');
+
+  const [showAddServis, setShowAddServis] = useState(false);
+  const [srvTanggal, setSrvTanggal] = useState(now.toISOString().slice(0, 10));
+  const [srvArmadaId, setSrvArmadaId] = useState(data.armada[0]?.id || '');
+  const [srvJenis, setSrvJenis] = useState('');
+  const [srvBengkel, setSrvBengkel] = useState('');
+  const [srvBiaya, setSrvBiaya] = useState('');
+  const [srvKondisi, setSrvKondisi] = useState<'Baik' | 'Perlu Servis' | 'Dalam Perbaikan'>('Baik');
+  const [srvRekeningId, setSrvRekeningId] = useState(data.rekening[0]?.id || '');
+  const [srvKet, setSrvKet] = useState('');
+  const [srvNota, setSrvNota] = useState<string | undefined>(undefined);
+
+  const [notaPreview, setNotaPreview] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const monthPrefix = `${tahun}-${String(bulan).padStart(2, '0')}`;
+
+  const rekapPerUnit = useMemo(() => {
+    return data.armada.map((unit) => {
+      const servisBulan = data.servis_armada.filter(
+        (s) => s.armada_id === unit.id && s.tanggal.startsWith(monthPrefix)
+      );
+      const totalBiaya = servisBulan.reduce((acc, s) => acc + s.biaya, 0);
+      return { unit, count: servisBulan.length, totalBiaya };
+    });
+  }, [data.armada, data.servis_armada, monthPrefix]);
+
+  const handleAddUnit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await apiFetch('/api/armada', {
+        method: 'POST',
+        token,
+        body: {
+          kode_unit: kodeUnit,
+          nama_unit: namaUnit,
+          jenis: jenisUnit,
+          plat_nomor: platNomor,
+          pemegang,
+          kondisi: 'Baik',
+        },
+      });
+      setKodeUnit('');
+      setNamaUnit('');
+      setPlatNomor('');
+      setPemegang('');
+      setShowAddUnit(false);
+      await onRefresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAddServis = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      await apiFetch('/api/servis-armada', {
+        method: 'POST',
+        token,
+        body: {
+          tanggal: srvTanggal,
+          armada_id: srvArmadaId || data.armada[0]?.id,
+          jenis_servis: srvJenis,
+          bengkel_vendor: srvBengkel,
+          biaya: Number(srvBiaya),
+          keterangan: srvKet,
+          foto_nota_url: srvNota,
+          rekening_id: user.role === 'supervisor' ? undefined : srvRekeningId || undefined,
+          kondisi_terbaru: srvKondisi,
+        },
+      });
+      setSrvJenis('');
+      setSrvBengkel('');
+      setSrvBiaya('');
+      setSrvKet('');
+      setSrvNota(undefined);
+      setShowAddServis(false);
+      await onRefresh();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <FeatureHeader
+        icon={Car}
+        title="Perawatan Armada & Alat Kerja Jaringan"
+        subtitle="Master kendaraan operasional, peralatan kerja PLN, riwayat servis & rekap biaya bulanan"
+        user={user}
+      />
+
+      {/* Toolbar Aksi */}
+      <div className="maroon-frame-3d">
+        <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs font-bold text-slate-600">
+            {data.armada.length} unit terdaftar · {data.servis_armada.length} riwayat perawatan
+          </p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {canAddUnit && (
+              <button
+                type="button"
+                onClick={() => setShowAddUnit((s) => !s)}
+                className="btn-neu min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              >
+                <Car className="w-4 h-4 text-[#8B0000] shrink-0" />
+                <span>Tambah Unit</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowAddServis((s) => !s)}
+              className="btn-maroon-3d min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 shrink-0" />
+              <span>Catat Servis / Perawatan</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Form Tambah Unit Armada */}
+      {showAddUnit && canAddUnit && (
+        <div className="maroon-frame-3d">
+          <form onSubmit={handleAddUnit} className="neu-surface p-5 space-y-4">
+            <h3 className="text-sm font-bold text-slate-900">Tambah Kendaraan / Alat Kerja Baru</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Kode Unit</label>
+                <input
+                  type="text"
+                  required
+                  value={kodeUnit}
+                  onChange={(e) => setKodeUnit(e.target.value)}
+                  placeholder="ARM-03 / ALT-02"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Nama Kendaraan / Alat</label>
+                <input
+                  type="text"
+                  required
+                  value={namaUnit}
+                  onChange={(e) => setNamaUnit(e.target.value)}
+                  placeholder="Truk Skylift 14m / Earth Tester"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Kategori Unit</label>
+                <select
+                  value={jenisUnit}
+                  onChange={(e) => setJenisUnit(e.target.value as 'Kendaraan Operasional' | 'Alat Kerja Jaringan')}
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                >
+                  <option value="Kendaraan Operasional">Kendaraan Operasional</option>
+                  <option value="Alat Kerja Jaringan">Alat Kerja Jaringan</option>
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Nomor Polisi / Seri</label>
+                <input
+                  type="text"
+                  value={platNomor}
+                  onChange={(e) => setPlatNomor(e.target.value)}
+                  placeholder="B 9901 SMS"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Penanggung Jawab</label>
+                <input
+                  type="text"
+                  value={pemegang}
+                  onChange={(e) => setPemegang(e.target.value)}
+                  placeholder="Nama driver / teknisi"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+            </div>
+            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowAddUnit(false)} className="btn-neu px-4 py-2 text-xs font-bold cursor-pointer">
+                Batal
+              </button>
+              <button type="submit" disabled={submitting} className="btn-maroon-3d px-5 py-2 text-xs font-bold cursor-pointer">
+                Simpan Unit
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Form Catat Servis */}
+      {showAddServis && (
+        <div className="maroon-frame-3d">
+          <form onSubmit={handleAddServis} className="neu-surface p-5 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Catat Riwayat Servis &amp; Nota Bengkel</h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Tanggal Servis</label>
+                <input
+                  type="date"
+                  required
+                  value={srvTanggal}
+                  onChange={(e) => setSrvTanggal(e.target.value)}
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Pilih Unit Armada / Alat</label>
+                <select
+                  required
+                  value={srvArmadaId}
+                  onChange={(e) => setSrvArmadaId(e.target.value)}
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                >
+                  {data.armada.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.kode_unit} — {a.nama_unit}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Jenis Servis / Perbaikan</label>
+                <input
+                  type="text"
+                  required
+                  value={srvJenis}
+                  onChange={(e) => setSrvJenis(e.target.value)}
+                  placeholder="Ganti oli & servis rem"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Bengkel / Vendor</label>
+                <input
+                  type="text"
+                  required
+                  value={srvBengkel}
+                  onChange={(e) => setSrvBengkel(e.target.value)}
+                  placeholder="Auto2000 / Bengkel Resmi"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Biaya (Rp)</label>
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={srvBiaya}
+                  onChange={(e) => setSrvBiaya(e.target.value)}
+                  placeholder="850000"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Update Kondisi Unit</label>
+                <select
+                  value={srvKondisi}
+                  onChange={(e) => setSrvKondisi(e.target.value as 'Baik' | 'Perlu Servis' | 'Dalam Perbaikan')}
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                >
+                  <option value="Baik">Baik (Siap Operasi)</option>
+                  <option value="Perlu Servis">Perlu Servis Lanjutan</option>
+                  <option value="Dalam Perbaikan">Dalam Perbaikan</option>
+                </select>
+              </div>
+
+              {user.role !== 'supervisor' && (
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-600">Rekening Pembayaran</label>
+                  <select
+                    value={srvRekeningId}
+                    onChange={(e) => setSrvRekeningId(e.target.value)}
+                    className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  >
+                    <option value="">Catat Saja (Tanpa Potong Kas)</option>
+                    {data.rekening.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.nama_bank} ({formatRupiah(r.saldo_berjalan)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Keterangan Tambahan</label>
+                <input
+                  type="text"
+                  value={srvKet}
+                  onChange={(e) => setSrvKet(e.target.value)}
+                  placeholder="Detail suku cadang..."
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+
+              <div>
+                <ReceiptUpload
+                  token={token}
+                  value={srvNota}
+                  onChange={setSrvNota}
+                  label="Foto Nota Bengkel"
+                />
+              </div>
+            </div>
+
+            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setShowAddServis(false)} className="btn-neu px-4 py-2 text-xs font-bold cursor-pointer">
+                Batal
+              </button>
+              <button type="submit" disabled={submitting} className="btn-maroon-3d px-5 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
+                {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Simpan Catatan Servis</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Rekap Biaya Perawatan per Unit per Bulan */}
+      <div className="maroon-frame-3d">
+        <div className="neu-surface p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Rekap Unit &amp; Biaya Perawatan · {NAMA_BULAN[bulan - 1]} {tahun}
+              </h3>
+              <p className="text-xs text-slate-500">Status kesiapan armada &amp; total biaya servis bulan ini</p>
+            </div>
+            <div className="neu-inset px-3.5 py-2 flex items-center gap-2 self-start">
+              <select value={bulan} onChange={(e) => setBulan(Number(e.target.value))} className="bg-transparent text-xs font-bold outline-none">
+                {NAMA_BULAN.map((n, i) => (
+                  <option key={n} value={i + 1}>{n}</option>
+                ))}
+              </select>
+              <select value={tahun} onChange={(e) => setTahun(Number(e.target.value))} className="bg-transparent text-xs font-bold font-mono-num outline-none">
+                {[tahun - 1, tahun, tahun + 1].map((y) => (
+                  <option key={y} value={y}>{y}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {rekapPerUnit.map(({ unit, count, totalBiaya }) => (
+              <div key={unit.id} className="neu-surface-sm h-full p-4 flex flex-col justify-between gap-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-mono-num font-bold text-[#8B0000]">
+                      {unit.kode_unit} · {unit.plat_nomor}
+                    </p>
+                    <p className="text-sm font-bold text-slate-900">{unit.nama_unit}</p>
+                    <p className="text-xs text-slate-500">
+                      {unit.jenis} · Pemegang: {unit.pemegang}
+                    </p>
+                  </div>
+                  <Wrench className="w-4 h-4 text-slate-400 shrink-0" />
+                </div>
+                <div className="pt-2 border-t border-slate-300/60 flex items-center justify-between">
+                  <StatusLabel status={unit.kondisi} />
+                  <div className="text-right">
+                    <p className="text-xs font-extrabold text-slate-900 font-mono-num">
+                      {formatRupiah(totalBiaya)}
+                    </p>
+                    <p className="text-[10px] text-slate-500">{count}x servis bulan ini</p>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Riwayat Servis */}
+      <div className="maroon-frame-3d">
+        <div className="neu-surface p-5 space-y-4">
+          <h3 className="text-base font-bold text-slate-900">Riwayat Servis &amp; Perawatan</h3>
+          <div className="divide-y divide-slate-300/50">
+            {data.servis_armada.map((srv) => (
+              <div key={srv.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5">
+                  <p className="text-xs text-slate-500 font-mono-num">
+                    {formatTanggal(srv.tanggal)} · <span className="font-sans font-semibold text-slate-700">{srv.bengkel_vendor}</span>
+                  </p>
+                  <p className="text-sm font-bold text-slate-900">
+                    {srv.nama_unit} — {srv.jenis_servis}
+                  </p>
+                  {srv.keterangan && <p className="text-xs text-slate-600">{srv.keterangan}</p>}
+                </div>
+                <div className="flex items-center gap-3 shrink-0">
+                  <span className="text-base font-extrabold text-[#8B0000] font-mono-num">
+                    {formatRupiah(srv.biaya)}
+                  </span>
+                  {srv.foto_nota_url && (
+                    <button
+                      type="button"
+                      onClick={() => setNotaPreview(srv.foto_nota_url!)}
+                      className="btn-neu px-3 py-1.5 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5 shrink-0" />
+                      <span>Nota</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {notaPreview && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setNotaPreview(null)}
+        >
+          <div className="neu-surface p-4 max-w-lg w-full space-y-3" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <h4 className="text-sm font-bold text-slate-900">Nota Bengkel / Perawatan</h4>
+              <button type="button" onClick={() => setNotaPreview(null)} className="btn-neu p-2">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <img src={notaPreview} alt="Nota Bengkel" className="w-full max-h-[70vh] object-contain rounded-xl" />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

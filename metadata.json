@@ -1,0 +1,6 @@
+{
+  "name": "Sistem Manajemen Keuangan & Operasional PT SMSI",
+  "description": "Sistem Manajemen Keuangan dan Operasional Vendor Jaringan PLN PT SMSI dengan Neumorphism 3D Merah Maroon, RBAC 5 Peran, Arus Kas Multi-Rekening, Approval Pengeluaran, Material, Armada, Payroll, dan Piutang.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

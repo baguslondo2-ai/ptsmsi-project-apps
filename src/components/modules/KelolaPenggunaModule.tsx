@@ -1,0 +1,724 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Loader2,
+  Save,
+  Shield,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
+} from 'lucide-react';
+import { apiFetch } from '../../lib/api';
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  OPERATIONAL_MODULES,
+  OPERATIONAL_ROLES,
+  ROLE_LABELS,
+  type ModuleId,
+  type OperationalModuleId,
+  type OperationalRole,
+  type UserProfile,
+  type UserRole,
+} from '../../types';
+import { formatTanggal } from '../../utils/format';
+import { FeatureHeader } from '../FeatureHeader';
+
+interface KelolaPenggunaModuleProps {
+  token: string;
+  user: UserProfile;
+  currentUserId: string;
+  onRbacSaved: (updated: Record<UserRole, ModuleId[]>) => void;
+  onUsersChanged: () => Promise<void>;
+}
+
+const MODULE_LABELS: Record<OperationalModuleId, string> = {
+  dashboard: 'Dashboard & Laporan',
+  arus_kas: 'Arus Kas Rekening',
+  pengeluaran: 'Pengeluaran & Approval',
+  makan_bbm: 'Uang Makan & BBM',
+  material: 'Material Jaringan',
+  armada: 'Armada & Alat Kerja',
+  payroll: 'Gaji & Payroll',
+  piutang: 'Piutang & Tempo',
+  dashboard_karyawan: 'Dashboard Karyawan',
+};
+
+export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
+  token,
+  user,
+  currentUserId,
+  onRbacSaved,
+  onUsersChanged,
+}) => {
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [rbacMatrix, setRbacMatrix] = useState<Record<UserRole, ModuleId[]>>(
+    structuredClone(DEFAULT_ROLE_PERMISSIONS)
+  );
+  const [loading, setLoading] = useState(true);
+  const [savingRbac, setSavingRbac] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Form tambah pengguna manual
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newNama, setNewNama] = useState('');
+  const [newEmail, setNewEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [newRole, setNewRole] = useState<UserRole>('supervisor');
+  const [newJabatan, setNewJabatan] = useState('');
+  const [newStatus, setNewStatus] = useState<'Aktif' | 'Nonaktif'>('Aktif');
+
+  // Pilihan role untuk antrean pending
+  const [pendingRoleChoice, setPendingRoleChoice] = useState<Record<string, UserRole>>({});
+
+  // Edit user modal/inline
+  const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
+  const [editNama, setEditNama] = useState('');
+  const [editJabatan, setEditJabatan] = useState('');
+  const [editRole, setEditRole] = useState<UserRole>('supervisor');
+  const [editStatus, setEditStatus] = useState<'Aktif' | 'Nonaktif'>('Aktif');
+
+  const fetchAll = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await apiFetch<{
+        users: UserProfile[];
+        role_permissions: Record<UserRole, ModuleId[]>;
+      }>('/api/users', { token });
+      setUsers(res.users);
+      if (res.role_permissions) {
+        setRbacMatrix(res.role_permissions);
+      }
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    fetchAll();
+  }, [fetchAll]);
+
+  const pendingUsers = useMemo(
+    () => users.filter((u) => u.status_akun === 'Pending'),
+    [users]
+  );
+
+  const managedUsers = useMemo(
+    () => users.filter((u) => u.status_akun !== 'Pending'),
+    [users]
+  );
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setFeedback(null);
+    setSubmitting(true);
+    try {
+      await apiFetch('/api/users', {
+        method: 'POST',
+        token,
+        body: {
+          nama_lengkap: newNama,
+          email: newEmail,
+          password: newPassword,
+          role: newRole,
+          jabatan: newJabatan || ROLE_LABELS[newRole],
+          status_akun: newStatus,
+        },
+      });
+      setNewNama('');
+      setNewEmail('');
+      setNewPassword('');
+      setNewJabatan('');
+      setShowAddForm(false);
+      setFeedback('Pengguna baru berhasil ditambahkan ke daftar.');
+      await fetchAll();
+      await onUsersChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePendingAction = async (userItem: UserProfile, action: 'APPROVE' | 'REJECT') => {
+    setError(null);
+    setFeedback(null);
+    setSubmitting(true);
+    try {
+      const chosenRole = pendingRoleChoice[userItem.id] || userItem.role || 'supervisor';
+      await apiFetch(`/api/users/${userItem.id}`, {
+        method: 'PATCH',
+        token,
+        body: {
+          action,
+          role: chosenRole,
+          jabatan: userItem.jabatan_diajukan || userItem.jabatan,
+        },
+      });
+      setFeedback(
+        action === 'APPROVE'
+          ? `Akun ${userItem.nama_lengkap} disetujui & diaktifkan sebagai ${ROLE_LABELS[chosenRole]}.`
+          : `Pendaftaran ${userItem.nama_lengkap} ditolak.`
+      );
+      await fetchAll();
+      await onUsersChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSaveEditUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setError(null);
+    setFeedback(null);
+    setSubmitting(true);
+    try {
+      await apiFetch(`/api/users/${editingUser.id}`, {
+        method: 'PATCH',
+        token,
+        body: {
+          nama_lengkap: editNama,
+          jabatan: editJabatan,
+          role: editRole,
+          status_akun: editStatus,
+        },
+      });
+      setEditingUser(null);
+      setFeedback(`Data pengguna ${editNama} berhasil diperbarui.`);
+      await fetchAll();
+      await onUsersChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleToggleQuickStatus = async (u: UserProfile) => {
+    setError(null);
+    setFeedback(null);
+    const nextStatus = u.status_akun === 'Aktif' ? 'Nonaktif' : 'Aktif';
+    try {
+      await apiFetch(`/api/users/${u.id}`, {
+        method: 'PATCH',
+        token,
+        body: { status_akun: nextStatus },
+      });
+      setFeedback(`Status akun ${u.nama_lengkap} diubah menjadi ${nextStatus}.`);
+      await fetchAll();
+      await onUsersChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  };
+
+  const toggleMatrixPermission = (role: OperationalRole, mod: OperationalModuleId) => {
+    setRbacMatrix((prev) => {
+      const current = prev[role] || [];
+      const exists = current.includes(mod);
+      const updated = exists
+        ? current.filter((m) => m !== mod)
+        : [...current, mod];
+      return {
+        ...prev,
+        [role]: updated,
+      };
+    });
+  };
+
+  const handleSaveRbac = async () => {
+    setError(null);
+    setFeedback(null);
+    setSavingRbac(true);
+    try {
+      const res = await apiFetch<{ role_permissions: Record<UserRole, ModuleId[]> }>('/api/rbac', {
+        method: 'PUT',
+        token,
+        body: { role_permissions: rbacMatrix },
+      });
+      setRbacMatrix(res.role_permissions);
+      onRbacSaved(res.role_permissions);
+      setFeedback('Konfigurasi matriks hak akses RBAC berhasil disimpan & diterapkan real-time.');
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSavingRbac(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <FeatureHeader
+        icon={Shield}
+        title="Kelola Pengguna & Pengaturan RBAC"
+        subtitle="Manajemen akun operasional, persetujuan pendaftaran baru, dan matriks hak akses modul"
+        user={user}
+      />
+
+      {/* Toolbar Aksi */}
+      <div className="maroon-frame-3d">
+        <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs font-bold text-slate-600">
+            {managedUsers.length} akun aktif/terkelola · {pendingUsers.length} menunggu persetujuan
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowAddForm((s) => !s)}
+            className="btn-maroon-3d min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+          >
+            <UserPlus className="w-4 h-4 shrink-0" />
+            <span>Tambah Pengguna Manual</span>
+          </button>
+        </div>
+      </div>
+
+      {error && (
+        <div className="neu-surface p-3.5 border border-red-300 text-xs font-semibold text-red-700">
+          {error}
+        </div>
+      )}
+
+      {feedback && (
+        <div className="neu-surface p-3.5 border border-emerald-300 text-xs font-semibold text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{feedback}</span>
+        </div>
+      )}
+
+      {/* 1. Form Tambah Pengguna Secara Manual */}
+      {showAddForm && (
+        <div className="maroon-frame-3d">
+          <form onSubmit={handleCreateUser} className="neu-surface p-5 space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Tambah Pengguna Secara Manual</h3>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Nama Lengkap</label>
+              <input
+                type="text"
+                required
+                value={newNama}
+                onChange={(e) => setNewNama(e.target.value)}
+                placeholder="Contoh: Rudi Hartono"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Email Login</label>
+              <input
+                type="email"
+                required
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="rudi@ptsmsi.co.id"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Password Awal</label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Min. 6 karakter"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Role / Hak Akses</label>
+              <select
+                value={newRole}
+                onChange={(e) => setNewRole(e.target.value as UserRole)}
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+              >
+                {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
+                  <option key={r} value={r}>
+                    {ROLE_LABELS[r]}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Jabatan</label>
+              <input
+                type="text"
+                value={newJabatan}
+                onChange={(e) => setNewJabatan(e.target.value)}
+                placeholder="Contoh: Supervisor Area Cikokol"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+              />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Status Akun</label>
+              <select
+                value={newStatus}
+                onChange={(e) => setNewStatus(e.target.value as 'Aktif' | 'Nonaktif')}
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+              >
+                <option value="Aktif">Aktif</option>
+                <option value="Nonaktif">Nonaktif</option>
+              </select>
+            </div>
+          </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAddForm(false)}
+                className="btn-neu px-4 py-2 text-xs font-bold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="btn-maroon-3d px-5 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+              >
+                {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />}
+                <span>Simpan Pengguna</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 2. Antrean Pendaftaran Baru (Pending) */}
+      <div className="maroon-frame-3d">
+        <div className="neu-surface p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <UserCheck className="w-5 h-5 text-[#8B0000] shrink-0" />
+              <div>
+                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                  <span>Pendaftaran Baru (Pending)</span>
+                  {pendingUsers.length > 0 && (
+                    <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-700 text-white text-[11px] font-bold font-mono-num">
+                      {pendingUsers.length}
+                    </span>
+                  )}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Pendaftaran mandiri dari halaman Login yang menunggu persetujuan &amp; penentuan role
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="py-6 flex justify-center">
+              <Loader2 className="w-5 h-5 animate-spin text-[#8B0000]" />
+            </div>
+          ) : pendingUsers.length === 0 ? (
+            <div className="neu-inset p-4 text-xs text-slate-500 text-center">
+              Tidak ada pendaftaran akun baru yang menunggu persetujuan.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {pendingUsers.map((u) => {
+                const selectedRole = pendingRoleChoice[u.id] || 'supervisor';
+                return (
+                  <div
+                    key={u.id}
+                    className="neu-surface-sm p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border border-amber-300/70"
+                  >
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-bold text-slate-900">{u.nama_lengkap}</p>
+                    <p className="text-xs text-slate-600 font-mono-num">{u.email}</p>
+                    <p className="text-xs text-slate-600">
+                      Jabatan Diajukan: <span className="font-bold text-slate-800">{u.jabatan_diajukan || u.jabatan}</span> · Daftar: {formatTanggal(u.created_at)}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <select
+                      value={selectedRole}
+                      onChange={(e) =>
+                        setPendingRoleChoice((prev) => ({
+                          ...prev,
+                          [u.id]: e.target.value as UserRole,
+                        }))
+                      }
+                      aria-label={`Pilih role untuk ${u.nama_lengkap}`}
+                      className="neu-inset px-3 py-2 text-xs font-semibold outline-none"
+                    >
+                      {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
+                        <option key={r} value={r}>
+                          Role: {ROLE_LABELS[r]}
+                        </option>
+                      ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handlePendingAction(u, 'APPROVE')}
+                      className="btn-maroon-3d min-h-[40px] px-4 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>Terima &amp; Aktifkan</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={() => handlePendingAction(u, 'REJECT')}
+                      className="btn-neu min-h-[40px] px-3.5 py-2 text-xs font-bold text-red-700 flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Tolak</span>
+                    </button>
+                  </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 3. Tabel Daftar Pengguna (Termasuk Akun Demo Termigrasi) */}
+      <div className="maroon-frame-3d">
+        <div className="neu-surface p-5 space-y-4">
+          <div className="flex items-center gap-2.5">
+            <Users className="w-5 h-5 text-[#8B0000] shrink-0" />
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Daftar Pengguna Sistem ({managedUsers.length})
+              </h3>
+              <p className="text-xs text-slate-500">
+                Seluruh akun operasional &amp; akun demo (termasuk Adib Setiawan) dapat diedit peran dan status aktifnya secara dinamis
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-300/70 text-[11px] font-bold text-slate-500">
+                  <th className="py-3.5 pr-4">Nama &amp; Email</th>
+                  <th className="py-3.5 px-4">Jabatan</th>
+                  <th className="py-3.5 px-4">Role RBAC</th>
+                  <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 pl-4 text-right">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-300/50 text-xs">
+                {managedUsers.map((u) => (
+                  <tr key={u.id}>
+                    <td className="py-3.5 pr-4">
+                      <p className="font-bold text-slate-900">{u.nama_lengkap}</p>
+                      <p className="text-[11px] font-mono-num text-slate-500">{u.email}</p>
+                    </td>
+                    <td className="py-3.5 px-4 text-slate-700">{u.jabatan}</td>
+                    <td className="py-3.5 px-4 font-bold text-[#8B0000] whitespace-nowrap">
+                      {ROLE_LABELS[u.role]}
+                    </td>
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <span
+                        className={`font-bold ${
+                          u.status_akun === 'Aktif'
+                            ? 'text-emerald-700'
+                            : u.status_akun === 'Ditolak'
+                              ? 'text-red-700'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {u.status_akun}
+                      </span>
+                    </td>
+                    <td className="py-3.5 pl-4 text-right whitespace-nowrap space-x-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingUser(u);
+                          setEditNama(u.nama_lengkap);
+                          setEditJabatan(u.jabatan);
+                          setEditRole(u.role);
+                          setEditStatus(u.status_akun === 'Nonaktif' ? 'Nonaktif' : 'Aktif');
+                        }}
+                        className="btn-neu px-3 py-1.5 text-xs font-bold cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                      {u.id !== currentUserId && u.status_akun !== 'Ditolak' && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleQuickStatus(u)}
+                          className={`btn-neu px-3 py-1.5 text-xs font-bold cursor-pointer ${
+                            u.status_akun === 'Aktif' ? 'text-red-700' : 'text-emerald-700'
+                          }`}
+                        >
+                          {u.status_akun === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Matriks Pengaturan Hak Akses RBAC Dinamis */}
+      <div className="maroon-frame-3d">
+        <div className="neu-surface p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                Matriks Pengaturan Hak Akses RBAC Dinamis
+              </h3>
+              <p className="text-xs text-slate-500">
+                Centang modul yang boleh diakses setiap peran, lalu klik Simpan untuk memperbarui menu secara real-time
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={savingRbac}
+              onClick={handleSaveRbac}
+              className="btn-maroon-3d min-h-[44px] px-5 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+            >
+              {savingRbac ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : <Save className="w-4 h-4 shrink-0" />}
+              <span>Simpan Konfigurasi RBAC</span>
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-300/70 text-[11px] font-bold text-slate-600">
+                  <th className="py-3.5 pr-4">Modul Aplikasi</th>
+                  {OPERATIONAL_ROLES.map((r) => (
+                    <th key={r} className="py-3.5 px-3 text-center whitespace-nowrap">
+                      {r === 'direktur' ? 'Direktur (Adib)' : ROLE_LABELS[r]}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-300/50 text-xs">
+                {OPERATIONAL_MODULES.map((mod) => (
+                  <tr key={mod} className="hover:bg-white/40">
+                    <td className="py-3.5 pr-4 font-bold text-slate-800 whitespace-nowrap">
+                      {MODULE_LABELS[mod]}
+                    </td>
+                    {OPERATIONAL_ROLES.map((r) => {
+                      const checked = (rbacMatrix[r] || []).includes(mod);
+                      return (
+                        <td key={`${r}-${mod}`} className="py-3.5 px-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => toggleMatrixPermission(r, mod)}
+                            aria-label={`Akses ${MODULE_LABELS[mod]} untuk ${ROLE_LABELS[r]}`}
+                            aria-pressed={checked}
+                            className={`w-8 h-8 rounded-xl inline-flex items-center justify-center transition-all cursor-pointer ${
+                              checked
+                                ? 'btn-maroon-3d text-white'
+                                : 'neu-inset text-transparent hover:text-slate-400'
+                            }`}
+                          >
+                            <Check className="w-4 h-4" />
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* Modal Edit Pengguna */}
+      {editingUser && (
+        <div
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setEditingUser(null)}
+        >
+          <form
+            onSubmit={handleSaveEditUser}
+            onClick={(e) => e.stopPropagation()}
+            className="neu-surface p-6 w-full max-w-md space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900">Edit Data &amp; Hak Akses Pengguna</h3>
+              <button type="button" onClick={() => setEditingUser(null)} className="btn-neu p-2">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs font-mono-num text-slate-500">{editingUser.email}</p>
+
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Nama Lengkap</label>
+                <input
+                  type="text"
+                  required
+                  value={editNama}
+                  onChange={(e) => setEditNama(e.target.value)}
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Jabatan</label>
+                <input
+                  type="text"
+                  required
+                  value={editJabatan}
+                  onChange={(e) => setEditJabatan(e.target.value)}
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Role RBAC</label>
+                <select
+                  value={editRole}
+                  onChange={(e) => setEditRole(e.target.value as UserRole)}
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                >
+                  {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_LABELS[r]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Status Akun</label>
+                <select
+                  value={editStatus}
+                  onChange={(e) => setEditStatus(e.target.value as 'Aktif' | 'Nonaktif')}
+                  disabled={editingUser.id === currentUserId}
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                >
+                  <option value="Aktif">Aktif</option>
+                  <option value="Nonaktif">Nonaktif</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button type="button" onClick={() => setEditingUser(null)} className="btn-neu px-4 py-2 text-xs font-bold">
+                Batal
+              </button>
+              <button type="submit" disabled={submitting} className="btn-maroon-3d px-5 py-2 text-xs font-bold flex items-center gap-1.5">
+                {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Simpan Perubahan</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+};

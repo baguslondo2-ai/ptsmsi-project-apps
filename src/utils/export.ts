@@ -1,0 +1,176 @@
+import { jsPDF } from 'jspdf';
+import * as XLSX from 'xlsx';
+import type { AppDataset } from '../types';
+import { formatRupiah, NAMA_BULAN } from './format';
+
+export function exportLaporanBulananExcel(
+  data: AppDataset,
+  bulan: number,
+  tahun: number,
+  format: 'xlsx' | 'csv' = 'xlsx'
+) {
+  const prefix = `${tahun}-${String(bulan).padStart(2, '0')}`;
+  const kasBulan = data.arus_kas.filter((k) => k.tanggal.startsWith(prefix));
+  const expBulan = data.pengeluaran.filter((e) => e.tanggal.startsWith(prefix));
+  const makanBulan = data.makan_bbm.filter((m) => m.tanggal.startsWith(prefix));
+
+  const kasRows = kasBulan.map((k) => ({
+    Tanggal: k.tanggal,
+    Rekening: k.nama_bank || k.rekening_id,
+    Tipe: k.tipe,
+    Kategori: k.kategori,
+    Nominal_Rp: k.nominal,
+    Modul: k.referensi_modul,
+    Keterangan: k.keterangan,
+    Oleh: k.created_by_name || '-',
+  }));
+
+  if (format === 'csv') {
+    const ws = XLSX.utils.json_to_sheet(
+      kasRows.length > 0
+        ? kasRows
+        : [{ Info: `Tidak ada transaksi arus kas pada ${NAMA_BULAN[bulan - 1]} ${tahun}` }]
+    );
+    const csv = XLSX.utils.sheet_to_csv(ws);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Laporan-Keuangan-PT-SMSI-${NAMA_BULAN[bulan - 1]}-${tahun}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return;
+  }
+
+  const wb = XLSX.utils.book_new();
+
+  const rekRows = data.rekening.map((r) => ({
+    Bank_Kas: r.nama_bank,
+    Nomor_Rekening: r.nomor_rekening,
+    Saldo_Awal_Rp: r.saldo_awal,
+    Saldo_Berjalan_Rp: r.saldo_berjalan,
+  }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rekRows), 'Saldo Rekening');
+
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      kasRows.length > 0 ? kasRows : [{ Info: 'Belum ada transaksi pada periode ini' }]
+    ),
+    'Arus Kas'
+  );
+
+  const expRows = expBulan.map((e) => ({
+    Tanggal: e.tanggal,
+    Kategori: e.kategori,
+    Uraian: e.uraian,
+    Lokasi_Proyek: e.lokasi_proyek,
+    Nominal_Rp: e.nominal,
+    Status: e.status,
+    Pengaju: e.created_by_name,
+    Disetujui_Oleh: e.approved_by_name || '-',
+    Catatan: e.catatan_approval || '-',
+  }));
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(
+      expRows.length > 0 ? expRows : [{ Info: 'Belum ada pengajuan pengeluaran pada periode ini' }]
+    ),
+    'Pengeluaran'
+  );
+
+  const mbRows = makanBulan.map((m) => ({
+    Tanggal: m.tanggal,
+    Karyawan: m.nama_karyawan,
+    Jenis: m.jenis,
+    Nominal_Rp: m.nominal,
+    Lokasi_Proyek: m.lokasi_proyek,
+    Status_Bayar: m.status_bayar,
+    Keterangan: m.keterangan,
+  }));
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.json_to_sheet(mbRows.length > 0 ? mbRows : [{ Info: 'Belum ada data makan & BBM' }]),
+    'Makan & BBM'
+  );
+
+  const piuRows = data.piutang.map((p) => ({
+    Invoice: p.nomor_invoice,
+    Pihak: p.nama_pihak,
+    Proyek: p.proyek,
+    Total_Rp: p.total_piutang,
+    Terbayar_Rp: p.terbayar,
+    Sisa_Rp: p.sisa_piutang,
+    Jatuh_Tempo: p.jatuh_tempo,
+    Status: p.status,
+  }));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(piuRows), 'Piutang');
+
+  XLSX.writeFile(wb, `Laporan-Keuangan-PT-SMSI-${NAMA_BULAN[bulan - 1]}-${tahun}.xlsx`);
+}
+
+export function exportLaporanBulananPdf(data: AppDataset, bulan: number, tahun: number) {
+  const prefix = `${tahun}-${String(bulan).padStart(2, '0')}`;
+  const kasBulan = data.arus_kas.filter((k) => k.tanggal.startsWith(prefix));
+  const totalKas = data.rekening.reduce((s, r) => s + r.saldo_berjalan, 0);
+  const kasMasuk = kasBulan
+    .filter((k) => k.tipe === 'MASUK')
+    .reduce((s, k) => s + k.nominal, 0);
+  const kasKeluar = kasBulan
+    .filter((k) => k.tipe === 'KELUAR')
+    .reduce((s, k) => s + k.nominal, 0);
+  const totalPiutang = data.piutang.reduce((s, p) => s + p.sisa_piutang, 0);
+
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  doc.setFillColor(122, 0, 0);
+  doc.rect(14, 14, 182, 22, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(15);
+  doc.text('PT SMSI - Laporan Keuangan & Operasional PLN', 20, 24);
+  doc.setFontSize(10);
+  doc.text(`Periode: ${NAMA_BULAN[bulan - 1]} ${tahun}`, 20, 31);
+
+  doc.setTextColor(30, 41, 59);
+  doc.setFontSize(11);
+  doc.text('Ringkasan Saldo & Arus Kas Periode', 14, 46);
+
+  doc.setFontSize(10);
+  const summaryLines = [
+    `Total Saldo Kas & Bank : ${formatRupiah(totalKas)}`,
+    `Kas Masuk Bulan Ini    : ${formatRupiah(kasMasuk)}`,
+    `Kas Keluar Bulan Ini   : ${formatRupiah(kasKeluar)}`,
+    `Total Piutang Berjalan : ${formatRupiah(totalPiutang)}`,
+  ];
+  summaryLines.forEach((line, idx) => {
+    doc.text(line, 14, 54 + idx * 6);
+  });
+
+  doc.setFontSize(11);
+  doc.text('Daftar Rekening Perusahaan', 14, 84);
+  doc.setFontSize(9);
+  data.rekening.slice(0, 6).forEach((rek, idx) => {
+    doc.text(
+      `${idx + 1}. ${rek.nama_bank} (${rek.nomor_rekening}) - ${formatRupiah(rek.saldo_berjalan)}`,
+      14,
+      91 + idx * 5.5
+    );
+  });
+
+  const startKasY = 95 + Math.min(data.rekening.length, 6) * 5.5 + 8;
+  doc.setFontSize(11);
+  doc.text(`Transaksi Arus Kas (${kasBulan.length} entri)`, 14, startKasY);
+  doc.setFontSize(8.5);
+  kasBulan.slice(0, 18).forEach((item, idx) => {
+    const y = startKasY + 7 + idx * 5.5;
+    if (y > 265) return;
+    const label = `${item.tanggal} | ${item.tipe} | ${item.kategori} | ${formatRupiah(item.nominal)}`;
+    doc.text(label.slice(0, 95), 14, y);
+  });
+
+  doc.setFontSize(9);
+  doc.text('Disahkan Oleh: Adib Setiawan (Direktur / Owner PT SMSI)', 14, 280);
+
+  doc.save(`Laporan-Keuangan-PT-SMSI-${NAMA_BULAN[bulan - 1]}-${tahun}.pdf`);
+}
+

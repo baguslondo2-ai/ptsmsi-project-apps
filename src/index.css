@@ -1,0 +1,236 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-pearl: #ECEFF4;
+    --bg-pearl-deep: #E6E9EF;
+    --maroon-light: #8B0000;
+    --maroon-dark: #5C0000;
+    --text-primary: #1A202C;
+    --text-secondary: #4A5568;
+  }
+
+  html {
+    font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #ECEFF4;
+    color: #1A202C;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  .font-mono-num {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.neu-surface {
+  background: #F2F4F8;
+  border-radius: 20px;
+  border: 1px solid rgba(15, 23, 42, 0.11);
+  box-shadow:
+    0 12px 24px -6px rgba(15, 23, 42, 0.22),
+    0 4px 10px -2px rgba(15, 23, 42, 0.14);
+}
+
+.neu-surface-sm {
+  background: #F4F6FA;
+  border-radius: 16px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  box-shadow:
+    0 8px 18px -4px rgba(15, 23, 42, 0.18),
+    0 3px 6px -2px rgba(15, 23, 42, 0.12);
+}
+
+.maroon-banner-3d {
+  background: linear-gradient(135deg, #8B0000 0%, #5C0000 100%);
+  color: #FFFFFF;
+  border-radius: 22px;
+  border: 1px solid rgba(15, 23, 42, 0.42);
+  box-shadow:
+    0 14px 28px -6px rgba(15, 23, 42, 0.34),
+    0 6px 12px -3px rgba(69, 10, 10, 0.28),
+    inset 0 -3px 8px rgba(15, 23, 42, 0.35);
+}
+
+.maroon-frame-3d {
+  background: linear-gradient(145deg, #7A0000, #4A0000);
+  padding: 14px;
+  border-radius: 24px;
+  border: 1px solid rgba(15, 23, 42, 0.45);
+  box-shadow:
+    0 16px 32px -8px rgba(15, 23, 42, 0.34),
+    0 6px 14px -4px rgba(15, 23, 42, 0.22),
+    inset 0 -4px 10px rgba(15, 23, 42, 0.5);
+}
+
+.neu-inset {
+  background: #E6E9EF;
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.13);
+  box-shadow:
+    inset 0 3px 6px rgba(15, 23, 42, 0.16),
+    inset 0 1px 2px rgba(15, 23, 42, 0.12);
+}
+
+.neu-inset:focus-within {
+  border-color: rgba(139, 0, 0, 0.55);
+  box-shadow:
+    inset 0 3px 6px rgba(15, 23, 42, 0.18),
+    0 0 0 3px rgba(139, 0, 0, 0.16);
+}
+
+.btn-maroon-3d {
+  background: linear-gradient(145deg, #8B0000, #5C0000);
+  color: #FFFFFF;
+  border: 1px solid rgba(15, 23, 42, 0.38);
+  border-radius: 14px;
+  box-shadow:
+    0 8px 16px -4px rgba(15, 23, 42, 0.32),
+    0 3px 6px -1px rgba(69, 10, 10, 0.26);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease;
+}
+
+.btn-maroon-3d:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.btn-maroon-3d:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 4px 9px rgba(15, 23, 42, 0.7),
+    inset 0 1px 3px rgba(15, 23, 42, 0.45);
+}
+
+.btn-maroon-3d:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-neu {
+  background: #ECEFF4;
+  color: #1E293B;
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  box-shadow:
+    0 6px 14px -3px rgba(15, 23, 42, 0.18),
+    0 2px 5px -1px rgba(15, 23, 42, 0.12);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-neu:hover:not(:disabled) {
+  color: #8B0000;
+}
+
+.btn-neu:active:not(:disabled),
+.btn-neu-active {
+  background: #E2E6EE;
+  color: #8B0000;
+  box-shadow:
+    inset 0 3px 7px rgba(15, 23, 42, 0.22),
+    inset 0 1px 2px rgba(15, 23, 42, 0.14);
+}
+
+.pill-nav-3d {
+  background: linear-gradient(180deg, #5C0000 0%, #2B0000 100%);
+  border: 1px solid rgba(15, 23, 42, 0.65);
+  box-shadow:
+    0 16px 32px -6px rgba(15, 23, 42, 0.38),
+    0 6px 14px -3px rgba(15, 23, 42, 0.28),
+    inset 0 -4px 10px rgba(15, 23, 42, 0.55);
+}
+
+.pill-item-active {
+  background: linear-gradient(145deg, #B20000, #800000);
+  color: #FFFFFF;
+  border: 1px solid rgba(15, 23, 42, 0.45);
+  box-shadow:
+    0 8px 16px -4px rgba(15, 23, 42, 0.52),
+    0 2px 6px -1px rgba(15, 23, 42, 0.35),
+    inset 0 -2px 5px rgba(15, 23, 42, 0.4);
+}
+
+.bottom-dock-3d {
+  background: linear-gradient(135deg, #5C0000 0%, #2B0000 100%);
+  border: 1px solid rgba(15, 23, 42, 0.65);
+  box-shadow:
+    0 16px 32px -6px rgba(15, 23, 42, 0.44),
+    0 6px 14px -3px rgba(15, 23, 42, 0.3),
+    inset 0 -3px 8px rgba(15, 23, 42, 0.5);
+}
+
+.bottom-dock-center-3d {
+  background: linear-gradient(145deg, #8B0000, #5C0000);
+  color: #FFFFFF;
+  border: 2px solid #2B0000;
+  box-shadow:
+    0 12px 24px -4px rgba(15, 23, 42, 0.55),
+    0 4px 10px -2px rgba(15, 23, 42, 0.4),
+    inset 0 -3px 6px rgba(15, 23, 42, 0.45);
+}
+
+.maroon-sheet-3d {
+  background: linear-gradient(180deg, #5C0000 0%, #2B0000 100%);
+  border-top: 1px solid rgba(15, 23, 42, 0.65);
+  box-shadow:
+    0 -18px 36px -8px rgba(15, 23, 42, 0.52),
+    inset 0 2px 6px rgba(15, 23, 42, 0.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn-maroon-3d,
+  .btn-neu {
+    transition: none;
+  }
+}
+
+/* Print Stylesheet untuk Cetak / Simpan PDF Laporan Bulanan Berkop PT SMSI */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 14mm;
+  }
+
+  body {
+    background: #FFFFFF !important;
+    color: #111827 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .maroon-frame-3d {
+    background: transparent !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .maroon-banner-3d {
+    background: #7A0000 !important;
+    color: #FFFFFF !important;
+    box-shadow: none !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .neu-surface,
+  .neu-surface-sm {
+    background: #FFFFFF !important;
+    box-shadow: none !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 8px !important;
+  }
+}
+
+.print-only {
+  display: none;
+}
