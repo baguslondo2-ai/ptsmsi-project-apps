@@ -232,11 +232,11 @@ export default function App() {
           initial={false}
           animate={
             showLaunchSplash && !splashFadingOut
-              ? { opacity: 0, scale: 0.98 }
+              ? { opacity: 1, scale: 0.985 }
               : { opacity: 1, scale: 1 }
           }
           transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-          style={{ willChange: showLaunchSplash ? 'transform, opacity' : 'auto' }}
+          style={{ willChange: showLaunchSplash ? 'transform' : 'auto' }}
         >
           <LoginPage onAuthenticated={handleAuthenticated} />
         </motion.div>

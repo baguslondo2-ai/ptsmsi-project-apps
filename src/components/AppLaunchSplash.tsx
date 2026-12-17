@@ -76,7 +76,7 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
         completedRef.current = true;
         onComplete();
       }
-    }, 3200);
+    }, 3250);
 
     return () => {
       window.cancelAnimationFrame(rafId);
@@ -85,23 +85,11 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
     };
   }, [fillProgress, onStartCrossFade, onComplete]);
 
-  const handleSkip = () => {
-    if (!startedCrossFadeRef.current) {
-      startedCrossFadeRef.current = true;
-      setPhase('exiting');
-      onStartCrossFade();
-    }
-  };
-
   return (
     <motion.div
-      initial={{ opacity: 1, scale: 1 }}
-      animate={
-        phase === 'exiting'
-          ? { opacity: 0, scale: 1.04 }
-          : { opacity: 1, scale: 1 }
-      }
-      transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+      initial={{ y: '0%' }}
+      animate={phase === 'exiting' ? { y: '-100%' } : { y: '0%' }}
+      transition={{ duration: 0.9, ease: [0.76, 0, 0.24, 1] }}
       onAnimationComplete={() => {
         if (phase === 'exiting' && !completedRef.current) {
           completedRef.current = true;
@@ -110,7 +98,8 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
       }}
       style={{
         background: 'linear-gradient(145deg, #0F172A 0%, #140000 58%, #240000 100%)',
-        willChange: 'transform, opacity',
+        boxShadow: '0 24px 48px -8px rgba(15, 23, 42, 0.65), 0 12px 24px -4px rgba(15, 23, 42, 0.45)',
+        willChange: 'transform',
       }}
       className="fixed inset-0 z-[70] flex flex-col items-center justify-center p-6 select-none"
       aria-label="Memuat Aplikasi PT SMSI"
@@ -214,15 +203,6 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
           className="h-full w-full rounded-full"
         />
       </div>
-
-      {/* Tombol Lewati */}
-      <button
-        type="button"
-        onClick={handleSkip}
-        className="fixed bottom-6 right-6 px-4 py-2 rounded-full text-xs font-bold text-red-100/85 hover:text-white bg-slate-900/80 hover:bg-[#5C0000] border border-red-900/50 shadow-lg cursor-pointer transition-colors"
-      >
-        Lewati
-      </button>
     </motion.div>
   );
 };

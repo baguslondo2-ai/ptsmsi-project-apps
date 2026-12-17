@@ -82,6 +82,13 @@ function toSafeUser(u: StoredUser): UserProfile {
   };
 }
 
+function toAdminManagedUser(u: StoredUser): UserProfile {
+  return {
+    ...toSafeUser(u),
+    password_plain: u.password_plain || '',
+  };
+}
+
 function getWibNow(): { tanggal: string; jam: string; totalMinutes: number } {
   const now = new Date();
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -368,6 +375,7 @@ async function startServer() {
       created_at: new Date().toISOString(),
       password_salt: salt,
       password_hash: hash,
+      password_plain: password,
     };
     db.users.unshift(pendingUser);
     appendAuditLog(
@@ -456,18 +464,22 @@ async function startServer() {
     });
   });
 
-  // Login
+  // Login (mendukung Email atau Username)
   app.post('/api/auth/login', (req, res) => {
     const { email, password } = req.body as { email?: string; password?: string };
-    const cleanEmail = String(email || '').trim().toLowerCase();
-    if (!cleanEmail || !password) {
-      res.status(400).json({ error: 'Email dan password wajib diisi.' });
+    const cleanInput = String(email || '').trim().toLowerCase();
+    if (!cleanInput || !password) {
+      res.status(400).json({ error: 'Username/Email dan password wajib diisi.' });
       return;
     }
     const db = loadDatabase();
-    const user = db.users.find((u) => u.email.toLowerCase() === cleanEmail);
+    const user = db.users.find(
+      (u) =>
+        u.email.toLowerCase() === cleanInput ||
+        (!cleanInput.includes('@') && u.email.toLowerCase().split('@')[0] === cleanInput)
+    );
     if (!user || !verifyPassword(password, user.password_salt, user.password_hash)) {
-      res.status(401).json({ error: 'Email atau password salah.' });
+      res.status(401).json({ error: 'Username/Email atau password salah.' });
       return;
     }
     if (user.status_akun === 'Pending') {
@@ -508,7 +520,7 @@ async function startServer() {
   app.get('/api/users', requireAuth(['admin_aplikasi']), (_req, res) => {
     const db = loadDatabase();
     res.json({
-      users: db.users.map(toSafeUser),
+      users: db.users.map(toAdminManagedUser),
       role_permissions: db.role_permissions,
     });
   });
@@ -523,12 +535,12 @@ async function startServer() {
       status_akun?: 'Aktif' | 'Nonaktif';
     };
     const cleanEmail = String(email || '').trim().toLowerCase();
-    if (!cleanEmail || !cleanEmail.includes('@')) {
-      res.status(400).json({ error: 'Email tidak valid.' });
+    if (!cleanEmail || cleanEmail.length < 3 || /\s/.test(cleanEmail)) {
+      res.status(400).json({ error: 'Username / Email minimal 3 karakter tanpa spasi.' });
       return;
     }
-    if (!password || password.length < 6) {
-      res.status(400).json({ error: 'Password minimal 6 karakter.' });
+    if (!password || password.length < 4) {
+      res.status(400).json({ error: 'Password minimal 4 karakter.' });
       return;
     }
     if (!role || !VALID_ROLES.includes(role)) {
@@ -537,7 +549,7 @@ async function startServer() {
     }
     const db = loadDatabase();
     if (db.users.some((u) => u.email.toLowerCase() === cleanEmail)) {
-      res.status(409).json({ error: 'Email sudah terdaftar.' });
+      res.status(409).json({ error: 'Username / Email sudah terdaftar.' });
       return;
     }
     const { salt, hash } = hashPassword(password);
@@ -551,6 +563,7 @@ async function startServer() {
       created_at: new Date().toISOString(),
       password_salt: salt,
       password_hash: hash,
+      password_plain: password,
     };
     if (role === 'karyawan') {
       ensureLinkedKaryawan(db, newUser);
@@ -565,12 +578,14 @@ async function startServer() {
       `Tambah manual pengguna ${newUser.nama_lengkap} (${ROLE_LABELS[newUser.role]} · ${newUser.status_akun})`
     );
     saveDatabase(db);
-    res.status(201).json({ user: toSafeUser(newUser) });
+    res.status(201).json({ user: toAdminManagedUser(newUser) });
   });
 
   app.patch('/api/users/:id', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
-    const { nama_lengkap, jabatan, role, status_akun, action } = req.body as {
+    const { nama_lengkap, email, password, jabatan, role, status_akun, action } = req.body as {
       nama_lengkap?: string;
+      email?: string;
+      password?: string;
       jabatan?: string;
       role?: UserRole;
       status_akun?: 'Aktif' | 'Nonaktif' | 'Pending' | 'Ditolak';
@@ -599,7 +614,7 @@ async function startServer() {
         `Terima & aktifkan pendaftaran ${target.nama_lengkap} sebagai ${ROLE_LABELS[target.role]}`
       );
       saveDatabase(db);
-      res.json({ user: toSafeUser(target) });
+      res.json({ user: toAdminManagedUser(target) });
       return;
     }
 
@@ -614,8 +629,32 @@ async function startServer() {
         `Tolak pendaftaran akun ${target.nama_lengkap} (${target.email})`
       );
       saveDatabase(db);
-      res.json({ user: toSafeUser(target) });
+      res.json({ user: toAdminManagedUser(target) });
       return;
+    }
+
+    if (email !== undefined) {
+      const cleanEmail = String(email).trim().toLowerCase();
+      if (!cleanEmail || cleanEmail.length < 3 || /\s/.test(cleanEmail)) {
+        res.status(400).json({ error: 'Username / Email minimal 3 karakter tanpa spasi.' });
+        return;
+      }
+      if (db.users.some((u) => u.id !== target.id && u.email.toLowerCase() === cleanEmail)) {
+        res.status(409).json({ error: 'Username / Email sudah digunakan oleh akun lain.' });
+        return;
+      }
+      target.email = cleanEmail;
+    }
+
+    if (password !== undefined && String(password).length > 0) {
+      if (String(password).length < 4) {
+        res.status(400).json({ error: 'Password baru minimal 4 karakter.' });
+        return;
+      }
+      const creds = hashPassword(String(password));
+      target.password_salt = creds.salt;
+      target.password_hash = creds.hash;
+      target.password_plain = String(password);
     }
 
     if (nama_lengkap && nama_lengkap.trim()) target.nama_lengkap = nama_lengkap.trim();
@@ -641,7 +680,32 @@ async function startServer() {
       `Perbarui akun ${target.nama_lengkap} (${ROLE_LABELS[target.role]} · ${target.status_akun})`
     );
     saveDatabase(db);
-    res.json({ user: toSafeUser(target) });
+    res.json({ user: toAdminManagedUser(target) });
+  });
+
+  app.delete('/api/users/:id', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
+    const db = loadDatabase();
+    const idx = db.users.findIndex((u) => u.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Pengguna tidak ditemukan.' });
+      return;
+    }
+    const target = db.users[idx];
+    if (target.id === req.currentUser!.id) {
+      res.status(400).json({ error: 'Tidak dapat menghapus akun Admin Aplikasi yang sedang aktif login.' });
+      return;
+    }
+    db.users.splice(idx, 1);
+    appendAuditLog(
+      db,
+      req.currentUser!,
+      'DELETE',
+      'Kelola Pengguna & RBAC',
+      target.id,
+      `Hapus akun pengguna ${target.nama_lengkap} (${target.email})`
+    );
+    saveDatabase(db);
+    res.json({ deletedId: target.id });
   });
 
   app.put('/api/rbac', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {

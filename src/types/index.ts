@@ -107,6 +107,7 @@ export interface UserProfile {
   status_akun: AccountStatus;
   karyawan_id?: string;
   foto_profil_url?: string;
+  password_plain?: string;
   created_at: string;
 }
 

@@ -19,6 +19,8 @@ import {
   Users,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
+import { getLocalRbac } from '../lib/localUsersDb';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
   ROLE_LABELS,
   type ModuleId,
@@ -119,6 +121,37 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
       });
       onAuthenticated(res.token, res.user, res.role_permissions);
     } catch (err) {
+      const cleanEmail = email.trim().toLowerCase();
+      if (isSupabaseConfigured && supabase && cleanEmail.includes('@')) {
+        try {
+          const { data, error: sbErr } = await supabase.auth.signInWithPassword({
+            email: cleanEmail,
+            password,
+          });
+          if (!sbErr && data.user) {
+            const fallbackUser: UserProfile = {
+              id: data.user.id,
+              email: data.user.email || cleanEmail,
+              nama_lengkap:
+                (data.user.user_metadata?.nama_lengkap as string) ||
+                cleanEmail.split('@')[0] ||
+                'Pengguna PT SMSI',
+              role: (data.user.user_metadata?.role as UserRole) || 'supervisor',
+              jabatan: (data.user.user_metadata?.jabatan as string) || 'Staf Operasional',
+              status_akun: 'Aktif',
+              created_at: data.user.created_at || new Date().toISOString(),
+            };
+            onAuthenticated(
+              data.session?.access_token || `spa-session:${fallbackUser.id}:${fallbackUser.role}`,
+              fallbackUser,
+              getLocalRbac()
+            );
+            return;
+          }
+        } catch {
+          // Abaikan jika Supabase Auth tidak cocok, tampilkan error login asli
+        }
+      }
       setError((err as Error).message);
     } finally {
       setLoading(false);
@@ -223,15 +256,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
         {authMode === 'login' ? (
           <form onSubmit={handleLogin} className="space-y-4">
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-700">Email Pengguna</label>
+              <label className="block text-xs font-semibold text-slate-700">
+                Username / Email Pengguna
+              </label>
               <div className="neu-inset flex items-center gap-2.5 px-3.5 py-2.5">
                 <Mail className="w-4 h-4 text-slate-400 shrink-0" />
                 <input
-                  type="email"
+                  type="text"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="nama@ptsmsi.co.id"
+                  placeholder="username atau nama@ptsmsi.co.id"
                   className="w-full bg-transparent text-sm text-slate-900 outline-none"
                 />
               </div>

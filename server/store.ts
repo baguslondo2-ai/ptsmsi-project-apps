@@ -19,6 +19,7 @@ import {
 export interface StoredUser extends UserProfile {
   password_salt: string;
   password_hash: string;
+  password_plain?: string;
 }
 
 export interface DatabaseState extends AppDataset {
@@ -123,13 +124,15 @@ function buildSeedUsers(now: string): StoredUser[] {
   ];
 
   return specs.map((s) => {
-    const { salt, hash } = hashPassword(crypto.randomBytes(16).toString('hex'));
+    const defaultDemoPass = 'smsi2026';
+    const { salt, hash } = hashPassword(defaultDemoPass);
     return {
       ...s,
       status_akun: 'Aktif',
       created_at: now,
       password_salt: salt,
       password_hash: hash,
+      password_plain: defaultDemoPass,
     };
   });
 }
@@ -802,6 +805,14 @@ export function loadDatabase(): DatabaseState {
       ) {
         existing.nama_lengkap = 'Adib Setiawan';
         existing.jabatan = 'Direktur / Owner';
+        dirty = true;
+      }
+      if (existing.id.startsWith('usr-demo-') && !existing.password_plain) {
+        const defaultDemoPass = 'smsi2026';
+        const creds = hashPassword(defaultDemoPass);
+        existing.password_salt = creds.salt;
+        existing.password_hash = creds.hash;
+        existing.password_plain = defaultDemoPass;
         dirty = true;
       }
     }

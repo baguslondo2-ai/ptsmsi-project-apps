@@ -1,3 +1,5 @@
+import { handleLocalFallback } from './localUsersDb';
+
 export async function apiFetch<T>(
   url: string,
   options?: {
@@ -13,15 +15,34 @@ export async function apiFetch<T>(
     headers['Authorization'] = `Bearer ${options.token}`;
   }
 
-  const res = await fetch(url, {
-    method: options?.method || 'GET',
-    headers,
-    body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,
-  });
+  const isLocalSpaToken = Boolean(options?.token?.startsWith('spa-session:'));
+  if (isLocalSpaToken) {
+    return handleLocalFallback<T>(url, options);
+  }
 
-  const payload = await res.json().catch(() => ({}));
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: options?.method || 'GET',
+      headers,
+      body: options?.body !== undefined ? JSON.stringify(options.body) : undefined,
+    });
+  } catch {
+    return handleLocalFallback<T>(url, options);
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (res.status === 404 || !contentType.includes('application/json')) {
+    return handleLocalFallback<T>(url, options);
+  }
+
+  const payload = await res.json().catch(() => null);
+  if (!payload || typeof payload !== 'object') {
+    return handleLocalFallback<T>(url, options);
+  }
+
   if (!res.ok) {
-    throw new Error(payload.error || `Permintaan gagal (${res.status})`);
+    throw new Error((payload as { error?: string }).error || `Permintaan gagal (${res.status})`);
   }
   return payload as T;
 }

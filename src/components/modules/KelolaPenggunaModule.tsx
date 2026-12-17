@@ -2,15 +2,21 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
+  Eye,
+  EyeOff,
   Loader2,
+  Pencil,
   Save,
   Shield,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { saveLocalRbac, syncLocalUsersFromServer } from '../../lib/localUsersDb';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import {
   DEFAULT_ROLE_PERMISSIONS,
   OPERATIONAL_MODULES,
@@ -68,6 +74,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
   const [newNama, setNewNama] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [newRole, setNewRole] = useState<UserRole>('supervisor');
   const [newJabatan, setNewJabatan] = useState('');
   const [newStatus, setNewStatus] = useState<'Aktif' | 'Nonaktif'>('Aktif');
@@ -75,12 +82,40 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
   // Pilihan role untuk antrean pending
   const [pendingRoleChoice, setPendingRoleChoice] = useState<Record<string, UserRole>>({});
 
-  // Edit user modal/inline
+  // Visibility password per baris tabel
+  const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
+
+  // Edit user modal
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
   const [editNama, setEditNama] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editPassword, setEditPassword] = useState('');
+  const [showEditPassword, setShowEditPassword] = useState(false);
   const [editJabatan, setEditJabatan] = useState('');
   const [editRole, setEditRole] = useState<UserRole>('supervisor');
   const [editStatus, setEditStatus] = useState<'Aktif' | 'Nonaktif'>('Aktif');
+
+  // Hapus user modal konfirmasi
+  const [deletingUser, setDeletingUser] = useState<UserProfile | null>(null);
+
+  const syncUserToSupabaseBestEffort = async (u: UserProfile) => {
+    if (!isSupabaseConfigured || !supabase) return;
+    try {
+      await supabase.from('users').upsert(
+        {
+          id: u.id,
+          email: u.email,
+          nama_lengkap: u.nama_lengkap,
+          role: u.role,
+          jabatan: u.jabatan,
+          status_akun: u.status_akun,
+        },
+        { onConflict: 'id' }
+      );
+    } catch {
+      // Abaikan error skema/RLS opsional agar penyimpanan lokal & server tetap mulus
+    }
+  };
 
   const fetchAll = useCallback(async () => {
     setLoading(true);
@@ -91,8 +126,10 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
         role_permissions: Record<UserRole, ModuleId[]>;
       }>('/api/users', { token });
       setUsers(res.users);
+      syncLocalUsersFromServer(res.users);
       if (res.role_permissions) {
         setRbacMatrix(res.role_permissions);
+        saveLocalRbac(res.role_permissions);
       }
     } catch (err) {
       setError((err as Error).message);
@@ -121,7 +158,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
     setFeedback(null);
     setSubmitting(true);
     try {
-      await apiFetch('/api/users', {
+      const created = await apiFetch<{ user: UserProfile }>('/api/users', {
         method: 'POST',
         token,
         body: {
@@ -133,12 +170,14 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
           status_akun: newStatus,
         },
       });
+      await syncUserToSupabaseBestEffort(created.user);
       setNewNama('');
       setNewEmail('');
       setNewPassword('');
+      setShowNewPassword(false);
       setNewJabatan('');
       setShowAddForm(false);
-      setFeedback('Pengguna baru berhasil ditambahkan ke daftar.');
+      setFeedback('Pengguna baru berhasil ditambahkan ke daftar dan siap digunakan untuk login.');
       await fetchAll();
       await onUsersChanged();
     } catch (err) {
@@ -184,18 +223,55 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
     setFeedback(null);
     setSubmitting(true);
     try {
-      await apiFetch(`/api/users/${editingUser.id}`, {
+      const payload: Record<string, unknown> = {
+        nama_lengkap: editNama,
+        email: editEmail,
+        jabatan: editJabatan,
+        role: editRole,
+        status_akun: editStatus,
+      };
+      if (editPassword.trim().length > 0) {
+        payload.password = editPassword.trim();
+      }
+      const updated = await apiFetch<{ user: UserProfile }>(`/api/users/${editingUser.id}`, {
         method: 'PATCH',
         token,
-        body: {
-          nama_lengkap: editNama,
-          jabatan: editJabatan,
-          role: editRole,
-          status_akun: editStatus,
-        },
+        body: payload,
       });
+      await syncUserToSupabaseBestEffort(updated.user);
       setEditingUser(null);
-      setFeedback(`Data pengguna ${editNama} berhasil diperbarui.`);
+      setEditPassword('');
+      setShowEditPassword(false);
+      setFeedback(`Data, username/email & password ${editNama} berhasil diperbarui.`);
+      await fetchAll();
+      await onUsersChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleConfirmDeleteUser = async () => {
+    if (!deletingUser) return;
+    setError(null);
+    setFeedback(null);
+    setSubmitting(true);
+    try {
+      await apiFetch(`/api/users/${deletingUser.id}`, {
+        method: 'DELETE',
+        token,
+      });
+      if (isSupabaseConfigured && supabase) {
+        try {
+          await supabase.from('users').delete().eq('id', deletingUser.id);
+        } catch {
+          // Abaikan error opsional Supabase
+        }
+      }
+      const removedName = deletingUser.nama_lengkap;
+      setDeletingUser(null);
+      setFeedback(`Akun ${removedName} berhasil dihapus dari sistem.`);
       await fetchAll();
       await onUsersChanged();
     } catch (err) {
@@ -210,11 +286,12 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
     setFeedback(null);
     const nextStatus = u.status_akun === 'Aktif' ? 'Nonaktif' : 'Aktif';
     try {
-      await apiFetch(`/api/users/${u.id}`, {
+      const updated = await apiFetch<{ user: UserProfile }>(`/api/users/${u.id}`, {
         method: 'PATCH',
         token,
         body: { status_akun: nextStatus },
       });
+      await syncUserToSupabaseBestEffort(updated.user);
       setFeedback(`Status akun ${u.nama_lengkap} diubah menjadi ${nextStatus}.`);
       await fetchAll();
       await onUsersChanged();
@@ -248,6 +325,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
         body: { role_permissions: rbacMatrix },
       });
       setRbacMatrix(res.role_permissions);
+      saveLocalRbac(res.role_permissions);
       onRbacSaved(res.role_permissions);
       setFeedback('Konfigurasi matriks hak akses RBAC berhasil disimpan & diterapkan real-time.');
     } catch (err) {
@@ -302,7 +380,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
       {showAddForm && (
         <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleCreateUser} className="neu-surface p-5 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">Tambah Pengguna Secara Manual</h3>
+            <h3 className="text-base font-bold text-slate-900">Tambah Akun Baru (Manual)</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-600">Nama Lengkap</label>
@@ -316,27 +394,37 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Email Login</label>
+              <label className="text-xs font-semibold text-slate-600">Username / Email Login</label>
               <input
-                type="email"
+                type="text"
                 required
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
-                placeholder="rudi@ptsmsi.co.id"
+                placeholder="rudi.hartono atau rudi@ptsmsi.co.id"
                 className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Password Awal</label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Min. 6 karakter"
-                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
-              />
+              <label className="text-xs font-semibold text-slate-600">Password</label>
+              <div className="neu-inset flex items-center gap-2 px-3.5 py-2">
+                <input
+                  type={showNewPassword ? 'text' : 'password'}
+                  required
+                  minLength={4}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Min. 4 karakter"
+                  className="w-full bg-transparent text-sm outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNewPassword((s) => !s)}
+                  className="text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
+                  aria-label="Lihat password baru"
+                >
+                  {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
             </div>
             <div className="space-y-1">
               <label className="text-xs font-semibold text-slate-600">Role / Hak Akses</label>
@@ -508,65 +596,113 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-300/70 text-[11px] font-bold text-slate-500">
-                  <th className="py-3.5 pr-4">Nama &amp; Email</th>
-                  <th className="py-3.5 px-4">Jabatan</th>
-                  <th className="py-3.5 px-4">Role RBAC</th>
-                  <th className="py-3.5 px-4">Status</th>
+                  <th className="py-3.5 pr-4">Nama Lengkap</th>
+                  <th className="py-3.5 px-4">Username / Email Login</th>
+                  <th className="py-3.5 px-4">Password</th>
+                  <th className="py-3.5 px-4">Jabatan / Role</th>
+                  <th className="py-3.5 px-4">Status Akun</th>
                   <th className="py-3.5 pl-4 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-300/50 text-xs">
-                {managedUsers.map((u) => (
-                  <tr key={u.id}>
-                    <td className="py-3.5 pr-4">
-                      <p className="font-bold text-slate-900">{u.nama_lengkap}</p>
-                      <p className="text-[11px] font-mono-num text-slate-500">{u.email}</p>
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-700">{u.jabatan}</td>
-                    <td className="py-3.5 px-4 font-bold text-[#8B0000] whitespace-nowrap">
-                      {ROLE_LABELS[u.role]}
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <span
-                        className={`font-bold ${
-                          u.status_akun === 'Aktif'
-                            ? 'text-emerald-700'
-                            : u.status_akun === 'Ditolak'
-                              ? 'text-red-700'
-                              : 'text-slate-500'
-                        }`}
-                      >
-                        {u.status_akun}
-                      </span>
-                    </td>
-                    <td className="py-3.5 pl-4 text-right whitespace-nowrap space-x-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingUser(u);
-                          setEditNama(u.nama_lengkap);
-                          setEditJabatan(u.jabatan);
-                          setEditRole(u.role);
-                          setEditStatus(u.status_akun === 'Nonaktif' ? 'Nonaktif' : 'Aktif');
-                        }}
-                        className="btn-neu px-3 py-1.5 text-xs font-bold cursor-pointer"
-                      >
-                        Edit
-                      </button>
-                      {u.id !== currentUserId && u.status_akun !== 'Ditolak' && (
-                        <button
-                          type="button"
-                          onClick={() => handleToggleQuickStatus(u)}
-                          className={`btn-neu px-3 py-1.5 text-xs font-bold cursor-pointer ${
-                            u.status_akun === 'Aktif' ? 'text-red-700' : 'text-emerald-700'
+                {managedUsers.map((u) => {
+                  const isPassVisible = Boolean(visiblePasswords[u.id]);
+                  const passValue = u.password_plain || 'smsi2026';
+                  return (
+                    <tr key={u.id}>
+                      <td className="py-3.5 pr-4 font-bold text-slate-900 whitespace-nowrap">
+                        {u.nama_lengkap}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono-num text-slate-700 whitespace-nowrap">
+                        {u.email}
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2 neu-inset px-2.5 py-1 rounded-lg">
+                          <span className="font-mono-num text-[11px] text-slate-800 select-all">
+                            {isPassVisible ? passValue : '••••••••'}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setVisiblePasswords((prev) => ({
+                                ...prev,
+                                [u.id]: !prev[u.id],
+                              }))
+                            }
+                            aria-label={isPassVisible ? `Sembunyikan password ${u.nama_lengkap}` : `Lihat password ${u.nama_lengkap}`}
+                            className="text-slate-500 hover:text-[#8B0000] p-0.5 cursor-pointer"
+                          >
+                            {isPassVisible ? (
+                              <EyeOff className="w-3.5 h-3.5" />
+                            ) : (
+                              <Eye className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <p className="font-bold text-[#8B0000]">{ROLE_LABELS[u.role]}</p>
+                        <p className="text-[11px] text-slate-500">{u.jabatan}</p>
+                      </td>
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <span
+                          className={`font-bold ${
+                            u.status_akun === 'Aktif'
+                              ? 'text-emerald-700'
+                              : u.status_akun === 'Ditolak'
+                                ? 'text-red-700'
+                                : 'text-slate-500'
                           }`}
                         >
-                          {u.status_akun === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                          {u.status_akun}
+                        </span>
+                      </td>
+                      <td className="py-3.5 pl-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingUser(u);
+                              setEditNama(u.nama_lengkap);
+                              setEditEmail(u.email);
+                              setEditPassword(u.password_plain || '');
+                              setShowEditPassword(false);
+                              setEditJabatan(u.jabatan);
+                              setEditRole(u.role);
+                              setEditStatus(u.status_akun === 'Nonaktif' ? 'Nonaktif' : 'Aktif');
+                            }}
+                            className="btn-neu px-2.5 py-1.5 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Pencil className="w-3.5 h-3.5 text-[#8B0000]" />
+                            <span>Edit</span>
+                          </button>
+                          {u.id !== currentUserId && u.status_akun !== 'Ditolak' && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleQuickStatus(u)}
+                              className={`btn-neu px-2.5 py-1.5 text-xs font-bold cursor-pointer ${
+                                u.status_akun === 'Aktif' ? 'text-amber-700' : 'text-emerald-700'
+                              }`}
+                            >
+                              {u.status_akun === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}
+                            </button>
+                          )}
+                          {u.id !== currentUserId && (
+                            <button
+                              type="button"
+                              onClick={() => setDeletingUser(u)}
+                              className="btn-neu px-2.5 py-1.5 text-xs font-bold text-red-700 inline-flex items-center gap-1 cursor-pointer"
+                              aria-label={`Hapus akun ${u.nama_lengkap}`}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Hapus</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -642,84 +778,185 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
         </div>
       </BentoCard>
 
-      {/* Modal Edit Pengguna */}
+      {/* Modal Edit Pengguna, Username/Email & Ubah Password */}
       {editingUser && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setEditingUser(null)}
         >
-          <form
-            onSubmit={handleSaveEditUser}
-            onClick={(e) => e.stopPropagation()}
-            className="neu-surface p-6 w-full max-w-md space-y-4"
-          >
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">Edit Data &amp; Hak Akses Pengguna</h3>
-              <button type="button" onClick={() => setEditingUser(null)} className="btn-neu p-2">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs font-mono-num text-slate-500">{editingUser.email}</p>
-
-            <div className="space-y-3">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nama Lengkap</label>
-                <input
-                  type="text"
-                  required
-                  value={editNama}
-                  onChange={(e) => setEditNama(e.target.value)}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Jabatan</label>
-                <input
-                  type="text"
-                  required
-                  value={editJabatan}
-                  onChange={(e) => setEditJabatan(e.target.value)}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Role RBAC</label>
-                <select
-                  value={editRole}
-                  onChange={(e) => setEditRole(e.target.value as UserRole)}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+          <div className="w-full max-w-md maroon-frame-3d" onClick={(e) => e.stopPropagation()}>
+            <form onSubmit={handleSaveEditUser} className="neu-surface p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-base font-bold text-slate-900">
+                  Edit Akun, Username &amp; Password
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="btn-neu p-2 cursor-pointer"
+                  aria-label="Tutup modal edit"
                 >
-                  {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
-                    <option key={r} value={r}>
-                      {ROLE_LABELS[r]}
-                    </option>
-                  ))}
-                </select>
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Status Akun</label>
-                <select
-                  value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value as 'Aktif' | 'Nonaktif')}
-                  disabled={editingUser.id === currentUserId}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
-                >
-                  <option value="Aktif">Aktif</option>
-                  <option value="Nonaktif">Nonaktif</option>
-                </select>
-              </div>
-            </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <button type="button" onClick={() => setEditingUser(null)} className="btn-neu px-4 py-2 text-xs font-bold">
-                Batal
-              </button>
-              <button type="submit" disabled={submitting} className="btn-maroon-3d px-5 py-2 text-xs font-bold flex items-center gap-1.5">
-                {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                <span>Simpan Perubahan</span>
-              </button>
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-600">Nama Lengkap</label>
+                  <input
+                    type="text"
+                    required
+                    value={editNama}
+                    onChange={(e) => setEditNama(e.target.value)}
+                    className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-600">
+                    Username / Email Login
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    placeholder="username atau nama@ptsmsi.co.id"
+                    className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-600">
+                    Password Baru (kosongkan jika tetap)
+                  </label>
+                  <div className="neu-inset flex items-center gap-2 px-3.5 py-2">
+                    <input
+                      type={showEditPassword ? 'text' : 'password'}
+                      minLength={4}
+                      value={editPassword}
+                      onChange={(e) => setEditPassword(e.target.value)}
+                      placeholder="Masukkan password baru (min. 4 karakter)"
+                      className="w-full bg-transparent text-sm font-mono-num outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowEditPassword((s) => !s)}
+                      className="text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
+                      aria-label="Lihat password edit"
+                    >
+                      {showEditPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-slate-600">Jabatan</label>
+                  <input
+                    type="text"
+                    required
+                    value={editJabatan}
+                    onChange={(e) => setEditJabatan(e.target.value)}
+                    className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  />
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-600">Role RBAC</label>
+                    <select
+                      value={editRole}
+                      onChange={(e) => setEditRole(e.target.value as UserRole)}
+                      className="w-full neu-inset px-3 py-2.5 text-xs font-semibold outline-none"
+                    >
+                      {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
+                        <option key={r} value={r}>
+                          {ROLE_LABELS[r]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-600">Status Akun</label>
+                    <select
+                      value={editStatus}
+                      onChange={(e) => setEditStatus(e.target.value as 'Aktif' | 'Nonaktif')}
+                      disabled={editingUser.id === currentUserId}
+                      className="w-full neu-inset px-3 py-2.5 text-xs font-semibold outline-none"
+                    >
+                      <option value="Aktif">Aktif</option>
+                      <option value="Nonaktif">Nonaktif</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="btn-neu px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="btn-maroon-3d px-5 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Simpan Perubahan</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Hapus Akun Pengguna */}
+      {deletingUser && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setDeletingUser(null)}
+        >
+          <div className="w-full max-w-sm maroon-frame-3d" onClick={(e) => e.stopPropagation()}>
+            <div className="neu-surface p-6 space-y-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#8B0000] to-[#5C0000] text-white flex items-center justify-center shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">Hapus Akun Pengguna?</h3>
+                  <p className="text-xs text-slate-500">Tindakan ini tidak dapat dibatalkan.</p>
+                </div>
+              </div>
+
+              <div className="neu-inset p-3.5 space-y-1 text-xs">
+                <p className="font-bold text-slate-900">{deletingUser.nama_lengkap}</p>
+                <p className="font-mono-num text-slate-600">{deletingUser.email}</p>
+                <p className="font-semibold text-[#8B0000]">{ROLE_LABELS[deletingUser.role]}</p>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setDeletingUser(null)}
+                  className="btn-neu px-4 py-2 text-xs font-bold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={handleConfirmDeleteUser}
+                  className="btn-maroon-3d px-4 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                >
+                  {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>Ya, Hapus Akun</span>
+                </button>
+              </div>
             </div>
-          </form>
+          </div>
         </div>
       )}
     </BentoContainer>
