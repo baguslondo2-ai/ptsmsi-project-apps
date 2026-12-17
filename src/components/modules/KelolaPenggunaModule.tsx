@@ -23,6 +23,7 @@ import {
   type UserRole,
 } from '../../types';
 import { formatTanggal } from '../../utils/format';
+import { BentoCard, BentoContainer } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 
 interface KelolaPenggunaModuleProps {
@@ -257,16 +258,18 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <FeatureHeader
-        icon={Shield}
-        title="Kelola Pengguna & Pengaturan RBAC"
-        subtitle="Manajemen akun operasional, persetujuan pendaftaran baru, dan matriks hak akses modul"
-        user={user}
-      />
+    <BentoContainer className="space-y-6">
+      <BentoCard>
+        <FeatureHeader
+          icon={Shield}
+          title="Kelola Pengguna & Pengaturan RBAC"
+          subtitle="Manajemen akun operasional, persetujuan pendaftaran baru, dan matriks hak akses modul"
+          user={user}
+        />
+      </BentoCard>
 
       {/* Toolbar Aksi */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs font-bold text-slate-600">
             {managedUsers.length} akun aktif/terkelola · {pendingUsers.length} menunggu persetujuan
@@ -280,7 +283,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
             <span>Tambah Pengguna Manual</span>
           </button>
         </div>
-      </div>
+      </BentoCard>
 
       {error && (
         <div className="neu-surface p-3.5 border border-red-300 text-xs font-semibold text-red-700">
@@ -297,7 +300,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
 
       {/* 1. Form Tambah Pengguna Secara Manual */}
       {showAddForm && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleCreateUser} className="neu-surface p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Tambah Pengguna Secara Manual</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -389,11 +392,11 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </BentoCard>
       )}
 
       {/* 2. Antrean Pendaftaran Baru (Pending) */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -484,10 +487,10 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
             </div>
           )}
         </div>
-      </div>
+      </BentoCard>
 
       {/* 3. Tabel Daftar Pengguna (Termasuk Akun Demo Termigrasi) */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <div className="flex items-center gap-2.5">
             <Users className="w-5 h-5 text-[#8B0000] shrink-0" />
@@ -568,10 +571,10 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
             </table>
           </div>
         </div>
-      </div>
+      </BentoCard>
 
       {/* 4. Matriks Pengaturan Hak Akses RBAC Dinamis */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -637,7 +640,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
             </table>
           </div>
         </div>
-      </div>
+      </BentoCard>
 
       {/* Modal Edit Pengguna */}
       {editingUser && (
@@ -719,6 +722,6 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
           </form>
         </div>
       )}
-    </div>
+    </BentoContainer>
   );
 };

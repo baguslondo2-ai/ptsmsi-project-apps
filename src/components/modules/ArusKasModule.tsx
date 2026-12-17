@@ -11,6 +11,7 @@ import {
 import { apiFetch } from '../../lib/api';
 import type { AppDataset, UserProfile } from '../../types';
 import { formatRupiah, formatTanggal } from '../../utils/format';
+import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 
 interface ArusKasModuleProps {
@@ -131,16 +132,18 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <FeatureHeader
-        icon={Wallet}
-        title="Arus Kas Multi-Rekening"
-        subtitle="Pantau saldo real-time Bank BNI, Bank BCA, Kas Tunai, dan mutasi otomatis antar modul"
-        user={user}
-      />
+    <BentoContainer className="space-y-6">
+      <BentoCard>
+        <FeatureHeader
+          icon={Wallet}
+          title="Arus Kas Multi-Rekening"
+          subtitle="Pantau saldo real-time Bank BNI, Bank BCA, Kas Tunai, dan mutasi otomatis antar modul"
+          user={user}
+        />
+      </BentoCard>
 
       {/* Toolbar Aksi */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs font-bold text-slate-600">
             Total {data.rekening.length} rekening aktif · {data.arus_kas.length} mutasi tercatat
@@ -164,11 +167,11 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
             </button>
           </div>
         </div>
-      </div>
+      </BentoCard>
 
       {/* Form Tambah Rekening */}
       {showAddRekening && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleCreateRekening} className="neu-surface p-5 space-y-4">
             <h3 className="text-sm font-bold text-slate-900">Tambah Rekening Bank / Kas Baru</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -226,12 +229,12 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </BentoCard>
       )}
 
       {/* Form Catat Arus Kas Manual */}
       {showAddTrx && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleCreateTrx} className="neu-surface p-5 space-y-4">
             <h3 className="text-sm font-bold text-slate-900">Catat Transaksi Arus Kas</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -336,57 +339,58 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </BentoCard>
       )}
 
       {/* Kartu Multi-Rekening dalam Maroon Outer Frame */}
-      <div className="maroon-frame-3d">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <BentoFrameGroup className="maroon-frame-3d">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
           {accountStats.map((rek) => {
             const isSelected = selectedRekening === rek.id;
             return (
-              <button
-                key={rek.id}
-                type="button"
-                onClick={() => setSelectedRekening(isSelected ? 'ALL' : rek.id)}
-                className={`text-left neu-surface h-full p-5 flex flex-col justify-between gap-3 transition-transform cursor-pointer ${
-                  isSelected ? 'ring-2 ring-[#8B0000]' : ''
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">{rek.nama_bank}</p>
-                    <p className="text-[11px] text-slate-500 font-mono-num">{rek.nomor_rekening}</p>
+              <BentoCard key={rek.id} className="h-full">
+                <button
+                  type="button"
+                  onClick={() => setSelectedRekening(isSelected ? 'ALL' : rek.id)}
+                  className={`w-full text-left neu-surface h-full p-5 flex flex-col justify-between gap-3 transition-transform cursor-pointer ${
+                    isSelected ? 'ring-2 ring-[#8B0000]' : ''
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-slate-900">{rek.nama_bank}</p>
+                      <p className="text-[11px] text-slate-500 font-mono-num">{rek.nomor_rekening}</p>
+                    </div>
+                    <Wallet className="w-5 h-5 text-[#8B0000] shrink-0" />
                   </div>
-                  <Wallet className="w-5 h-5 text-[#8B0000] shrink-0" />
-                </div>
 
-                <div>
-                  <p className="text-[11px] text-slate-500">Saldo Berjalan</p>
-                  <p className="text-xl font-extrabold text-slate-900 font-mono-num">
-                    {formatRupiah(rek.saldo_berjalan)}
-                  </p>
-                </div>
+                  <div>
+                    <p className="text-[11px] text-slate-500">Saldo Berjalan</p>
+                    <p className="text-xl font-extrabold text-slate-900 font-mono-num">
+                      {formatRupiah(rek.saldo_berjalan)}
+                    </p>
+                  </div>
 
-                <div className="pt-2 border-t border-slate-300/60 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500">
-                    Awal: <span className="font-mono-num font-semibold">{formatRupiah(rek.saldo_awal)}</span>
-                  </span>
-                  <span className="text-emerald-700 font-mono-num font-semibold">
-                    +{formatRupiah(rek.totalMasuk)}
-                  </span>
-                  <span className="text-[#8B0000] font-mono-num font-semibold">
-                    -{formatRupiah(rek.totalKeluar)}
-                  </span>
-                </div>
-              </button>
+                  <div className="pt-2 border-t border-slate-300/60 flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500">
+                      Awal: <span className="font-mono-num font-semibold">{formatRupiah(rek.saldo_awal)}</span>
+                    </span>
+                    <span className="text-emerald-700 font-mono-num font-semibold">
+                      +{formatRupiah(rek.totalMasuk)}
+                    </span>
+                    <span className="text-[#8B0000] font-mono-num font-semibold">
+                      -{formatRupiah(rek.totalKeluar)}
+                    </span>
+                  </div>
+                </button>
+              </BentoCard>
             );
           })}
         </div>
-      </div>
+      </BentoFrameGroup>
 
       {/* Filter & Tabel Mutasi dalam Maroon Outer Frame */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
@@ -495,7 +499,7 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
             </table>
           </div>
         </div>
-      </div>
-    </div>
+      </BentoCard>
+    </BentoContainer>
   );
 };

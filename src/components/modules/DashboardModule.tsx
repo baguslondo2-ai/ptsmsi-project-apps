@@ -30,6 +30,7 @@ import {
   ExpensePie3DChart,
   ModuleComparisonBar3DChart,
 } from '../charts/FinancialCharts3D';
+import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { CompanyLogo } from '../CompanyLogo';
 import { FeatureHeader } from '../FeatureHeader';
 import { StatusLabel } from '../StatusLabel';
@@ -165,7 +166,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   }, [data.karyawan, data.absensi, data.kinerja_karyawan]);
 
   return (
-    <div className="space-y-6">
+    <BentoContainer className="space-y-6">
       {/* Kop Laporan Resmi PT SMSI (khusus cetak/PDF) */}
       <div className="print-only pb-4 mb-4 border-b-2 border-[#8B0000]">
         <div className="flex items-center justify-between gap-4">
@@ -191,16 +192,17 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       </div>
 
       {/* Maroon 3D Feature Header Banner + Logo PT SMSI */}
-      <FeatureHeader
-        icon={LayoutDashboard}
-        title="Dashboard & Laporan Eksekutif"
-        subtitle={`Periode ${NAMA_BULAN[bulan - 1]} ${tahun} · ${data.rekening.length} rekening aktif · ${arusKasBulan.length} mutasi kas bulan ini`}
-        user={user}
-        className="no-print"
-      />
+      <BentoCard className="no-print">
+        <FeatureHeader
+          icon={LayoutDashboard}
+          title="Dashboard & Laporan Eksekutif"
+          subtitle={`Periode ${NAMA_BULAN[bulan - 1]} ${tahun} · ${data.rekening.length} rekening aktif · ${arusKasBulan.length} mutasi kas bulan ini`}
+          user={user}
+        />
+      </BentoCard>
 
       {/* Toolbar Filter Periode & Export Laporan dalam Frame 3D Maroon */}
-      <div className="maroon-frame-3d no-print">
+      <BentoCard className="maroon-frame-3d no-print">
         <div className="neu-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -273,11 +275,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             </button>
           </div>
         </div>
-      </div>
+      </BentoCard>
 
       {/* Peringatan Jatuh Tempo Piutang */}
       {urgentPiutang.length > 0 && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <div className="neu-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-xl bg-[#8B0000] text-white flex items-center justify-center shrink-0">
@@ -307,86 +309,103 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               Tindak Lanjuti Piutang
             </button>
           </div>
-        </div>
+        </BentoCard>
       )}
 
       {/* 4 Kartu Ringkasan Keuangan 3D — Tata Letak 2 Kolom x 2 Baris */}
-      <div className="maroon-frame-3d">
+      <BentoFrameGroup className="maroon-frame-3d">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
-          <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-600">
-              <span>Total Saldo Seluruh Rekening</span>
-              <Wallet className="w-5 h-5 text-[#8B0000] shrink-0" />
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-600">
+                <span>Total Saldo Seluruh Rekening</span>
+                <Wallet className="w-5 h-5 text-[#8B0000] shrink-0" />
+              </div>
+              <p className="text-xl sm:text-2xl xl:text-3xl font-extrabold text-slate-900 font-mono-num tabular-nums whitespace-nowrap tracking-tight">
+                {formatRupiah(totalSaldo)}
+              </p>
+              <p className="text-xs text-slate-500 truncate">
+                {data.rekening.map((r) => `${r.nama_bank}`).join(' · ')}
+              </p>
             </div>
-            <p className="text-xl sm:text-2xl xl:text-3xl font-extrabold text-slate-900 font-mono-num tabular-nums whitespace-nowrap tracking-tight">
-              {formatRupiah(totalSaldo)}
-            </p>
-            <p className="text-xs text-slate-500 truncate">
-              {data.rekening.map((r) => `${r.nama_bank}`).join(' · ')}
-            </p>
-          </div>
+          </BentoCard>
 
-          <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-600">
-              <span>Pemasukan Bulan Ini</span>
-              <ArrowUpRight className="w-5 h-5 text-emerald-700 shrink-0" />
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-600">
+                <span>Pemasukan Bulan Ini</span>
+                <ArrowUpRight className="w-5 h-5 text-emerald-700 shrink-0" />
+              </div>
+              <p className="text-xl sm:text-2xl xl:text-3xl font-extrabold text-emerald-700 font-mono-num tabular-nums whitespace-nowrap tracking-tight">
+                {formatRupiah(pemasukanBulan)}
+              </p>
+              <p className="text-xs text-slate-500">
+                Periode {NAMA_BULAN[bulan - 1]} {tahun}
+              </p>
             </div>
-            <p className="text-xl sm:text-2xl xl:text-3xl font-extrabold text-emerald-700 font-mono-num tabular-nums whitespace-nowrap tracking-tight">
-              {formatRupiah(pemasukanBulan)}
-            </p>
-            <p className="text-xs text-slate-500">
-              Periode {NAMA_BULAN[bulan - 1]} {tahun}
-            </p>
-          </div>
+          </BentoCard>
 
-          <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-600">
-              <span>Pengeluaran Bulan Ini</span>
-              <ArrowDownRight className="w-5 h-5 text-[#8B0000] shrink-0" />
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-600">
+                <span>Pengeluaran Bulan Ini</span>
+                <ArrowDownRight className="w-5 h-5 text-[#8B0000] shrink-0" />
+              </div>
+              <p className="text-xl sm:text-2xl xl:text-3xl font-extrabold text-[#8B0000] font-mono-num tabular-nums whitespace-nowrap tracking-tight">
+                {formatRupiah(pengeluaranBulan)}
+              </p>
+              <p className="text-xs text-slate-500">
+                Selisih Kas:{' '}
+                <span className="font-mono-num tabular-nums font-semibold text-slate-800">
+                  {formatRupiah(pemasukanBulan - pengeluaranBulan)}
+                </span>
+              </p>
             </div>
-            <p className="text-xl sm:text-2xl xl:text-3xl font-extrabold text-[#8B0000] font-mono-num tabular-nums whitespace-nowrap tracking-tight">
-              {formatRupiah(pengeluaranBulan)}
-            </p>
-            <p className="text-xs text-slate-500">
-              Selisih Kas:{' '}
-              <span className="font-mono-num tabular-nums font-semibold text-slate-800">
-                {formatRupiah(pemasukanBulan - pengeluaranBulan)}
-              </span>
-            </p>
-          </div>
+          </BentoCard>
 
-          <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-3">
-            <div className="flex items-center justify-between text-xs font-bold text-slate-600">
-              <span>Total Piutang Aktif</span>
-              <Receipt className="w-5 h-5 text-amber-700 shrink-0" />
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-3">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-600">
+                <span>Total Piutang Aktif</span>
+                <Receipt className="w-5 h-5 text-amber-700 shrink-0" />
+              </div>
+              <p className="text-xl sm:text-2xl xl:text-3xl font-extrabold text-slate-900 font-mono-num tabular-nums whitespace-nowrap tracking-tight">
+                {formatRupiah(totalPiutangBelumLunas)}
+              </p>
+              <p className="text-xs text-slate-500">
+                {data.piutang.filter((p) => p.status !== 'Lunas').length} tagihan aktif
+              </p>
             </div>
-            <p className="text-xl sm:text-2xl xl:text-3xl font-extrabold text-slate-900 font-mono-num tabular-nums whitespace-nowrap tracking-tight">
-              {formatRupiah(totalPiutangBelumLunas)}
-            </p>
-            <p className="text-xs text-slate-500">
-              {data.piutang.filter((p) => p.status !== 'Lunas').length} tagihan aktif
-            </p>
-          </div>
+          </BentoCard>
         </div>
-      </div>
+      </BentoFrameGroup>
 
       {/* 1. Candlestick 2D Keuangan Perusahaan (Ala MetaTrader / MT4-MT5) */}
-      <CandlestickCashChart data={data} bulan={bulan} tahun={tahun} />
+      <BentoCard>
+        <CandlestickCashChart data={data} bulan={bulan} tahun={tahun} />
+      </BentoCard>
 
       {/* 2. Line Chart 3D & 3. Pie Chart 3D dalam Grid Seimbang */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
-        <CashFlowLine3DChart data={data} bulan={bulan} tahun={tahun} />
-        <ExpensePie3DChart slices={categoryChartData} bulan={bulan} tahun={tahun} />
+        <BentoCard className="h-full">
+          <CashFlowLine3DChart data={data} bulan={bulan} tahun={tahun} />
+        </BentoCard>
+        <BentoCard className="h-full">
+          <ExpensePie3DChart slices={categoryChartData} bulan={bulan} tahun={tahun} />
+        </BentoCard>
       </div>
 
       {/* 4. Diagram / Bar Chart 3D Isometrik (Perbandingan per Modul / Rekening) */}
-      <ModuleComparisonBar3DChart data={data} />
+      <BentoCard>
+        <ModuleComparisonBar3DChart data={data} />
+      </BentoCard>
 
       {/* Antrean Persetujuan & Jejak Audit dalam Maroon Outer Frame */}
-      <div className="maroon-frame-3d">
+      <BentoFrameGroup className="maroon-frame-3d">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
           {/* Antrean Approval Pengeluaran */}
-          <div className="neu-surface h-full p-5 space-y-4 no-print">
+          <BentoCard className="h-full no-print">
+            <div className="neu-surface h-full p-5 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
@@ -429,10 +448,12 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 ))}
               </div>
             )}
-          </div>
+            </div>
+          </BentoCard>
 
           {/* Tabel Jejak Audit (Audit Trail) */}
-          <div className="neu-surface h-full p-5 space-y-4">
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-5 space-y-4">
             <div>
               <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <History className="w-4 h-4 text-[#8B0000] shrink-0" />
@@ -476,13 +497,14 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 </tbody>
               </table>
             </div>
-          </div>
+            </div>
+          </BentoCard>
         </div>
-      </div>
+      </BentoFrameGroup>
 
       {/* Monitoring Kinerja & Kedisiplinan Karyawan dalam Maroon Outer Frame */}
       {kinerjaStats.list.length > 0 && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <div className="neu-surface p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -590,7 +612,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               </table>
             </div>
           </div>
-        </div>
+        </BentoCard>
       )}
 
       {/* Blok Tanda Tangan Resmi Direktur PT SMSI (khusus cetak/PDF) */}
@@ -604,6 +626,6 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </BentoContainer>
   );
 };

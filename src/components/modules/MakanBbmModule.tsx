@@ -3,6 +3,7 @@ import { Eye, Fuel, Loader2, Plus, Utensils, X } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import type { AppDataset, JenisMakanBbm, UserProfile } from '../../types';
 import { NAMA_BULAN, formatRupiah, formatTanggal } from '../../utils/format';
+import { BentoCard, BentoContainer } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 import { ReceiptUpload } from '../ReceiptUpload';
 import { StatusLabel } from '../StatusLabel';
@@ -102,16 +103,18 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <FeatureHeader
-        icon={Fuel}
-        title="Uang Makan & BBM Karyawan"
-        subtitle="Input cepat tim lapangan dengan bukti foto nota & rekap bulanan per karyawan"
-        user={user}
-      />
+    <BentoContainer className="space-y-6">
+      <BentoCard>
+        <FeatureHeader
+          icon={Fuel}
+          title="Uang Makan & BBM Karyawan"
+          subtitle="Input cepat tim lapangan dengan bukti foto nota & rekap bulanan per karyawan"
+          user={user}
+        />
+      </BentoCard>
 
       {/* Toolbar Filter & Tombol Input */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -152,11 +155,11 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
             <span>Input Makan / BBM</span>
           </button>
         </div>
-      </div>
+      </BentoCard>
 
       {/* Form Input Cepat Mobile-First */}
       {showForm && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleSubmit} className="neu-surface p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Catat Uang Makan &amp; BBM Lapangan</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -289,11 +292,11 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </BentoCard>
       )}
 
       {/* Rekap Otomatis per Karyawan per Bulan */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <div>
             <h3 className="text-base font-bold text-slate-900">
@@ -342,10 +345,10 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
             </table>
           </div>
         </div>
-      </div>
+      </BentoCard>
 
       {/* Riwayat Entri */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <h3 className="text-base font-bold text-slate-900">Riwayat Pengisian Makan &amp; BBM</h3>
           <div className="divide-y divide-slate-300/50">
@@ -387,7 +390,7 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
             ))}
           </div>
         </div>
-      </div>
+      </BentoCard>
 
       {notaPreview && (
         <div
@@ -405,6 +408,6 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </BentoContainer>
   );
 };

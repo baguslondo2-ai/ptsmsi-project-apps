@@ -11,6 +11,7 @@ import {
 import { apiFetch } from '../../lib/api';
 import type { AppDataset, Payroll, UserProfile } from '../../types';
 import { NAMA_BULAN, formatRupiah } from '../../utils/format';
+import { BentoCard, BentoContainer } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 import { StatusLabel } from '../StatusLabel';
 
@@ -182,16 +183,18 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <FeatureHeader
-        icon={Users}
-        title="Gaji / Payroll & Master Karyawan"
-        subtitle="Kelola data karyawan PT SMSI & rekap gaji bulanan yang otomatis masuk ke kas keluar saat dibayarkan"
-        user={user}
-      />
+    <BentoContainer className="space-y-6">
+      <BentoCard>
+        <FeatureHeader
+          icon={Users}
+          title="Gaji / Payroll & Master Karyawan"
+          subtitle="Kelola data karyawan PT SMSI & rekap gaji bulanan yang otomatis masuk ke kas keluar saat dibayarkan"
+          user={user}
+        />
+      </BentoCard>
 
       {/* Tab Switcher */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -227,7 +230,7 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
             </button>
           )}
         </div>
-      </div>
+      </BentoCard>
 
       {error && (
         <div className="neu-surface p-3 text-xs font-semibold text-red-700 border border-red-300">
@@ -236,8 +239,8 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
       )}
 
       {tab === 'PAYROLL' ? (
-        <div className="space-y-6">
-          <div className="maroon-frame-3d">
+        <BentoContainer key="PAYROLL" className="space-y-6">
+          <BentoCard className="maroon-frame-3d">
             <div className="neu-surface p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-4">
                 <div className="neu-inset px-3.5 py-2 flex items-center gap-2">
@@ -286,10 +289,10 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                 </div>
               )}
             </div>
-          </div>
+          </BentoCard>
 
           {showAddSlip && canManageKaryawan && (
-            <div className="maroon-frame-3d">
+            <BentoCard className="maroon-frame-3d">
               <form onSubmit={handleAddSlip} className="neu-surface p-5 space-y-4">
                 <h3 className="text-sm font-bold text-slate-900">
                   Tambah Slip Gaji ({NAMA_BULAN[bulan - 1]} {tahun})
@@ -335,10 +338,10 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                   <button type="submit" disabled={submitting} className="btn-maroon-3d px-5 py-2 text-xs font-bold cursor-pointer">Simpan Slip</button>
                 </div>
               </form>
-            </div>
+            </BentoCard>
           )}
 
-          <div className="maroon-frame-3d">
+          <BentoCard className="maroon-frame-3d">
             <div className="neu-surface p-5">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
@@ -415,12 +418,12 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                 </table>
               </div>
             </div>
-          </div>
-        </div>
+          </BentoCard>
+        </BentoContainer>
       ) : (
-        <div className="space-y-6">
+        <BentoContainer key="KARYAWAN" className="space-y-6">
           {showAddKaryawan && canManageKaryawan && (
-            <div className="maroon-frame-3d">
+            <BentoCard className="maroon-frame-3d">
               <form onSubmit={handleAddKaryawan} className="neu-surface p-5 space-y-4">
                 <h3 className="text-sm font-bold text-slate-900">Data Karyawan Baru PT SMSI</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -454,10 +457,10 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                   <button type="submit" disabled={submitting} className="btn-maroon-3d px-5 py-2 text-xs font-bold cursor-pointer">Simpan Karyawan</button>
                 </div>
               </form>
-            </div>
+            </BentoCard>
           )}
 
-          <div className="maroon-frame-3d">
+          <BentoCard className="maroon-frame-3d">
             <div className="neu-surface p-5">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
@@ -486,8 +489,8 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                 </table>
               </div>
             </div>
-          </div>
-        </div>
+          </BentoCard>
+        </BentoContainer>
       )}
 
       {/* Modal Pembayaran Gaji */}
@@ -536,6 +539,6 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
           </form>
         </div>
       )}
-    </div>
+    </BentoContainer>
   );
 };

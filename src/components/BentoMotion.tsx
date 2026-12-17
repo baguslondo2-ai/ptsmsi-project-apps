@@ -1,0 +1,129 @@
+import React, { createContext, useContext } from 'react';
+import { motion, type Variants } from 'framer-motion';
+
+export const bentoContainerVariants: Variants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      staggerChildren: 0.08,
+      delayChildren: 0.1,
+    },
+  },
+};
+
+export const bentoItemVariants: Variants = {
+  hidden: { opacity: 0, y: 24, scale: 0.94 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: {
+      type: 'spring',
+      stiffness: 260,
+      damping: 24,
+      mass: 0.9,
+    },
+  },
+};
+
+export const bentoFrameGroupVariants: Variants = {
+  hidden: { opacity: 0, y: 24, scale: 0.94 },
+  visible: {
+    opacity: 1,
+    y: 0,
+    scale: 1,
+    transition: {
+      type: 'spring',
+      stiffness: 260,
+      damping: 24,
+      mass: 0.9,
+      staggerChildren: 0.08,
+      delayChildren: 0.04,
+    },
+  },
+};
+
+export const BentoRevealContext = createContext<boolean>(true);
+
+export function useBentoReveal(): boolean {
+  return useContext(BentoRevealContext);
+}
+
+interface BentoContainerProps {
+  children: React.ReactNode;
+  className?: string;
+}
+
+/**
+ * Kontainer induk Staggered Bento Cascade (hidden -> visible) yang memicu
+ * animasi masuk berurutan tepat saat logo PT SMSI selesai terbang dan menempel di navbar,
+ * serta otomatis terpicu ulang setiap kali pengguna berpindah tab/modul.
+ */
+export const BentoContainer: React.FC<BentoContainerProps> = ({
+  children,
+  className = 'space-y-6',
+}) => {
+  const isRevealed = useBentoReveal();
+
+  return (
+    <motion.div
+      className={className}
+      variants={bentoContainerVariants}
+      initial="hidden"
+      animate={isRevealed ? 'visible' : 'hidden'}
+    >
+      {children}
+    </motion.div>
+  );
+};
+
+interface BentoFrameGroupProps {
+  children: React.ReactNode;
+  className?: string;
+}
+
+/**
+ * Pembungkus frame Maroon 3D yang berisi beberapa BentoCard grid
+ * agar frame dan setiap kartu di dalamnya ikut berurutan dengan kurva spring.
+ */
+export const BentoFrameGroup: React.FC<BentoFrameGroupProps> = ({
+  children,
+  className = 'maroon-frame-3d',
+}) => {
+  return (
+    <motion.div
+      className={className}
+      variants={bentoFrameGroupVariants}
+      style={{ willChange: 'transform, opacity' }}
+    >
+      {children}
+    </motion.div>
+  );
+};
+
+interface BentoCardProps {
+  children: React.ReactNode;
+  className?: string;
+  hoverLift?: boolean;
+}
+
+/**
+ * Item kartu individual dengan varian staggered spring + interaksi mikro hover (y: -4px).
+ */
+export const BentoCard: React.FC<BentoCardProps> = ({
+  children,
+  className,
+  hoverLift = true,
+}) => {
+  return (
+    <motion.div
+      className={className}
+      variants={bentoItemVariants}
+      whileHover={hoverLift ? { y: -4, transition: { duration: 0.2 } } : undefined}
+      style={{ willChange: 'transform, opacity' }}
+    >
+      {children}
+    </motion.div>
+  );
+};

@@ -11,6 +11,7 @@ import {
 import { apiFetch } from '../../lib/api';
 import type { AppDataset, KinerjaKaryawan, UserProfile } from '../../types';
 import { computeEmployeePerformance } from '../../utils/kinerja';
+import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 import { GeofenceGoogleMap } from '../GeofenceGoogleMap';
 
@@ -150,13 +151,15 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
   };
 
   return (
-    <div className="space-y-6">
-      <FeatureHeader
-        icon={MapPin}
-        title="Pengaturan Absensi, Geofencing & Penilaian Kinerja"
-        subtitle="Konfigurasi jam masuk/pulang, titik koordinat GPS kantor, dan skor indikator kinerja karyawan"
-        user={user}
-      />
+    <BentoContainer className="space-y-6">
+      <BentoCard>
+        <FeatureHeader
+          icon={MapPin}
+          title="Pengaturan Absensi, Geofencing & Penilaian Kinerja"
+          subtitle="Konfigurasi jam masuk/pulang, titik koordinat GPS kantor, dan skor indikator kinerja karyawan"
+          user={user}
+        />
+      </BentoCard>
 
       {error && (
         <div className="neu-surface p-3.5 border border-red-300 text-xs font-semibold text-red-700">
@@ -172,9 +175,10 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
       )}
 
       {/* Form Jam Absensi & Titik Koordinat Geofencing */}
-      <div className="maroon-frame-3d">
+      <BentoFrameGroup className="maroon-frame-3d">
         <form onSubmit={handleSaveConfig} className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
-          <div className="neu-surface h-full p-5 space-y-4 flex flex-col justify-between">
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-5 space-y-4 flex flex-col justify-between">
             <div className="space-y-4">
               <div className="flex items-center gap-2.5">
                 <Clock className="w-5 h-5 text-[#8B0000] shrink-0" />
@@ -232,9 +236,11 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
                 <span className="font-mono-num font-bold text-[#8B0000]">{jamPulang} WIB</span>
               </p>
             </div>
-          </div>
+            </div>
+          </BentoCard>
 
-          <div className="neu-surface h-full p-5 space-y-4">
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <MapPin className="w-5 h-5 text-[#8B0000]" />
@@ -322,10 +328,12 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
             </div>
               </div>
             </div>
+          </BentoCard>
           </form>
 
           {/* Peta Interaktif Google Maps Pemilih Titik Geofencing */}
-          <div className="neu-surface p-5 mt-5 space-y-3">
+          <BentoCard className="mt-5">
+            <div className="neu-surface p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <MapPin className="w-5 h-5 text-[#8B0000] shrink-0" />
@@ -357,11 +365,12 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
               }}
               heightClassName="h-[320px] sm:h-[360px]"
             />
-          </div>
-        </div>
+            </div>
+          </BentoCard>
+        </BentoFrameGroup>
 
       {/* Form Input / Penyesuaian Skor Indikator Kinerja Karyawan */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <div className="flex items-center gap-2.5">
             <Award className="w-5 h-5 text-[#8B0000] shrink-0" />
@@ -498,7 +507,7 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
             </table>
           </div>
         </div>
-      </div>
-    </div>
+      </BentoCard>
+    </BentoContainer>
   );
 };

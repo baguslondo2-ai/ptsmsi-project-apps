@@ -20,6 +20,7 @@ import type { AppDataset, KinerjaKaryawan, UserProfile } from '../../types';
 import { formatRupiah, formatTanggal, NAMA_BULAN } from '../../utils/format';
 import { calculateHaversineDistanceMeters } from '../../utils/geofencing';
 import { computeEmployeePerformance } from '../../utils/kinerja';
+import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 import { GeofenceGoogleMap } from '../GeofenceGoogleMap';
 import { StatusLabel } from '../StatusLabel';
@@ -292,16 +293,18 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
     .join('');
 
   return (
-    <div className="space-y-6">
-      <FeatureHeader
-        icon={UserCheck}
-        title="Dashboard Karyawan & Absensi GPS"
-        subtitle="Absensi geofencing 1-klik, indikator kinerja pribadi, serta riwayat gaji & uang operasional"
-        user={user}
-      />
+    <BentoContainer className="space-y-6">
+      <BentoCard>
+        <FeatureHeader
+          icon={UserCheck}
+          title="Dashboard Karyawan & Absensi GPS"
+          subtitle="Absensi geofencing 1-klik, indikator kinerja pribadi, serta riwayat gaji & uang operasional"
+          user={user}
+        />
+      </BentoCard>
 
       {/* 1. Kartu Profil & Foto Karyawan */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="flex items-center gap-4 sm:gap-5">
           <div className="relative shrink-0">
@@ -371,7 +374,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
             <span>{uploadingPhoto ? 'Mengunggah...' : 'Upload / Ganti Foto'}</span>
           </button>
         </div>
-      </div>
+      </BentoCard>
 
       {error && (
         <div className="neu-surface p-4 border border-red-300 text-xs font-semibold text-red-700 flex items-start gap-2.5">
@@ -388,10 +391,11 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
       )}
 
       {/* Grid Utama: Absensi GPS (Kiri/Atas) & Kinerja Pribadi (Kanan/Bawah) */}
-      <div className="maroon-frame-3d">
+      <BentoFrameGroup className="maroon-frame-3d">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
           {/* 2. Tombol Absensi Berbasis GPS Geofencing (1-Klik) */}
-          <div className="neu-surface h-full p-5 sm:p-6 space-y-5 flex flex-col justify-between">
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-5 sm:p-6 space-y-5 flex flex-col justify-between">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -560,9 +564,11 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
             )}
           </div>
           </div>
+          </BentoCard>
 
           {/* 3. Ringkasan Kinerja Pribadi & Indikator Penilaian */}
-          <div className="neu-surface h-full p-5 sm:p-6 space-y-5">
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-5 sm:p-6 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
@@ -662,11 +668,13 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
           ) : (
             <p className="text-xs text-slate-500">Data kinerja karyawan belum tersedia.</p>
           )}
-          </div>
+            </div>
+          </BentoCard>
         </div>
 
         {/* Peta Live Geofencing Lokasi Kantor & Posisi GPS Karyawan */}
-        <div className="neu-surface p-5 sm:p-6 mt-5 space-y-3">
+        <BentoCard className="mt-5">
+          <div className="neu-surface p-5 sm:p-6 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <MapPin className="w-5 h-5 text-[#8B0000] shrink-0" />
@@ -712,13 +720,15 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
             isWithinGeofence={isWithinGeofence}
             heightClassName="h-[300px] sm:h-[340px]"
           />
-        </div>
-      </div>
+          </div>
+        </BentoCard>
+      </BentoFrameGroup>
 
       {/* 4. Riwayat Penerimaan Gaji & Uang Makan / BBM + Log Absensi Terakhir */}
-      <div className="maroon-frame-3d">
+      <BentoFrameGroup className="maroon-frame-3d">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
-          <div className="neu-surface h-full p-5 space-y-4 lg:col-span-2">
+          <BentoCard className="h-full lg:col-span-2">
+            <div className="neu-surface h-full p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900">
@@ -843,10 +853,12 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                 </table>
               </div>
             )}
-          </div>
+            </div>
+          </BentoCard>
 
           {/* Riwayat Absensi Terbaru */}
-          <div className="neu-surface h-full p-5 space-y-4">
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-5 space-y-4">
             <div>
               <h3 className="text-base font-bold text-slate-900">Riwayat Absensi Terakhir</h3>
               <p className="text-xs text-slate-500">Log kehadiran GPS Anda</p>
@@ -881,9 +893,10 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                 ))
               )}
             </div>
-          </div>
+            </div>
+          </BentoCard>
         </div>
-      </div>
-    </div>
+      </BentoFrameGroup>
+    </BentoContainer>
   );
 };

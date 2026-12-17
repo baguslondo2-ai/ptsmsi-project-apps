@@ -3,6 +3,7 @@ import { Car, Eye, Loader2, Plus, Wrench, X } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import type { AppDataset, UserProfile } from '../../types';
 import { NAMA_BULAN, formatRupiah, formatTanggal } from '../../utils/format';
+import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 import { ReceiptUpload } from '../ReceiptUpload';
 import { StatusLabel } from '../StatusLabel';
@@ -124,16 +125,18 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <FeatureHeader
-        icon={Car}
-        title="Perawatan Armada & Alat Kerja Jaringan"
-        subtitle="Master kendaraan operasional, peralatan kerja PLN, riwayat servis & rekap biaya bulanan"
-        user={user}
-      />
+    <BentoContainer className="space-y-6">
+      <BentoCard>
+        <FeatureHeader
+          icon={Car}
+          title="Perawatan Armada & Alat Kerja Jaringan"
+          subtitle="Master kendaraan operasional, peralatan kerja PLN, riwayat servis & rekap biaya bulanan"
+          user={user}
+        />
+      </BentoCard>
 
       {/* Toolbar Aksi */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs font-bold text-slate-600">
             {data.armada.length} unit terdaftar · {data.servis_armada.length} riwayat perawatan
@@ -159,11 +162,11 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
             </button>
           </div>
         </div>
-      </div>
+      </BentoCard>
 
       {/* Form Tambah Unit Armada */}
       {showAddUnit && canAddUnit && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleAddUnit} className="neu-surface p-5 space-y-4">
             <h3 className="text-sm font-bold text-slate-900">Tambah Kendaraan / Alat Kerja Baru</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -231,12 +234,12 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </BentoCard>
       )}
 
       {/* Form Catat Servis */}
       {showAddServis && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleAddServis} className="neu-surface p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Catat Riwayat Servis &amp; Nota Bengkel</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -363,11 +366,11 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </BentoCard>
       )}
 
       {/* Rekap Biaya Perawatan per Unit per Bulan */}
-      <div className="maroon-frame-3d">
+      <BentoFrameGroup className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -390,38 +393,40 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
             {rekapPerUnit.map(({ unit, count, totalBiaya }) => (
-              <div key={unit.id} className="neu-surface-sm h-full p-4 flex flex-col justify-between gap-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] font-mono-num font-bold text-[#8B0000]">
-                      {unit.kode_unit} · {unit.plat_nomor}
-                    </p>
-                    <p className="text-sm font-bold text-slate-900">{unit.nama_unit}</p>
-                    <p className="text-xs text-slate-500">
-                      {unit.jenis} · Pemegang: {unit.pemegang}
-                    </p>
+              <BentoCard key={unit.id} className="h-full">
+                <div className="neu-surface-sm h-full p-4 flex flex-col justify-between gap-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-mono-num font-bold text-[#8B0000]">
+                        {unit.kode_unit} · {unit.plat_nomor}
+                      </p>
+                      <p className="text-sm font-bold text-slate-900">{unit.nama_unit}</p>
+                      <p className="text-xs text-slate-500">
+                        {unit.jenis} · Pemegang: {unit.pemegang}
+                      </p>
+                    </div>
+                    <Wrench className="w-4 h-4 text-slate-400 shrink-0" />
                   </div>
-                  <Wrench className="w-4 h-4 text-slate-400 shrink-0" />
-                </div>
-                <div className="pt-2 border-t border-slate-300/60 flex items-center justify-between">
-                  <StatusLabel status={unit.kondisi} />
-                  <div className="text-right">
-                    <p className="text-xs font-extrabold text-slate-900 font-mono-num">
-                      {formatRupiah(totalBiaya)}
-                    </p>
-                    <p className="text-[10px] text-slate-500">{count}x servis bulan ini</p>
+                  <div className="pt-2 border-t border-slate-300/60 flex items-center justify-between">
+                    <StatusLabel status={unit.kondisi} />
+                    <div className="text-right">
+                      <p className="text-xs font-extrabold text-slate-900 font-mono-num">
+                        {formatRupiah(totalBiaya)}
+                      </p>
+                      <p className="text-[10px] text-slate-500">{count}x servis bulan ini</p>
+                    </div>
                   </div>
                 </div>
-              </div>
+              </BentoCard>
             ))}
           </div>
         </div>
-      </div>
+      </BentoFrameGroup>
 
       {/* Riwayat Servis */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <h3 className="text-base font-bold text-slate-900">Riwayat Servis &amp; Perawatan</h3>
           <div className="divide-y divide-slate-300/50">
@@ -455,7 +460,7 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
             ))}
           </div>
         </div>
-      </div>
+      </BentoCard>
 
       {notaPreview && (
         <div
@@ -473,6 +478,6 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </BentoContainer>
   );
 };

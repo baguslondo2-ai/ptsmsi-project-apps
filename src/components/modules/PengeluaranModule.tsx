@@ -12,6 +12,7 @@ import {
 import { apiFetch } from '../../lib/api';
 import type { AppDataset, Pengeluaran, PengeluaranStatus, UserProfile } from '../../types';
 import { formatRupiah, formatTanggal } from '../../utils/format';
+import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 import { ReceiptUpload } from '../ReceiptUpload';
 import { StatusLabel } from '../StatusLabel';
@@ -144,16 +145,18 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <FeatureHeader
-        icon={FileText}
-        title="Pengeluaran & Approval Workflow"
-        subtitle="Alur persetujuan terverifikasi: Diajukan · Disetujui / Ditolak · Dibayar (otomatis memotong saldo rekening)"
-        user={user}
-      />
+    <BentoContainer className="space-y-6">
+      <BentoCard>
+        <FeatureHeader
+          icon={FileText}
+          title="Pengeluaran & Approval Workflow"
+          subtitle="Alur persetujuan terverifikasi: Diajukan · Disetujui / Ditolak · Dibayar (otomatis memotong saldo rekening)"
+          user={user}
+        />
+      </BentoCard>
 
       {/* Toolbar Filter Status & Tombol Tambah */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             {(['ALL', 'Diajukan', 'Disetujui', 'Dibayar', 'Ditolak'] as const).map((st) => (
@@ -191,11 +194,11 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
             </button>
           </div>
         </div>
-      </div>
+      </BentoCard>
 
       {/* Tambah Kategori Dinamis */}
       {showNewCat && canApproveOrPay && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleCreateCategory} className="neu-surface p-5 space-y-4">
             <h3 className="text-sm font-bold text-slate-900">Tambah Kategori Pengeluaran Baru</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -238,12 +241,12 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </BentoCard>
       )}
 
       {/* Form Pengajuan Pengeluaran (Mobile-First Ergonomic) */}
       {showForm && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleSubmitPengeluaran} className="neu-surface p-5 space-y-4">
             <h3 className="text-base font-bold text-slate-900">Form Pengajuan Pengeluaran Lapangan</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -334,22 +337,22 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </BentoCard>
       )}
 
       {/* Daftar Pengeluaran dalam Maroon Outer Frame */}
-      <div className="maroon-frame-3d">
+      <BentoFrameGroup className="maroon-frame-3d">
         <div className="space-y-3.5">
           {filteredList.length === 0 ? (
-            <div className="neu-surface p-8 text-center text-sm text-slate-500">
-              Belum ada pengajuan pengeluaran pada status ini.
-            </div>
+            <BentoCard>
+              <div className="neu-surface p-8 text-center text-sm text-slate-500">
+                Belum ada pengajuan pengeluaran pada status ini.
+              </div>
+            </BentoCard>
           ) : (
             filteredList.map((item) => (
-              <div
-                key={item.id}
-                className="neu-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-              >
+              <BentoCard key={item.id}>
+                <div className="neu-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="space-y-1.5 min-w-0">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                     <span className="font-mono-num">{formatTanggal(item.tanggal)}</span>
@@ -445,11 +448,12 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
                     )}
                   </div>
                 </div>
-              </div>
+                </div>
+              </BentoCard>
             ))
           )}
         </div>
-      </div>
+      </BentoFrameGroup>
 
       {/* Modal Approval / Reject / Bayar */}
       {actionItem && (
@@ -581,6 +585,6 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
           </div>
         </div>
       )}
-    </div>
+    </BentoContainer>
   );
 };

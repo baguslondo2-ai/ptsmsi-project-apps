@@ -3,6 +3,7 @@ import { AlertTriangle, CreditCard, Loader2, Plus, Receipt } from 'lucide-react'
 import { apiFetch } from '../../lib/api';
 import type { AppDataset, Piutang, UserProfile } from '../../types';
 import { formatRupiah, formatTanggal, getDaysUntil } from '../../utils/format';
+import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 import { StatusLabel } from '../StatusLabel';
 
@@ -112,16 +113,18 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <FeatureHeader
-        icon={Receipt}
-        title="Piutang & Pengingat Jatuh Tempo"
-        subtitle="Monitor tagihan termin proyek PLN, cicilan masuk ke rekening, dan pengingat jatuh tempo"
-        user={user}
-      />
+    <BentoContainer className="space-y-6">
+      <BentoCard>
+        <FeatureHeader
+          icon={Receipt}
+          title="Piutang & Pengingat Jatuh Tempo"
+          subtitle="Monitor tagihan termin proyek PLN, cicilan masuk ke rekening, dan pengingat jatuh tempo"
+          user={user}
+        />
+      </BentoCard>
 
       {/* Toolbar Aksi */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs font-bold text-slate-600">
             {data.piutang.length} tagihan tercatat · {urgentItems.length} mendekati/lewat jatuh tempo
@@ -135,11 +138,11 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
             <span>Catat Piutang Baru</span>
           </button>
         </div>
-      </div>
+      </BentoCard>
 
       {/* Banner Peringatan Otomatis */}
       {urgentItems.length > 0 && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <div className="neu-surface p-4 sm:p-5 space-y-3">
             <div className="flex items-center gap-2.5 text-[#8B0000]">
               <span className="inline-flex items-center gap-1.5 bg-[#8B0000] text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">
@@ -178,36 +181,42 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
               })}
             </div>
           </div>
-        </div>
+        </BentoCard>
       )}
 
       {/* Ringkasan Piutang dalam Maroon Outer Frame */}
-      <div className="maroon-frame-3d">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
-            <p className="text-xs font-bold text-slate-500">Total Nilai Tagihan</p>
-            <p className="text-2xl font-extrabold text-slate-900 font-mono-num">
-              {formatRupiah(totals.total)}
-            </p>
-          </div>
-          <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
-            <p className="text-xs font-bold text-slate-500">Sudah Diterima</p>
-            <p className="text-2xl font-extrabold text-emerald-700 font-mono-num">
-              {formatRupiah(totals.terbayar)}
-            </p>
-          </div>
-          <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
-            <p className="text-xs font-bold text-slate-500">Sisa Piutang Berjalan</p>
-            <p className="text-2xl font-extrabold text-[#8B0000] font-mono-num">
-              {formatRupiah(totals.sisa)}
-            </p>
-          </div>
+      <BentoFrameGroup className="maroon-frame-3d">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
+              <p className="text-xs font-bold text-slate-500">Total Nilai Tagihan</p>
+              <p className="text-2xl font-extrabold text-slate-900 font-mono-num">
+                {formatRupiah(totals.total)}
+              </p>
+            </div>
+          </BentoCard>
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
+              <p className="text-xs font-bold text-slate-500">Sudah Diterima</p>
+              <p className="text-2xl font-extrabold text-emerald-700 font-mono-num">
+                {formatRupiah(totals.terbayar)}
+              </p>
+            </div>
+          </BentoCard>
+          <BentoCard className="h-full">
+            <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
+              <p className="text-xs font-bold text-slate-500">Sisa Piutang Berjalan</p>
+              <p className="text-2xl font-extrabold text-[#8B0000] font-mono-num">
+                {formatRupiah(totals.sisa)}
+              </p>
+            </div>
+          </BentoCard>
         </div>
-      </div>
+      </BentoFrameGroup>
 
       {/* Form Tambah Piutang */}
       {showAdd && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleAddPiutang} className="neu-surface p-5 space-y-4">
             <h3 className="text-sm font-bold text-slate-900">Tambah Tagihan Piutang</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -246,22 +255,22 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
               <button type="submit" disabled={submitting} className="btn-maroon-3d px-5 py-2 text-xs font-bold cursor-pointer">Simpan Piutang</button>
             </div>
           </form>
-        </div>
+        </BentoCard>
       )}
 
       {/* Daftar Piutang dalam Maroon Outer Frame */}
-      <div className="maroon-frame-3d">
+      <BentoFrameGroup className="maroon-frame-3d">
         <div className="space-y-3.5">
           {data.piutang.map((p) => {
             const days = getDaysUntil(p.jatuh_tempo);
             const isAlert = p.status !== 'Lunas' && days <= 7;
             return (
-              <div
-                key={p.id}
-                className={`neu-surface p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-                  isAlert ? 'border border-red-300' : ''
-                }`}
-              >
+              <BentoCard key={p.id}>
+                <div
+                  className={`neu-surface p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
+                    isAlert ? 'border border-red-300' : ''
+                  }`}
+                >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span className="font-mono-num font-bold text-slate-800">{p.nomor_invoice}</span>
@@ -308,11 +317,12 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
                     </button>
                   )}
                 </div>
-              </div>
+                </div>
+              </BentoCard>
             );
           })}
         </div>
-      </div>
+      </BentoFrameGroup>
 
       {/* Modal Pelunasan Piutang */}
       {bayarItem && (
@@ -380,6 +390,6 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
           </form>
         </div>
       )}
-    </div>
+    </BentoContainer>
   );
 };

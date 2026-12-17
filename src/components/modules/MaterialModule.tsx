@@ -12,6 +12,7 @@ import {
 import { apiFetch } from '../../lib/api';
 import type { AppDataset, MaterialTransaksiTipe, UserProfile } from '../../types';
 import { formatRupiah, formatTanggal } from '../../utils/format';
+import { BentoCard, BentoContainer } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 
 interface MaterialModuleProps {
@@ -135,16 +136,18 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
   };
 
   return (
-    <div className="space-y-6">
-      <FeatureHeader
-        icon={Package}
-        title="Material Jaringan PLN (Beli / Pakai / Jual Sisa)"
-        subtitle="Stok gudang otomatis bertambah saat pembelian dan berkurang saat pemakaian atau penjualan sisa"
-        user={user}
-      />
+    <BentoContainer className="space-y-6">
+      <BentoCard>
+        <FeatureHeader
+          icon={Package}
+          title="Material Jaringan PLN (Beli / Pakai / Jual Sisa)"
+          subtitle="Stok gudang otomatis bertambah saat pembelian dan berkurang saat pemakaian atau penjualan sisa"
+          user={user}
+        />
+      </BentoCard>
 
       {/* Toolbar Navigasi Tab & Tambah Material */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -207,10 +210,10 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
             </button>
           )}
         </div>
-      </div>
+      </BentoCard>
 
       {lowStockCount > 0 && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <div className="neu-surface p-4 flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
               <AlertTriangle className="w-4 h-4" />
@@ -219,12 +222,12 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
               Peringatan Stok Gudang: {lowStockCount} item material berada di batas atau di bawah stok minimum. Segera lakukan pengadaan ulang.
             </p>
           </div>
-        </div>
+        </BentoCard>
       )}
 
       {/* Form Master Material */}
       {showAddMaterial && canManageMaster && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleAddMaterial} className="neu-surface p-5 space-y-4">
             <h3 className="text-sm font-bold text-slate-900">Tambah Master Material Baru</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -320,12 +323,12 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </BentoCard>
       )}
 
       {/* Form Transaksi Material (Pembelian / Pemakaian / Penjualan Sisa) */}
       {activeTab !== 'STOK' && (
-        <div className="maroon-frame-3d">
+        <BentoCard className="maroon-frame-3d">
           <form
             onSubmit={(e) => handleSubmitTransaksi(e, activeTab)}
             className="neu-surface p-5 space-y-4"
@@ -486,11 +489,11 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
               </button>
             </div>
           </form>
-        </div>
+        </BentoCard>
       )}
 
       {/* Tabel Master Stok Material */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <h3 className="text-base font-bold text-slate-900">Stok Gudang Material Jaringan</h3>
           <div className="overflow-x-auto">
@@ -535,10 +538,10 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
             </table>
           </div>
         </div>
-      </div>
+      </BentoCard>
 
       {/* Riwayat Transaksi Material */}
-      <div className="maroon-frame-3d">
+      <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <h3 className="text-base font-bold text-slate-900">Riwayat Pergerakan Material</h3>
           <div className="overflow-x-auto">
@@ -594,7 +597,7 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
             </table>
           </div>
         </div>
-      </div>
-    </div>
+      </BentoCard>
+    </BentoContainer>
   );
 };
