@@ -218,7 +218,7 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
             <div className="w-9 h-9 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
               <AlertTriangle className="w-4 h-4" />
             </div>
-            <p className="text-xs font-semibold text-amber-900">
+            <p className="text-xs font-semibold text-amber-900 dark:text-amber-300">
               Peringatan Stok Gudang: {lowStockCount} item material berada di batas atau di bawah stok minimum. Segera lakukan pengadaan ulang.
             </p>
           </div>
@@ -229,83 +229,83 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
       {showAddMaterial && canManageMaster && (
         <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleAddMaterial} className="neu-surface p-5 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">Tambah Master Material Baru</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">Tambah Master Material Baru</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Kode Material</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Kode Material</label>
                 <input
                   type="text"
                   required
                   value={kodeMaterial}
                   onChange={(e) => setKodeMaterial(e.target.value)}
                   placeholder="PLN-KBL-35"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nama Material</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama Material</label>
                 <input
                   type="text"
                   required
                   value={namaMaterial}
                   onChange={(e) => setNamaMaterial(e.target.value)}
                   placeholder="Kabel SR Twisted 2x10 mm"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Satuan</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Satuan</label>
                 <input
                   type="text"
                   required
                   value={satuan}
                   onChange={(e) => setSatuan(e.target.value)}
                   placeholder="Meter / Batang / Unit / Pcs"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Stok Awal</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Stok Awal</label>
                 <input
                   type="number"
                   min={0}
                   value={stokAwal}
                   onChange={(e) => setStokAwal(e.target.value)}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Stok Minimum</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Stok Minimum</label>
                 <input
                   type="number"
                   min={0}
                   value={stokMin}
                   onChange={(e) => setStokMin(e.target.value)}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Harga Satuan (Rp)</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Harga Satuan (Rp)</label>
                 <input
                   type="number"
                   min={0}
                   value={hargaSatuanMaster}
                   onChange={(e) => setHargaSatuanMaster(e.target.value)}
                   placeholder="25000"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1 sm:col-span-2 lg:col-span-3">
-                <label className="text-xs font-semibold text-slate-600">Lokasi Gudang</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Lokasi Gudang</label>
                 <input
                   type="text"
                   value={lokasiGudang}
                   onChange={(e) => setLokasiGudang(e.target.value)}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 />
               </div>
             </div>
-            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+            {error && <p className="text-xs font-semibold text-red-700 dark:text-rose-400">{error}</p>}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -333,7 +333,7 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
             onSubmit={(e) => handleSubmitTransaksi(e, activeTab)}
             className="neu-surface p-5 space-y-4"
           >
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
               {activeTab === 'PEMBELIAN'
                 ? 'Catat Pembelian Material (Stok Bertambah + Kas Keluar)'
                 : activeTab === 'PEMAKAIAN'
@@ -343,18 +343,18 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Tanggal</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tanggal</label>
                 <input
                   type="date"
                   required
                   value={trxTanggal}
                   onChange={(e) => setTrxTanggal(e.target.value)}
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Pilih Material</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Pilih Material</label>
                 <select
                   required
                   value={trxMaterialId}
@@ -363,7 +363,7 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
                     const found = data.material.find((m) => m.id === e.target.value);
                     if (found) setTrxHarga(String(found.harga_satuan_terakhir));
                   }}
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 >
                   {data.material.map((m) => (
                     <option key={m.id} value={m.id}>
@@ -374,7 +374,7 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   Jumlah ({selectedMat?.satuan || 'Unit'})
                 </label>
                 <input
@@ -385,14 +385,14 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
                   value={trxQty}
                   onChange={(e) => setTrxQty(e.target.value)}
                   placeholder="100"
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
 
               {activeTab !== 'PEMAKAIAN' && (
                 <>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Harga Satuan (Rp)</label>
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Harga Satuan (Rp)</label>
                     <input
                       type="number"
                       min={0}
@@ -400,17 +400,17 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
                       value={trxHarga}
                       onChange={(e) => setTrxHarga(e.target.value)}
                       placeholder={String(selectedMat?.harga_satuan_terakhir || 0)}
-                      className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                      className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                       {activeTab === 'PEMBELIAN' ? 'Rekening Sumber Pembayaran' : 'Rekening Penerima Dana'}
                     </label>
                     <select
                       value={trxRekeningId}
                       onChange={(e) => setTrxRekeningId(e.target.value)}
-                      className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none"
+                      className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                     >
                       <option value="">Tanpa Mutasi Kas Otomatis</option>
                       {data.rekening.map((r) => (
@@ -424,19 +424,19 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
               )}
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Proyek Jaringan PLN</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Proyek Jaringan PLN</label>
                 <input
                   type="text"
                   required={activeTab === 'PEMAKAIAN'}
                   value={trxProyek}
                   onChange={(e) => setTrxProyek(e.target.value)}
                   placeholder="Contoh: PLN UP3 Cikokol — SUTM Sektor 2"
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   {activeTab === 'PEMBELIAN'
                     ? 'Nama Supplier / Toko'
                     : activeTab === 'PENJUALAN_SISA'
@@ -454,23 +454,23 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
                         ? 'CV Mitra Energi'
                         : 'Tim Lapangan Budi Santoso'
                   }
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
 
               <div className="space-y-1 sm:col-span-2">
-                <label className="text-xs font-semibold text-slate-600">Keterangan</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Keterangan</label>
                 <input
                   type="text"
                   value={trxKeterangan}
                   onChange={(e) => setTrxKeterangan(e.target.value)}
                   placeholder="Catatan pengiriman / nomor surat jalan..."
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
             </div>
 
-            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+            {error && <p className="text-xs font-semibold text-red-700 dark:text-rose-400">{error}</p>}
 
             <div className="flex justify-end">
               <button
@@ -495,11 +495,11 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
       {/* Tabel Master Stok Material */}
       <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
-          <h3 className="text-base font-bold text-slate-900">Stok Gudang Material Jaringan</h3>
+          <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Stok Gudang Material Jaringan</h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-300/70 text-[11px] font-bold text-slate-500">
+                <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
                   <th className="py-3.5 px-4">Kode</th>
                   <th className="py-3.5 px-4">Nama Material</th>
                   <th className="py-3.5 px-4">Lokasi Gudang</th>
@@ -508,27 +508,27 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
                   <th className="py-3.5 px-4 text-right">Harga Satuan</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-300/50 text-xs">
+              <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
                 {data.material.map((m) => {
                   const isLow = m.stok_saat_ini <= m.stok_minimum;
                   return (
-                    <tr key={m.id} className="hover:bg-white/50 transition-colors">
-                      <td className="py-3.5 px-4 font-mono-num font-bold text-slate-700 whitespace-nowrap">
+                    <tr key={m.id} className="hover:bg-white/50 dark:hover:bg-rose-950/30 transition-colors">
+                      <td className="py-3.5 px-4 font-mono-num font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                         {m.kode_material}
                       </td>
-                      <td className="py-3.5 px-4 font-semibold text-slate-900">{m.nama_material}</td>
-                      <td className="py-3.5 px-4 text-slate-600">{m.lokasi_gudang}</td>
+                      <td className="py-3.5 px-4 font-semibold text-slate-900 dark:text-slate-100">{m.nama_material}</td>
+                      <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">{m.lokasi_gudang}</td>
                       <td
                         className={`py-3.5 px-4 text-right font-mono-num font-extrabold whitespace-nowrap ${
-                          isLow ? 'text-red-700' : 'text-emerald-700'
+                          isLow ? 'text-red-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'
                         }`}
                       >
                         {m.stok_saat_ini.toLocaleString('id-ID')} {m.satuan}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono-num text-slate-500 whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-right font-mono-num text-slate-500 dark:text-slate-400 whitespace-nowrap">
                         {m.stok_minimum.toLocaleString('id-ID')} {m.satuan}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-slate-800 whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                         {formatRupiah(m.harga_satuan_terakhir)}
                       </td>
                     </tr>
@@ -543,11 +543,11 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
       {/* Riwayat Transaksi Material */}
       <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
-          <h3 className="text-base font-bold text-slate-900">Riwayat Pergerakan Material</h3>
+          <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Riwayat Pergerakan Material</h3>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-300/70 text-[11px] font-bold text-slate-500">
+                <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
                   <th className="py-3.5 px-4">Tanggal</th>
                   <th className="py-3.5 px-4">Jenis</th>
                   <th className="py-3.5 px-4">Material</th>
@@ -556,20 +556,20 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
                   <th className="py-3.5 px-4 text-right">Total Nilai</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-300/50 text-xs">
+              <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
                 {filteredTransaksi.map((trx) => (
-                  <tr key={trx.id} className="hover:bg-white/50 transition-colors">
-                    <td className="py-3.5 px-4 font-mono-num text-slate-600 whitespace-nowrap">
+                  <tr key={trx.id} className="hover:bg-white/50 dark:hover:bg-rose-950/30 transition-colors">
+                    <td className="py-3.5 px-4 font-mono-num text-slate-600 dark:text-slate-300 whitespace-nowrap">
                       {formatTanggal(trx.tanggal)}
                     </td>
                     <td className="py-3.5 px-4 font-bold whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1 ${
                           trx.tipe === 'PEMBELIAN'
-                            ? 'text-blue-700'
+                            ? 'text-blue-700 dark:text-sky-400'
                             : trx.tipe === 'PENJUALAN_SISA'
-                              ? 'text-emerald-700'
-                              : 'text-[#8B0000]'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-[#8B0000] dark:text-rose-400'
                         }`}
                       >
                         {trx.tipe === 'PEMBELIAN' ? (
@@ -580,15 +580,15 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
                         {trx.tipe.replace('_', ' ')}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-900">{trx.nama_material}</td>
-                    <td className="py-3.5 px-4 text-slate-600">
+                    <td className="py-3.5 px-4 font-semibold text-slate-900 dark:text-slate-100">{trx.nama_material}</td>
+                    <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">
                       {trx.proyek_jaringan || '-'}
                       {trx.pembeli_supplier ? ` · ${trx.pembeli_supplier}` : ''}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-bold whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-right font-mono-num font-bold dark:text-slate-100 whitespace-nowrap">
                       {trx.tipe === 'PEMBELIAN' ? '+' : '-'} {trx.qty} {trx.satuan || ''}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-slate-900 whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                       {formatRupiah(trx.total_nilai)}
                     </td>
                   </tr>

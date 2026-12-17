@@ -1,10 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertCircle,
   Car,
+  Cloud,
   FileText,
   Fuel,
+  HardDrive,
   LayoutDashboard,
   Loader2,
   MapPin,
@@ -21,6 +23,7 @@ import { AppNavbar, type NavItem } from './components/AppNavbar';
 import { BentoRevealContext } from './components/BentoMotion';
 import { CompanyLogo } from './components/CompanyLogo';
 import { LoginPage } from './components/LoginPage';
+import { ThemeToggleButton } from './components/ThemeToggleButton';
 import {
   PostLoginTransition,
   measureNavbarLogoTarget,
@@ -39,6 +42,7 @@ import { PengaturanAbsensiModule } from './components/modules/PengaturanAbsensiM
 import { PengeluaranModule } from './components/modules/PengeluaranModule';
 import { PiutangModule } from './components/modules/PiutangModule';
 import { apiFetch } from './lib/api';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
   DEFAULT_ROLE_PERMISSIONS,
   ROLE_LABELS,
@@ -72,6 +76,10 @@ export default function App() {
   const [data, setData] = useState<AppDataset | null>(null);
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
+  const [isOnline, setIsOnline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const lastSyncAtRef = useRef<number>(0);
 
   const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [showLaunchSplash, setShowLaunchSplash] = useState(true);
@@ -130,7 +138,9 @@ export default function App() {
   }, [user, allowedNavItems, activeModule]);
 
   const fetchData = useCallback(async (authToken: string) => {
+    lastSyncAtRef.current = Date.now();
     setLoadingData(true);
+    window.dispatchEvent(new CustomEvent('ptsmsi-sync-state', { detail: { loading: true } }));
     setDataError(null);
     try {
       const dataset = await apiFetch<AppDataset>('/api/data', { token: authToken });
@@ -138,15 +148,18 @@ export default function App() {
       if (dataset.role_permissions) {
         setRolePermissions(dataset.role_permissions);
       }
-      try {
-        localStorage.setItem('ptsmsi_operational_data', JSON.stringify(dataset));
-      } catch {
-        // Ignore storage quota errors
+      if (!isSupabaseConfigured) {
+        try {
+          localStorage.setItem('ptsmsi_operational_data', JSON.stringify(dataset));
+        } catch {
+          // Ignore storage quota errors
+        }
       }
     } catch (err) {
       setDataError((err as Error).message);
     } finally {
       setLoadingData(false);
+      window.dispatchEvent(new CustomEvent('ptsmsi-sync-state', { detail: { loading: false } }));
     }
   }, []);
 
@@ -182,9 +195,71 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      if (token && user) {
+        fetchData(token);
+      }
+    };
+    const handleOffline = () => setIsOnline(false);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, [token, user, fetchData]);
+
+  useEffect(() => {
     if (token && user) {
       fetchData(token);
     }
+  }, [token, user, fetchData]);
+
+  // Auto-Sync saat pengguna membuka kembali tab/PWA di HP atau Laptop, serta tombol Sinkron header
+  useEffect(() => {
+    if (!token || !user) return;
+    const triggerFocusSync = () => {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - lastSyncAtRef.current < 1500) return;
+      fetchData(token);
+    };
+    const triggerManualSync = () => {
+      fetchData(token);
+    };
+    window.addEventListener('focus', triggerFocusSync);
+    document.addEventListener('visibilitychange', triggerFocusSync);
+    window.addEventListener('ptsmsi-sync-request', triggerManualSync);
+    return () => {
+      window.removeEventListener('focus', triggerFocusSync);
+      document.removeEventListener('visibilitychange', triggerFocusSync);
+      window.removeEventListener('ptsmsi-sync-request', triggerManualSync);
+    };
+  }, [token, user, fetchData]);
+
+  // Sinkronisasi Real-Time antar perangkat via Supabase Realtime
+  useEffect(() => {
+    const client = supabase;
+    if (!isSupabaseConfigured || !client || !token || !user) return;
+    let timer: number | undefined;
+    const channel = client
+      .channel('ptsmsi-cloud-sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public' },
+        () => {
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => {
+            fetchData(token);
+          }, 400);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      window.clearTimeout(timer);
+      client.removeChannel(channel);
+    };
   }, [token, user, fetchData]);
 
   const handleLogout = () => {
@@ -203,14 +278,14 @@ export default function App() {
   const quotaBanner = quotaExceeded ? (
     <div
       role="alert"
-      className="bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm no-print"
+      className="bg-amber-50 dark:bg-amber-950/90 border-b border-amber-200 dark:border-amber-500/30 text-amber-900 dark:text-amber-200 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm no-print backdrop-blur-md"
     >
       Google Maps demo quota exceeded. To resolve, configure your own API key via Applet Secrets or{' '}
       <a
         href="https://developers.google.com/maps/ai/ai-studio?utm_campaign=gmp_mcp_codeassist_v1_aistudio#quota_exceeded_errors"
         target="_blank"
         rel="noopener noreferrer"
-        className="underline font-bold text-[#8B0000] hover:text-[#5C0000]"
+        className="underline font-bold text-[#8B0000] dark:text-rose-300 hover:text-[#5C0000] dark:hover:text-rose-200"
       >
         view quota documentation
       </a>
@@ -266,7 +341,7 @@ export default function App() {
         isDesktop={isDesktopViewport}
         onAdvanceStage={handleAdvanceTransitionStage}
       />
-      <div className="min-h-screen bg-[#ECEFF4] text-slate-900 flex flex-col">
+      <div className="min-h-screen bg-architectural-canvas text-slate-900 dark:text-slate-50 flex flex-col">
         {/* Floating Vertical Pill Navbar (Desktop md+) & Floating Bottom Tab Bar (Mobile) */}
         <motion.div
           initial={false}
@@ -340,33 +415,60 @@ export default function App() {
           }
         >
         {/* Mobile Compact Top Header (<= 52px) */}
-        <header className="md:hidden sticky top-0 z-30 h-13 bg-[#ECEFF4]/95 backdrop-blur-md border-b border-slate-300/60 px-4 flex items-center justify-between gap-3 no-print">
+        <header className="md:hidden sticky top-0 z-30 h-13 bg-[#EAEFF5]/95 dark:bg-[#14040C]/92 backdrop-blur-md border-b border-[#CBD5E1] dark:border-rose-900/45 px-4 flex items-center justify-between gap-2 no-print transition-colors duration-300">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="p-1 rounded-xl bg-gradient-to-br from-[#8B0000] to-[#5C0000] shadow-sm shrink-0">
-              <div className="bg-[#F4F6FA] rounded-lg p-0.5">
+            <div className="p-1 rounded-xl bg-gradient-to-br from-[#7A0000] to-[#4A0000] dark:from-[#C50337] dark:to-[#3A0212] shadow-sm shrink-0">
+              <div className="bg-[#F8FAFC] rounded-lg p-0.5 border border-[#CBD5E1]">
                 <CompanyLogo size="sm" className="!h-7 !w-7" />
               </div>
             </div>
             <div className="min-w-0">
-              <p className="text-sm font-extrabold text-slate-900 truncate">
+              <p className="text-sm font-extrabold text-slate-900 dark:text-slate-50 truncate">
                 {currentNav?.shortLabel || 'PT SMSI'}
               </p>
-              <p className="text-[10px] font-semibold text-[#8B0000] truncate">
+              <p className="text-[10px] font-semibold text-[#8B0000] dark:text-rose-300 truncate">
                 {user.nama_lengkap} · {ROLE_LABELS[user.role]}
               </p>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => fetchData(token)}
-            disabled={loadingData}
-            className="btn-neu min-h-[38px] px-3 py-1.5 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
-            aria-label="Sinkronkan Data"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-[#8B0000] ${loadingData ? 'animate-spin' : ''}`} />
-            <span>Sinkron</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold border ${
+                isSupabaseConfigured && isOnline
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-500/40'
+                  : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-500/40'
+              }`}
+              title={
+                isSupabaseConfigured && isOnline
+                  ? 'Tersinkronisasi langsung dengan database Supabase Cloud'
+                  : 'Berjalan menggunakan penyimpanan lokal perangkat'
+              }
+            >
+              {isSupabaseConfigured && isOnline ? (
+                <>
+                  <Cloud className="w-3 h-3 shrink-0" />
+                  <span className="hidden xs:inline">Cloud</span>
+                </>
+              ) : (
+                <>
+                  <HardDrive className="w-3 h-3 shrink-0" />
+                  <span className="hidden xs:inline">Lokal</span>
+                </>
+              )}
+            </span>
+            <ThemeToggleButton compact showLabel={false} />
+            <button
+              type="button"
+              onClick={() => fetchData(token)}
+              disabled={loadingData}
+              className="btn-neu min-h-[38px] px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+              aria-label="Sinkronkan Data"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#8B0000] dark:text-rose-400 ${loadingData ? 'animate-spin' : ''}`} />
+              <span>Sinkron</span>
+            </button>
+          </div>
         </header>
 
         {/* Main Content Area (Expansive width on desktop, pb-24 on mobile for floating capsule) */}
@@ -375,14 +477,38 @@ export default function App() {
             {/* Desktop Top Context Strip */}
             <div className="hidden md:flex items-center justify-between gap-4 no-print">
               <div>
-                <p className="text-xs text-slate-500">
-                  PT SMSI · <span className="font-semibold text-slate-700">{currentNav?.label}</span>
+                <p className="text-xs text-slate-500 dark:text-slate-300">
+                  PT SMSI · <span className="font-semibold text-slate-700 dark:text-slate-50">{currentNav?.label}</span>
                 </p>
               </div>
               <div className="flex items-center gap-3">
-                <span className="text-xs font-semibold text-slate-600 hidden sm:inline">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 hidden sm:inline">
                   {user.nama_lengkap} ·{' '}
-                  <span className="text-[#8B0000] font-bold">{ROLE_LABELS[user.role]}</span>
+                  <span className="text-[#8B0000] dark:text-rose-300 font-bold">{ROLE_LABELS[user.role]}</span>
+                </span>
+                <span
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold border ${
+                    isSupabaseConfigured && isOnline
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-500/40'
+                      : 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-500/40'
+                  }`}
+                  title={
+                    isSupabaseConfigured && isOnline
+                      ? 'Tersinkronisasi langsung dengan database Supabase Cloud'
+                      : 'Berjalan menggunakan penyimpanan lokal perangkat'
+                  }
+                >
+                  {isSupabaseConfigured && isOnline ? (
+                    <>
+                      <Cloud className="w-3.5 h-3.5 shrink-0" />
+                      <span>Cloud Sync Aktif</span>
+                    </>
+                  ) : (
+                    <>
+                      <HardDrive className="w-3.5 h-3.5 shrink-0" />
+                      <span>Mode Lokal</span>
+                    </>
+                  )}
                 </span>
                 <button
                   type="button"
@@ -398,15 +524,15 @@ export default function App() {
 
           {/* Error & Loading State */}
           {dataError && (
-            <div className="neu-surface p-4 border border-red-300 flex items-center gap-3 text-xs font-semibold text-red-700">
+            <div className="neu-surface p-4 border border-red-300 dark:border-rose-500/50 flex items-center gap-3 text-xs font-semibold text-red-700 dark:text-rose-300">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{dataError}</span>
             </div>
           )}
 
           {!data && loadingData ? (
-            <div className="neu-surface p-16 flex flex-col items-center justify-center gap-3 text-slate-500">
-              <Loader2 className="w-7 h-7 animate-spin text-[#8B0000]" />
+            <div className="neu-surface p-16 flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-300">
+              <Loader2 className="w-7 h-7 animate-spin text-[#8B0000] dark:text-rose-400" />
               <p className="text-sm font-semibold">Memuat data operasional PT SMSI...</p>
             </div>
           ) : data ? (

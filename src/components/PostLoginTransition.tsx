@@ -74,11 +74,11 @@ export function measureNavbarLogoTarget(): LogoFlightTarget {
  * Snapshot visual simetris dari Halaman Login untuk efek Split Curtain Open (Tahap 1).
  */
 const LoginSplitVisual: React.FC = () => (
-  <div className="w-screen h-screen bg-[#ECEFF4] flex flex-col items-center justify-center p-4 sm:p-6">
-    <div className="w-full max-w-2xl maroon-frame-3d">
+  <div className="w-screen h-screen bg-architectural-canvas flex flex-col items-center justify-center p-4 sm:p-6">
+    <div className="w-full max-w-3xl maroon-frame-3d">
       <div className="neu-surface p-5 sm:p-7 space-y-6">
         <div className="maroon-banner-3d p-5 sm:p-6 flex flex-col items-center text-center space-y-3">
-          <div className="bg-[#F4F6FA] p-2.5 rounded-2xl shadow-[0_10px_20px_-4px_rgba(15,23,42,0.38)] border border-slate-900/20">
+          <div className="bg-[#F8FAFC] p-2.5 rounded-2xl shadow-[0_8px_18px_-4px_rgba(15,23,42,0.35)] border border-[#CBD5E1]">
             <img
               src={COMPANY_LOGO_URL}
               alt="Logo PT SMSI"
@@ -354,7 +354,7 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
               />
             </motion.svg>
 
-            <div className="w-24 h-24 rounded-full bg-[#F4F6FA] p-2.5 flex items-center justify-center border border-slate-900/25 shadow-[0_14px_28px_-6px_rgba(15,23,42,0.65)]">
+            <div className="w-24 h-24 rounded-full bg-[#F8FAFC] p-2.5 flex items-center justify-center border border-[#CBD5E1] shadow-[0_12px_24px_-6px_rgba(15,23,42,0.45)]">
               <img
                 src={COMPANY_LOGO_URL}
                 alt="Logo PT SMSI"

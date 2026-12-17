@@ -59,7 +59,7 @@ export const ReceiptUpload: React.FC<ReceiptUploadProps> = ({
 
   return (
     <div className="space-y-2">
-      <label className="block text-xs font-semibold text-slate-600">{label}</label>
+      <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300">{label}</label>
 
       <input
         ref={inputRef}
@@ -75,16 +75,16 @@ export const ReceiptUpload: React.FC<ReceiptUploadProps> = ({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
-          className="w-full min-h-[48px] px-4 py-3 neu-inset flex items-center justify-center gap-2.5 text-sm font-semibold text-slate-700 hover:text-[#8B0000] transition-colors cursor-pointer"
+          className="w-full min-h-[48px] px-4 py-3 neu-inset flex items-center justify-center gap-2.5 text-sm font-semibold text-slate-700 dark:text-slate-200 hover:text-[#8B0000] dark:hover:text-rose-300 transition-colors cursor-pointer"
         >
           {uploading ? (
             <>
-              <Loader2 className="w-4 h-4 animate-spin text-[#8B0000]" />
+              <Loader2 className="w-4 h-4 animate-spin text-[#8B0000] dark:text-rose-400" />
               <span>Mengunggah foto nota...</span>
             </>
           ) : (
             <>
-              <Camera className="w-4 h-4 text-[#8B0000]" />
+              <Camera className="w-4 h-4 text-[#8B0000] dark:text-rose-400" />
               <span>Ambil Foto Kamera / Pilih dari Galeri</span>
             </>
           )}
@@ -95,11 +95,11 @@ export const ReceiptUpload: React.FC<ReceiptUploadProps> = ({
             <img
               src={value}
               alt="Preview Nota"
-              className="w-11 h-11 rounded-lg object-cover border border-white/60 shrink-0"
+              className="w-11 h-11 rounded-lg object-cover border border-white/60 dark:border-rose-900/50 shrink-0"
             />
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-slate-800 truncate">Nota Terlampir</p>
-              <p className="text-[11px] text-emerald-700 font-medium">Siap diverifikasi</p>
+              <p className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">Nota Terlampir</p>
+              <p className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">Siap diverifikasi</p>
             </div>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -114,7 +114,7 @@ export const ReceiptUpload: React.FC<ReceiptUploadProps> = ({
             <button
               type="button"
               onClick={() => onChange(undefined)}
-              className="min-h-[38px] min-w-[38px] btn-neu flex items-center justify-center px-2.5 text-xs font-semibold text-red-700"
+              className="min-h-[38px] min-w-[38px] btn-neu flex items-center justify-center px-2.5 text-xs font-semibold text-red-700 dark:text-rose-400"
               title="Hapus Foto"
             >
               <X className="w-4 h-4" />
@@ -123,7 +123,7 @@ export const ReceiptUpload: React.FC<ReceiptUploadProps> = ({
         </div>
       )}
 
-      {error && <p className="text-xs font-medium text-red-700">{error}</p>}
+      {error && <p className="text-xs font-medium text-red-700 dark:text-rose-400">{error}</p>}
 
       {previewOpen && value && (
         <div
@@ -135,8 +135,8 @@ export const ReceiptUpload: React.FC<ReceiptUploadProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                <ImageIcon className="w-4 h-4 text-[#8B0000]" />
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-800 dark:text-slate-100">
+                <ImageIcon className="w-4 h-4 text-[#8B0000] dark:text-rose-400" />
                 <span>Lampiran Foto Nota</span>
               </div>
               <button

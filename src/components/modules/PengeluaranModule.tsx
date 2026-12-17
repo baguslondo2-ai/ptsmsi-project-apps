@@ -180,7 +180,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
                 onClick={() => setShowNewCat((s) => !s)}
                 className="btn-neu min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
-                <FolderPlus className="w-4 h-4 text-[#8B0000] shrink-0" />
+                <FolderPlus className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
                 <span>Tambah Kategori</span>
               </button>
             )}
@@ -200,27 +200,27 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
       {showNewCat && canApproveOrPay && (
         <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleCreateCategory} className="neu-surface p-5 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">Tambah Kategori Pengeluaran Baru</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">Tambah Kategori Pengeluaran Baru</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nama Kategori</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama Kategori</label>
                 <input
                   type="text"
                   required
                   value={newCatName}
                   onChange={(e) => setNewCatName(e.target.value)}
                   placeholder="Contoh: K3 & Alat Pelindung Diri"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Deskripsi</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Deskripsi</label>
                 <input
                   type="text"
                   value={newCatDesc}
                   onChange={(e) => setNewCatDesc(e.target.value)}
                   placeholder="Helm proyek, body harness, sepatu safety PLN"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
             </div>
@@ -248,24 +248,24 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
       {showForm && (
         <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleSubmitPengeluaran} className="neu-surface p-5 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">Form Pengajuan Pengeluaran Lapangan</h3>
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Form Pengajuan Pengeluaran Lapangan</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Tanggal</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tanggal</label>
                 <input
                   type="date"
                   required
                   value={tanggal}
                   onChange={(e) => setTanggal(e.target.value)}
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Kategori Pengeluaran</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Kategori Pengeluaran</label>
                 <select
                   value={kategori}
                   onChange={(e) => setKategori(e.target.value)}
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 >
                   {data.kategori_pengeluaran.map((k) => (
                     <option key={k.id} value={k.nama}>
@@ -275,29 +275,29 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Uraian Pengeluaran</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Uraian Pengeluaran</label>
                 <input
                   type="text"
                   required
                   value={uraian}
                   onChange={(e) => setUraian(e.target.value)}
                   placeholder="Contoh: Sewa Skylift & Penarikan Kabel SUTM"
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Lokasi Proyek / ULP PLN</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Lokasi Proyek / ULP PLN</label>
                 <input
                   type="text"
                   required
                   value={lokasiProyek}
                   onChange={(e) => setLokasiProyek(e.target.value)}
                   placeholder="Contoh: PLN UP3 Cikokol — Gardu GD-14"
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nominal (Rp)</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nominal (Rp)</label>
                 <input
                   type="number"
                   min={1}
@@ -305,7 +305,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
                   value={nominal}
                   onChange={(e) => setNominal(e.target.value)}
                   placeholder="2500000"
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div>
@@ -317,7 +317,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
               </div>
             </div>
 
-            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+            {error && <p className="text-xs font-semibold text-red-700 dark:text-rose-400">{error}</p>}
 
             <div className="flex flex-col sm:flex-row justify-end gap-2.5 pt-2">
               <button
@@ -345,7 +345,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
         <div className="space-y-3.5">
           {filteredList.length === 0 ? (
             <BentoCard>
-              <div className="neu-surface p-8 text-center text-sm text-slate-500">
+              <div className="neu-surface p-8 text-center text-sm text-slate-500 dark:text-slate-400">
                 Belum ada pengajuan pengeluaran pada status ini.
               </div>
             </BentoCard>
@@ -354,20 +354,20 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
               <BentoCard key={item.id}>
                 <div className="neu-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
                     <span className="font-mono-num">{formatTanggal(item.tanggal)}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-slate-700">{item.kategori}</span>
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">{item.kategori}</span>
                     <span aria-hidden="true">·</span>
                     <StatusLabel status={item.status} />
                   </div>
-                  <h3 className="text-base font-bold text-slate-900">{item.uraian}</h3>
-                  <p className="text-xs text-slate-600">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">{item.uraian}</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
                     Lokasi: <span className="font-semibold">{item.lokasi_proyek}</span> · Diajukan oleh:{' '}
                     <span className="font-semibold">{item.created_by_name}</span>
                   </p>
                   {item.catatan_approval && (
-                    <p className="text-xs text-slate-700 bg-white/70 rounded-lg px-2.5 py-1.5 inline-block mt-1">
+                    <p className="text-xs text-slate-700 dark:text-slate-200 bg-white/70 dark:bg-black/35 border border-transparent dark:border-rose-900/40 rounded-lg px-2.5 py-1.5 inline-block mt-1">
                       Catatan Approval: <span className="font-semibold">{item.catatan_approval}</span>
                       {item.approved_by_name ? ` (${item.approved_by_name})` : ''}
                     </p>
@@ -376,11 +376,11 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0">
                   <div className="text-left lg:text-right">
-                    <p className="text-lg font-extrabold text-[#8B0000] font-mono-num">
+                    <p className="text-lg font-extrabold text-[#8B0000] dark:text-rose-400 font-mono-num">
                       {formatRupiah(item.nominal)}
                     </p>
                     {item.rekening_id && (
-                      <p className="text-[11px] text-slate-500">
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         Rekening:{' '}
                         {data.rekening.find((r) => r.id === item.rekening_id)?.nama_bank ||
                           item.rekening_id}
@@ -423,7 +423,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
                             setActionMode('REJECT');
                             setActionCatatan('');
                           }}
-                          className="btn-neu min-h-[40px] px-3.5 py-1.5 text-xs font-bold text-red-700 flex items-center gap-1.5 cursor-pointer"
+                          className="btn-neu min-h-[40px] px-3.5 py-1.5 text-xs font-bold text-red-700 dark:text-rose-400 flex items-center gap-1.5 cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5 shrink-0" />
                           <span>Tolak</span>
@@ -466,7 +466,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
             onClick={(e) => e.stopPropagation()}
             className="neu-surface p-6 w-full max-w-md space-y-4"
           >
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
               {actionMode === 'APPROVE'
                 ? 'Persetujuan Pengeluaran'
                 : actionMode === 'REJECT'
@@ -474,15 +474,15 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
                   : 'Pencairan Pembayaran Pengeluaran'}
             </h3>
             <div className="neu-inset p-3.5 text-xs space-y-1">
-              <p className="font-bold text-slate-900">{actionItem.uraian}</p>
-              <p className="text-slate-600">{actionItem.lokasi_proyek}</p>
-              <p className="text-sm font-extrabold text-[#8B0000] font-mono-num pt-1">
+              <p className="font-bold text-slate-900 dark:text-slate-50">{actionItem.uraian}</p>
+              <p className="text-slate-600 dark:text-slate-300">{actionItem.lokasi_proyek}</p>
+              <p className="text-sm font-extrabold text-[#8B0000] dark:text-rose-400 font-mono-num pt-1">
                 {formatRupiah(actionItem.nominal)}
               </p>
             </div>
 
             {actionMode === 'APPROVE' && (
-              <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 cursor-pointer">
+              <label className="flex items-center gap-2.5 text-xs font-semibold text-slate-700 dark:text-slate-200 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={payImmediately}
@@ -495,14 +495,14 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
 
             {(actionMode === 'PAY' || (actionMode === 'APPROVE' && payImmediately)) && (
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                   Pilih Rekening Sumber Dana
                 </label>
                 <select
                   required
                   value={actionRekeningId}
                   onChange={(e) => setActionRekeningId(e.target.value)}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 >
                   {data.rekening.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -514,7 +514,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
             )}
 
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {actionMode === 'REJECT' ? 'Alasan Penolakan (Wajib)' : 'Catatan Approval (Opsional)'}
               </label>
               <textarea
@@ -527,11 +527,11 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
                     ? 'Jelaskan alasan penolakan untuk Supervisor...'
                     : 'Catatan verifikasi atau nomor referensi transfer...'
                 }
-                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none resize-none"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none resize-none dark:text-slate-50 dark:placeholder:text-slate-500"
               />
             </div>
 
-            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+            {error && <p className="text-xs font-semibold text-red-700 dark:text-rose-400">{error}</p>}
 
             <div className="flex justify-end gap-2 pt-2">
               <button
@@ -568,7 +568,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
         >
           <div className="neu-surface p-4 max-w-lg w-full space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-900">Foto Nota Pengeluaran</h4>
+              <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50">Foto Nota Pengeluaran</h4>
               <button
                 type="button"
                 onClick={() => setNotaModalUrl(null)}

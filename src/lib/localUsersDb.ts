@@ -23,7 +23,7 @@ function getRelativeDate(offsetDays: number): string {
 
 function createSeedUsers(): UserProfile[] {
   const now = new Date().toISOString();
-  const demoPass = 'smsi2026';
+  const demoPass = 'Smsi2026!';
   return [
     {
       id: 'usr-demo-direktur',
@@ -617,8 +617,11 @@ export async function handleLocalFallback<T>(
     }
   }
 
-  // 6. Dataset Operasional Fallback (saat mode static SPA di Vercel)
+  // 6. Dataset Operasional Fallback (hanya saat Supabase belum dikonfigurasi / mode offline lokal)
   if (url === '/api/data' && method === 'GET') {
+    if (isSupabaseConfigured) {
+      throw new Error('Mode lokal dinonaktifkan saat Supabase Cloud aktif.');
+    }
     try {
       const cachedRaw = window.localStorage.getItem(OPERATIONAL_DATA_STORAGE_KEY);
       if (cachedRaw) {

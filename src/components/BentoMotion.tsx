@@ -120,7 +120,15 @@ export const BentoCard: React.FC<BentoCardProps> = ({
     <motion.div
       className={className}
       variants={bentoItemVariants}
-      whileHover={hoverLift ? { y: -4, transition: { duration: 0.2 } } : undefined}
+      whileHover={
+        hoverLift
+          ? {
+              y: -5,
+              scale: 1.01,
+              transition: { type: 'spring', stiffness: 340, damping: 24 },
+            }
+          : undefined
+      }
       style={{ willChange: 'transform, opacity' }}
     >
       {children}

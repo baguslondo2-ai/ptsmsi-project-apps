@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { ROLE_LABELS, type ModuleId, type UserProfile } from '../types';
+import { useTheme } from '../context/ThemeContext';
 import { CompanyLogo } from './CompanyLogo';
 
 export interface NavItem {
@@ -62,6 +63,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   onSyncData,
   onLogout,
 }) => {
+  const { isDark } = useTheme();
   const [radialOpen, setRadialOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [mobileBarVisible, setMobileBarVisible] = useState(true);
@@ -374,7 +376,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
             aria-label="Dashboard Utama PT SMSI"
             className="w-full flex items-center gap-3 px-0.5 cursor-pointer text-left"
           >
-            <div className="w-10 h-10 rounded-full bg-[#F4F6FA] border border-slate-300/80 shadow-md flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
+            <div className="w-10 h-10 rounded-full bg-[#F8FAFC] border border-[#CBD5E1] shadow-md flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105">
               <CompanyLogo size="sm" className="!h-7 !w-7" />
             </div>
             <div className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-200 min-w-0">
@@ -517,7 +519,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                       transition: { duration: 0.58, ease: [0.32, 0, 0.67, 0] },
                     }}
                     transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                    className="w-12 h-12 rounded-full bg-[#F4F6FA] border border-slate-900/30 flex items-center justify-center p-1.5"
+                    className="w-12 h-12 rounded-full bg-[#F8FAFC] border border-[#CBD5E1] flex items-center justify-center p-1.5"
                     style={{
                       boxShadow:
                         '0 12px 24px -6px rgba(15, 23, 42, 0.65), 0 4px 10px -2px rgba(15, 23, 42, 0.45)',
@@ -585,8 +587,12 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                               style={{
                                 background: rItem.isLogout
                                   ? 'linear-gradient(145deg, #991B1B, #450A0A)'
-                                  : 'linear-gradient(145deg, #8B0000, #5C0000)',
-                                border: '1.5px solid rgba(15, 23, 42, 0.65)',
+                                  : isDark
+                                    ? 'linear-gradient(145deg, #C50337, #6E0220)'
+                                    : 'linear-gradient(145deg, #8B0000, #5C0000)',
+                                border: isDark
+                                  ? '1.5px solid rgba(244, 63, 94, 0.45)'
+                                  : '1.5px solid rgba(15, 23, 42, 0.65)',
                                 boxShadow:
                                   '0 10px 22px -4px rgba(15, 23, 42, 0.6), 0 4px 10px -2px rgba(15, 23, 42, 0.42)',
                               }}
@@ -598,7 +604,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                                 </span>
                               )}
                             </motion.button>
-                            <span className="px-2 py-0.5 rounded-full bg-[#2B0000]/95 text-white text-[10px] font-bold border border-red-950/80 shadow-md whitespace-nowrap">
+                            <span className="px-2 py-0.5 rounded-full bg-[#1C040E]/95 text-white text-[10px] font-bold border border-[#C50337]/45 shadow-md whitespace-nowrap">
                               {rItem.label}
                             </span>
                           </motion.div>
@@ -640,23 +646,32 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
           }
           className="w-[92%] max-w-md rounded-full p-[5px] select-none"
           style={{
-            background: 'linear-gradient(145deg, #7A0000, #4A0000)',
-            border: '1px solid rgba(15, 23, 42, 0.55)',
+            background: isDark
+              ? 'linear-gradient(145deg, #C50337 0%, #3A0212 58%, #02060E 100%)'
+              : 'linear-gradient(145deg, #7A0000, #4A0000)',
+            border: isDark
+              ? '1px solid rgba(197, 3, 55, 0.45)'
+              : '1px solid rgba(15, 23, 42, 0.55)',
             boxShadow:
-              '0 14px 28px -6px rgba(15, 23, 42, 0.48), 0 6px 14px -3px rgba(15, 23, 42, 0.34)',
+              '0 14px 28px -6px rgba(0, 0, 0, 0.65), 0 6px 14px -3px rgba(0, 0, 0, 0.4)',
             willChange: 'transform, opacity',
             pointerEvents: mobileBarVisible || radialOpen ? 'auto' : 'none',
           }}
         >
-          {/* Lapisan Atas: Inner Neumorphism 3D Capsule (#ECEFF4) */}
+          {/* Lapisan Atas: Inner Neumorphism 3D Capsule (#ECEFF4) vs Crimson Noir (#17040C) */}
           <LayoutGroup id="mobile-capsule-nav">
             <div
               className="relative w-full h-14 rounded-full grid grid-cols-5 items-center px-1.5"
               style={{
-                background: 'linear-gradient(180deg, #ECEFF4 0%, #E2E7EF 100%)',
-                border: '1px solid rgba(15, 23, 42, 0.14)',
-                boxShadow:
-                  '0 6px 14px -3px rgba(15, 23, 42, 0.35), inset 0 -3px 6px rgba(15, 23, 42, 0.12)',
+                background: isDark
+                  ? 'linear-gradient(180deg, #17040C 0%, #090306 100%)'
+                  : 'linear-gradient(180deg, #ECEFF4 0%, #E2E7EF 100%)',
+                border: isDark
+                  ? '1px solid rgba(197, 3, 55, 0.35)'
+                  : '1px solid rgba(15, 23, 42, 0.14)',
+                boxShadow: isDark
+                  ? '0 6px 14px -3px rgba(0, 0, 0, 0.72), inset 0 -3px 6px rgba(0, 0, 0, 0.5)'
+                  : '0 6px 14px -3px rgba(15, 23, 42, 0.35), inset 0 -3px 6px rgba(15, 23, 42, 0.12)',
               }}
             >
               {mobileSlots.map((slot, idx) => {
@@ -704,10 +719,12 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                         whileTap={{ scale: 0.94 }}
                         className="-mt-6 w-14 h-14 rounded-full flex items-center justify-center text-white cursor-pointer"
                         style={{
-                          background: 'linear-gradient(145deg, #8B0000, #5C0000)',
-                          border: '2px solid #3A0000',
+                          background: isDark
+                            ? 'linear-gradient(145deg, #C50337, #7A0122)'
+                            : 'linear-gradient(145deg, #8B0000, #5C0000)',
+                          border: isDark ? '2px solid #24030D' : '2px solid #3A0000',
                           boxShadow:
-                            '0 12px 24px -4px rgba(15, 23, 42, 0.58), 0 4px 10px -2px rgba(15, 23, 42, 0.42)',
+                            '0 12px 24px -4px rgba(0, 0, 0, 0.65), 0 4px 10px -2px rgba(0, 0, 0, 0.45)',
                           willChange: 'transform',
                         }}
                       >
@@ -724,7 +741,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                           </span>
                         )}
                       </motion.button>
-                      <span className="text-[9px] font-extrabold text-[#5C0000] leading-none mt-0.5">
+                      <span className="text-[9px] font-extrabold text-[#5C0000] dark:text-rose-200 leading-none mt-0.5">
                         {slot.label}
                       </span>
                     </div>
@@ -741,7 +758,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                     className={`relative z-10 h-11 rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
                       isActive
                         ? 'text-white font-extrabold'
-                        : 'text-slate-700 hover:text-[#7A0000] font-semibold'
+                        : 'text-slate-700 dark:text-slate-200 hover:text-[#7A0000] dark:hover:text-rose-300 font-semibold'
                     }`}
                   >
                     {/* Gelembung Merah Maroon 3D Meluncur Mulus (Sliding Maroon Bubble) */}
@@ -752,10 +769,14 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                         aria-hidden="true"
                         className="absolute inset-0.5 rounded-full"
                         style={{
-                          background: 'linear-gradient(145deg, #990000, #660000)',
-                          border: '1px solid rgba(15, 23, 42, 0.35)',
+                          background: isDark
+                            ? 'linear-gradient(145deg, #C50337, #7A0122)'
+                            : 'linear-gradient(145deg, #990000, #660000)',
+                          border: isDark
+                            ? '1px solid rgba(244, 63, 94, 0.4)'
+                            : '1px solid rgba(15, 23, 42, 0.35)',
                           boxShadow:
-                            '0 8px 16px -4px rgba(15, 23, 42, 0.48), inset 0 -2px 5px rgba(15, 23, 42, 0.35)',
+                            '0 8px 16px -4px rgba(0, 0, 0, 0.55), inset 0 -2px 5px rgba(0, 0, 0, 0.35)',
                         }}
                       />
                     )}
@@ -789,8 +810,8 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                     <Settings className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-slate-900">Pengaturan &amp; Profil Akun</h3>
-                    <p className="text-xs text-slate-500">Informasi sesi aktif &amp; akses cepat</p>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Pengaturan &amp; Profil Akun</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">Informasi sesi aktif &amp; akses cepat</p>
                   </div>
                 </div>
                 <button
@@ -804,12 +825,12 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
               </div>
 
               <div className="neu-inset p-4 space-y-1.5 text-xs">
-                <p className="text-sm font-extrabold text-slate-900">{user.nama_lengkap}</p>
-                <p className="font-bold text-[#8B0000]">
+                <p className="text-sm font-extrabold text-slate-900 dark:text-slate-50">{user.nama_lengkap}</p>
+                <p className="font-bold text-[#8B0000] dark:text-rose-400">
                   {ROLE_LABELS[user.role]} · {user.jabatan}
                 </p>
-                <p className="text-slate-600">{user.email}</p>
-                <p className="text-[11px] font-semibold text-emerald-700">
+                <p className="text-slate-600 dark:text-slate-300">{user.email}</p>
+                <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
                   Status Akun: {user.status_akun}
                 </p>
               </div>
@@ -821,7 +842,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                     onClick={() => handleDesktopNavClick('kelola_pengguna')}
                     className="btn-neu min-h-[44px] px-3.5 py-2 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <Shield className="w-4 h-4 text-[#8B0000] shrink-0" />
+                    <Shield className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
                     <span>Kelola Pengguna &amp; RBAC</span>
                   </button>
                   <button
@@ -829,7 +850,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                     onClick={() => handleDesktopNavClick('pengaturan_absensi')}
                     className="btn-neu min-h-[44px] px-3.5 py-2 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                   >
-                    <MapPin className="w-4 h-4 text-[#8B0000] shrink-0" />
+                    <MapPin className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
                     <span>Geofencing &amp; Jam</span>
                   </button>
                 </div>
@@ -845,7 +866,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                   disabled={loadingData}
                   className="btn-neu min-h-[44px] px-4 py-2 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                 >
-                  <RefreshCw className={`w-4 h-4 text-[#8B0000] ${loadingData ? 'animate-spin' : ''}`} />
+                  <RefreshCw className={`w-4 h-4 text-[#8B0000] dark:text-rose-400 ${loadingData ? 'animate-spin' : ''}`} />
                   <span>Sinkronkan Data</span>
                 </button>
 

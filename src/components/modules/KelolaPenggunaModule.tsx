@@ -6,6 +6,7 @@ import {
   EyeOff,
   Loader2,
   Pencil,
+  RefreshCw,
   Save,
   Shield,
   Trash2,
@@ -16,7 +17,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { saveLocalRbac, syncLocalUsersFromServer } from '../../lib/localUsersDb';
-import { isSupabaseConfigured, supabase } from '../../lib/supabase';
+import { isSupabaseConfigured } from '../../lib/supabase';
 import {
   DEFAULT_ROLE_PERMISSIONS,
   OPERATIONAL_MODULES,
@@ -98,25 +99,6 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
   // Hapus user modal konfirmasi
   const [deletingUser, setDeletingUser] = useState<UserProfile | null>(null);
 
-  const syncUserToSupabaseBestEffort = async (u: UserProfile) => {
-    if (!isSupabaseConfigured || !supabase) return;
-    try {
-      await supabase.from('users').upsert(
-        {
-          id: u.id,
-          email: u.email,
-          nama_lengkap: u.nama_lengkap,
-          role: u.role,
-          jabatan: u.jabatan,
-          status_akun: u.status_akun,
-        },
-        { onConflict: 'id' }
-      );
-    } catch {
-      // Abaikan error skema/RLS opsional agar penyimpanan lokal & server tetap mulus
-    }
-  };
-
   const fetchAll = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -126,10 +108,14 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
         role_permissions: Record<UserRole, ModuleId[]>;
       }>('/api/users', { token });
       setUsers(res.users);
-      syncLocalUsersFromServer(res.users);
+      if (!isSupabaseConfigured) {
+        syncLocalUsersFromServer(res.users);
+      }
       if (res.role_permissions) {
         setRbacMatrix(res.role_permissions);
-        saveLocalRbac(res.role_permissions);
+        if (!isSupabaseConfigured) {
+          saveLocalRbac(res.role_permissions);
+        }
       }
     } catch (err) {
       setError((err as Error).message);
@@ -140,6 +126,19 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
 
   useEffect(() => {
     fetchAll();
+  }, [fetchAll]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === 'hidden') return;
+      fetchAll();
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [fetchAll]);
 
   const pendingUsers = useMemo(
@@ -158,7 +157,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
     setFeedback(null);
     setSubmitting(true);
     try {
-      const created = await apiFetch<{ user: UserProfile }>('/api/users', {
+      await apiFetch<{ user: UserProfile }>('/api/users', {
         method: 'POST',
         token,
         body: {
@@ -170,7 +169,6 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
           status_akun: newStatus,
         },
       });
-      await syncUserToSupabaseBestEffort(created.user);
       setNewNama('');
       setNewEmail('');
       setNewPassword('');
@@ -233,12 +231,11 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
       if (editPassword.trim().length > 0) {
         payload.password = editPassword.trim();
       }
-      const updated = await apiFetch<{ user: UserProfile }>(`/api/users/${editingUser.id}`, {
+      await apiFetch<{ user: UserProfile }>(`/api/users/${editingUser.id}`, {
         method: 'PATCH',
         token,
         body: payload,
       });
-      await syncUserToSupabaseBestEffort(updated.user);
       setEditingUser(null);
       setEditPassword('');
       setShowEditPassword(false);
@@ -262,13 +259,6 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
         method: 'DELETE',
         token,
       });
-      if (isSupabaseConfigured && supabase) {
-        try {
-          await supabase.from('users').delete().eq('id', deletingUser.id);
-        } catch {
-          // Abaikan error opsional Supabase
-        }
-      }
       const removedName = deletingUser.nama_lengkap;
       setDeletingUser(null);
       setFeedback(`Akun ${removedName} berhasil dihapus dari sistem.`);
@@ -286,12 +276,11 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
     setFeedback(null);
     const nextStatus = u.status_akun === 'Aktif' ? 'Nonaktif' : 'Aktif';
     try {
-      const updated = await apiFetch<{ user: UserProfile }>(`/api/users/${u.id}`, {
+      await apiFetch<{ user: UserProfile }>(`/api/users/${u.id}`, {
         method: 'PATCH',
         token,
         body: { status_akun: nextStatus },
       });
-      await syncUserToSupabaseBestEffort(updated.user);
       setFeedback(`Status akun ${u.nama_lengkap} diubah menjadi ${nextStatus}.`);
       await fetchAll();
       await onUsersChanged();
@@ -325,7 +314,9 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
         body: { role_permissions: rbacMatrix },
       });
       setRbacMatrix(res.role_permissions);
-      saveLocalRbac(res.role_permissions);
+      if (!isSupabaseConfigured) {
+        saveLocalRbac(res.role_permissions);
+      }
       onRbacSaved(res.role_permissions);
       setFeedback('Konfigurasi matriks hak akses RBAC berhasil disimpan & diterapkan real-time.');
     } catch (err) {
@@ -349,28 +340,39 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
       {/* Toolbar Aksi */}
       <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs font-bold text-slate-600">
+          <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
             {managedUsers.length} akun aktif/terkelola · {pendingUsers.length} menunggu persetujuan
           </p>
-          <button
-            type="button"
-            onClick={() => setShowAddForm((s) => !s)}
-            className="btn-maroon-3d min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
-          >
-            <UserPlus className="w-4 h-4 shrink-0" />
-            <span>Tambah Pengguna Manual</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => fetchAll()}
+              disabled={loading}
+              className="btn-neu min-h-[42px] px-3.5 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 text-[#8B0000] dark:text-rose-400 ${loading ? 'animate-spin' : ''}`} />
+              <span>Sinkron Akun</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddForm((s) => !s)}
+              className="btn-maroon-3d min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            >
+              <UserPlus className="w-4 h-4 shrink-0" />
+              <span>Tambah Pengguna Manual</span>
+            </button>
+          </div>
         </div>
       </BentoCard>
 
       {error && (
-        <div className="neu-surface p-3.5 border border-red-300 text-xs font-semibold text-red-700">
+        <div className="neu-surface p-3.5 border border-red-300 dark:border-rose-500/45 text-xs font-semibold text-red-700 dark:text-rose-300">
           {error}
         </div>
       )}
 
       {feedback && (
-        <div className="neu-surface p-3.5 border border-emerald-300 text-xs font-semibold text-emerald-800 flex items-center gap-2">
+        <div className="neu-surface p-3.5 border border-emerald-300 dark:border-emerald-500/45 text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{feedback}</span>
         </div>
@@ -380,32 +382,32 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
       {showAddForm && (
         <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleCreateUser} className="neu-surface p-5 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">Tambah Akun Baru (Manual)</h3>
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Tambah Akun Baru (Manual)</h3>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Nama Lengkap</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama Lengkap</label>
               <input
                 type="text"
                 required
                 value={newNama}
                 onChange={(e) => setNewNama(e.target.value)}
                 placeholder="Contoh: Rudi Hartono"
-                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Username / Email Login</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Username / Email Login</label>
               <input
                 type="text"
                 required
                 value={newEmail}
                 onChange={(e) => setNewEmail(e.target.value)}
                 placeholder="rudi.hartono atau rudi@ptsmsi.co.id"
-                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Password</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Password</label>
               <div className="neu-inset flex items-center gap-2 px-3.5 py-2">
                 <input
                   type={showNewPassword ? 'text' : 'password'}
@@ -414,12 +416,12 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   placeholder="Min. 4 karakter"
-                  className="w-full bg-transparent text-sm outline-none"
+                  className="w-full bg-transparent text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
                 <button
                   type="button"
                   onClick={() => setShowNewPassword((s) => !s)}
-                  className="text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
+                  className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 p-1 cursor-pointer"
                   aria-label="Lihat password baru"
                 >
                   {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -427,11 +429,11 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
               </div>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Role / Hak Akses</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Role / Hak Akses</label>
               <select
                 value={newRole}
                 onChange={(e) => setNewRole(e.target.value as UserRole)}
-                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
               >
                 {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
                   <option key={r} value={r}>
@@ -441,21 +443,21 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Jabatan</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Jabatan</label>
               <input
                 type="text"
                 value={newJabatan}
                 onChange={(e) => setNewJabatan(e.target.value)}
                 placeholder="Contoh: Supervisor Area Cikokol"
-                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Status Akun</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Status Akun</label>
               <select
                 value={newStatus}
                 onChange={(e) => setNewStatus(e.target.value as 'Aktif' | 'Nonaktif')}
-                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
               >
                 <option value="Aktif">Aktif</option>
                 <option value="Nonaktif">Nonaktif</option>
@@ -488,9 +490,9 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
         <div className="neu-surface p-5 space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <UserCheck className="w-5 h-5 text-[#8B0000] shrink-0" />
+              <UserCheck className="w-5 h-5 text-[#8B0000] dark:text-rose-400 shrink-0" />
               <div>
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
                   <span>Pendaftaran Baru (Pending)</span>
                   {pendingUsers.length > 0 && (
                     <span className="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-red-700 text-white text-[11px] font-bold font-mono-num">
@@ -498,7 +500,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                     </span>
                   )}
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Pendaftaran mandiri dari halaman Login yang menunggu persetujuan &amp; penentuan role
                 </p>
               </div>
@@ -507,10 +509,10 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
 
           {loading ? (
             <div className="py-6 flex justify-center">
-              <Loader2 className="w-5 h-5 animate-spin text-[#8B0000]" />
+              <Loader2 className="w-5 h-5 animate-spin text-[#8B0000] dark:text-rose-400" />
             </div>
           ) : pendingUsers.length === 0 ? (
-            <div className="neu-inset p-4 text-xs text-slate-500 text-center">
+            <div className="neu-inset p-4 text-xs text-slate-500 dark:text-slate-400 text-center">
               Tidak ada pendaftaran akun baru yang menunggu persetujuan.
             </div>
           ) : (
@@ -520,13 +522,13 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                 return (
                   <div
                     key={u.id}
-                    className="neu-surface-sm p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border border-amber-300/70"
+                    className="neu-surface-sm p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4 border border-amber-300/70 dark:border-amber-500/45"
                   >
                   <div className="space-y-0.5">
-                    <p className="text-sm font-bold text-slate-900">{u.nama_lengkap}</p>
-                    <p className="text-xs text-slate-600 font-mono-num">{u.email}</p>
-                    <p className="text-xs text-slate-600">
-                      Jabatan Diajukan: <span className="font-bold text-slate-800">{u.jabatan_diajukan || u.jabatan}</span> · Daftar: {formatTanggal(u.created_at)}
+                    <p className="text-sm font-bold text-slate-900 dark:text-slate-50">{u.nama_lengkap}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 font-mono-num">{u.email}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      Jabatan Diajukan: <span className="font-bold text-slate-800 dark:text-slate-100">{u.jabatan_diajukan || u.jabatan}</span> · Daftar: {formatTanggal(u.created_at)}
                     </p>
                   </div>
 
@@ -540,7 +542,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                         }))
                       }
                       aria-label={`Pilih role untuk ${u.nama_lengkap}`}
-                      className="neu-inset px-3 py-2 text-xs font-semibold outline-none"
+                      className="neu-inset px-3 py-2 text-xs font-semibold outline-none dark:text-slate-100"
                     >
                       {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
                         <option key={r} value={r}>
@@ -563,7 +565,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                       type="button"
                       disabled={submitting}
                       onClick={() => handlePendingAction(u, 'REJECT')}
-                      className="btn-neu min-h-[40px] px-3.5 py-2 text-xs font-bold text-red-700 flex items-center gap-1.5 cursor-pointer"
+                      className="btn-neu min-h-[40px] px-3.5 py-2 text-xs font-bold text-red-700 dark:text-rose-400 flex items-center gap-1.5 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                       <span>Tolak</span>
@@ -581,12 +583,12 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
       <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <div className="flex items-center gap-2.5">
-            <Users className="w-5 h-5 text-[#8B0000] shrink-0" />
+            <Users className="w-5 h-5 text-[#8B0000] dark:text-rose-400 shrink-0" />
             <div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
                 Daftar Pengguna Sistem ({managedUsers.length})
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Seluruh akun operasional &amp; akun demo (termasuk Adib Setiawan) dapat diedit peran dan status aktifnya secara dinamis
               </p>
             </div>
@@ -595,7 +597,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-300/70 text-[11px] font-bold text-slate-500">
+                <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
                   <th className="py-3.5 pr-4">Nama Lengkap</th>
                   <th className="py-3.5 px-4">Username / Email Login</th>
                   <th className="py-3.5 px-4">Password</th>
@@ -604,21 +606,21 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                   <th className="py-3.5 pl-4 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-300/50 text-xs">
+              <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
                 {managedUsers.map((u) => {
                   const isPassVisible = Boolean(visiblePasswords[u.id]);
-                  const passValue = u.password_plain || 'smsi2026';
+                  const passValue = u.password_plain || 'Smsi2026!';
                   return (
-                    <tr key={u.id}>
-                      <td className="py-3.5 pr-4 font-bold text-slate-900 whitespace-nowrap">
+                    <tr key={u.id} className="hover:bg-white/40 dark:hover:bg-rose-950/30 transition-colors">
+                      <td className="py-3.5 pr-4 font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                         {u.nama_lengkap}
                       </td>
-                      <td className="py-3.5 px-4 font-mono-num text-slate-700 whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-mono-num text-slate-700 dark:text-slate-200 whitespace-nowrap">
                         {u.email}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <div className="inline-flex items-center gap-2 neu-inset px-2.5 py-1 rounded-lg">
-                          <span className="font-mono-num text-[11px] text-slate-800 select-all">
+                          <span className="font-mono-num text-[11px] text-slate-800 dark:text-slate-100 select-all">
                             {isPassVisible ? passValue : '••••••••'}
                           </span>
                           <button
@@ -630,7 +632,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                               }))
                             }
                             aria-label={isPassVisible ? `Sembunyikan password ${u.nama_lengkap}` : `Lihat password ${u.nama_lengkap}`}
-                            className="text-slate-500 hover:text-[#8B0000] p-0.5 cursor-pointer"
+                            className="text-slate-500 dark:text-slate-400 hover:text-[#8B0000] dark:hover:text-rose-300 p-0.5 cursor-pointer"
                           >
                             {isPassVisible ? (
                               <EyeOff className="w-3.5 h-3.5" />
@@ -641,17 +643,17 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                         </div>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <p className="font-bold text-[#8B0000]">{ROLE_LABELS[u.role]}</p>
-                        <p className="text-[11px] text-slate-500">{u.jabatan}</p>
+                        <p className="font-bold text-[#8B0000] dark:text-rose-400">{ROLE_LABELS[u.role]}</p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">{u.jabatan}</p>
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <span
                           className={`font-bold ${
                             u.status_akun === 'Aktif'
-                              ? 'text-emerald-700'
+                              ? 'text-emerald-700 dark:text-emerald-400'
                               : u.status_akun === 'Ditolak'
-                                ? 'text-red-700'
-                                : 'text-slate-500'
+                                ? 'text-red-700 dark:text-rose-400'
+                                : 'text-slate-500 dark:text-slate-400'
                           }`}
                         >
                           {u.status_akun}
@@ -673,7 +675,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                             }}
                             className="btn-neu px-2.5 py-1.5 text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Pencil className="w-3.5 h-3.5 text-[#8B0000]" />
+                            <Pencil className="w-3.5 h-3.5 text-[#8B0000] dark:text-rose-400" />
                             <span>Edit</span>
                           </button>
                           {u.id !== currentUserId && u.status_akun !== 'Ditolak' && (
@@ -681,7 +683,9 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                               type="button"
                               onClick={() => handleToggleQuickStatus(u)}
                               className={`btn-neu px-2.5 py-1.5 text-xs font-bold cursor-pointer ${
-                                u.status_akun === 'Aktif' ? 'text-amber-700' : 'text-emerald-700'
+                                u.status_akun === 'Aktif'
+                                  ? 'text-amber-700 dark:text-amber-400'
+                                  : 'text-emerald-700 dark:text-emerald-400'
                               }`}
                             >
                               {u.status_akun === 'Aktif' ? 'Nonaktifkan' : 'Aktifkan'}
@@ -691,7 +695,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                             <button
                               type="button"
                               onClick={() => setDeletingUser(u)}
-                              className="btn-neu px-2.5 py-1.5 text-xs font-bold text-red-700 inline-flex items-center gap-1 cursor-pointer"
+                              className="btn-neu px-2.5 py-1.5 text-xs font-bold text-red-700 dark:text-rose-400 inline-flex items-center gap-1 cursor-pointer"
                               aria-label={`Hapus akun ${u.nama_lengkap}`}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -714,10 +718,10 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
         <div className="neu-surface p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
                 Matriks Pengaturan Hak Akses RBAC Dinamis
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Centang modul yang boleh diakses setiap peran, lalu klik Simpan untuk memperbarui menu secara real-time
               </p>
             </div>
@@ -735,7 +739,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-300/70 text-[11px] font-bold text-slate-600">
+                <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-600 dark:text-slate-300">
                   <th className="py-3.5 pr-4">Modul Aplikasi</th>
                   {OPERATIONAL_ROLES.map((r) => (
                     <th key={r} className="py-3.5 px-3 text-center whitespace-nowrap">
@@ -744,10 +748,10 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                   ))}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-300/50 text-xs">
+              <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
                 {OPERATIONAL_MODULES.map((mod) => (
-                  <tr key={mod} className="hover:bg-white/40">
-                    <td className="py-3.5 pr-4 font-bold text-slate-800 whitespace-nowrap">
+                  <tr key={mod} className="hover:bg-white/40 dark:hover:bg-rose-950/30 transition-colors">
+                    <td className="py-3.5 pr-4 font-bold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                       {MODULE_LABELS[mod]}
                     </td>
                     {OPERATIONAL_ROLES.map((r) => {
@@ -762,7 +766,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                             className={`w-8 h-8 rounded-xl inline-flex items-center justify-center transition-all cursor-pointer ${
                               checked
                                 ? 'btn-maroon-3d text-white'
-                                : 'neu-inset text-transparent hover:text-slate-400'
+                                : 'neu-inset text-transparent hover:text-slate-400 dark:hover:text-slate-500'
                             }`}
                           >
                             <Check className="w-4 h-4" />
@@ -787,7 +791,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
           <div className="w-full max-w-md maroon-frame-3d" onClick={(e) => e.stopPropagation()}>
             <form onSubmit={handleSaveEditUser} className="neu-surface p-6 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
                   Edit Akun, Username &amp; Password
                 </h3>
                 <button
@@ -802,17 +806,17 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
 
               <div className="space-y-3">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-600">Nama Lengkap</label>
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama Lengkap</label>
                   <input
                     type="text"
                     required
                     value={editNama}
                     onChange={(e) => setEditNama(e.target.value)}
-                    className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                    className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-600">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                     Username / Email Login
                   </label>
                   <input
@@ -821,11 +825,11 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                     value={editEmail}
                     onChange={(e) => setEditEmail(e.target.value)}
                     placeholder="username atau nama@ptsmsi.co.id"
-                    className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                    className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-600">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                     Password Baru (kosongkan jika tetap)
                   </label>
                   <div className="neu-inset flex items-center gap-2 px-3.5 py-2">
@@ -835,12 +839,12 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                       value={editPassword}
                       onChange={(e) => setEditPassword(e.target.value)}
                       placeholder="Masukkan password baru (min. 4 karakter)"
-                      className="w-full bg-transparent text-sm font-mono-num outline-none"
+                      className="w-full bg-transparent text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                     />
                     <button
                       type="button"
                       onClick={() => setShowEditPassword((s) => !s)}
-                      className="text-slate-500 hover:text-slate-800 p-1 cursor-pointer"
+                      className="text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100 p-1 cursor-pointer"
                       aria-label="Lihat password edit"
                     >
                       {showEditPassword ? (
@@ -852,22 +856,22 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                   </div>
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-600">Jabatan</label>
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Jabatan</label>
                   <input
                     type="text"
                     required
                     value={editJabatan}
                     onChange={(e) => setEditJabatan(e.target.value)}
-                    className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                    className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                   />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Role RBAC</label>
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Role RBAC</label>
                     <select
                       value={editRole}
                       onChange={(e) => setEditRole(e.target.value as UserRole)}
-                      className="w-full neu-inset px-3 py-2.5 text-xs font-semibold outline-none"
+                      className="w-full neu-inset px-3 py-2.5 text-xs font-semibold outline-none dark:text-slate-50"
                     >
                       {(Object.keys(ROLE_LABELS) as UserRole[]).map((r) => (
                         <option key={r} value={r}>
@@ -877,12 +881,12 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Status Akun</label>
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Status Akun</label>
                     <select
                       value={editStatus}
                       onChange={(e) => setEditStatus(e.target.value as 'Aktif' | 'Nonaktif')}
                       disabled={editingUser.id === currentUserId}
-                      className="w-full neu-inset px-3 py-2.5 text-xs font-semibold outline-none"
+                      className="w-full neu-inset px-3 py-2.5 text-xs font-semibold outline-none dark:text-slate-50"
                     >
                       <option value="Aktif">Aktif</option>
                       <option value="Nonaktif">Nonaktif</option>
@@ -926,15 +930,15 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                   <Trash2 className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Hapus Akun Pengguna?</h3>
-                  <p className="text-xs text-slate-500">Tindakan ini tidak dapat dibatalkan.</p>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Hapus Akun Pengguna?</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">Tindakan ini tidak dapat dibatalkan.</p>
                 </div>
               </div>
 
               <div className="neu-inset p-3.5 space-y-1 text-xs">
-                <p className="font-bold text-slate-900">{deletingUser.nama_lengkap}</p>
-                <p className="font-mono-num text-slate-600">{deletingUser.email}</p>
-                <p className="font-semibold text-[#8B0000]">{ROLE_LABELS[deletingUser.role]}</p>
+                <p className="font-bold text-slate-900 dark:text-slate-50">{deletingUser.nama_lengkap}</p>
+                <p className="font-mono-num text-slate-600 dark:text-slate-300">{deletingUser.email}</p>
+                <p className="font-semibold text-[#8B0000] dark:text-rose-400">{ROLE_LABELS[deletingUser.role]}</p>
               </div>
 
               <div className="flex justify-end gap-2 pt-1">

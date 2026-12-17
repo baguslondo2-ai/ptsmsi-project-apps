@@ -162,13 +162,13 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
       </BentoCard>
 
       {error && (
-        <div className="neu-surface p-3.5 border border-red-300 text-xs font-semibold text-red-700">
+        <div className="neu-surface p-3.5 border border-red-300 dark:border-rose-500/45 text-xs font-semibold text-red-700 dark:text-rose-300">
           {error}
         </div>
       )}
 
       {feedback && (
-        <div className="neu-surface p-3.5 border border-emerald-300 text-xs font-semibold text-emerald-800 flex items-center gap-2">
+        <div className="neu-surface p-3.5 border border-emerald-300 dark:border-emerald-500/45 text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{feedback}</span>
         </div>
@@ -181,10 +181,10 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
             <div className="neu-surface h-full p-5 space-y-4 flex flex-col justify-between">
             <div className="space-y-4">
               <div className="flex items-center gap-2.5">
-                <Clock className="w-5 h-5 text-[#8B0000] shrink-0" />
+                <Clock className="w-5 h-5 text-[#8B0000] dark:text-rose-400 shrink-0" />
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Pengaturan Jam Absensi</h3>
-                  <p className="text-xs text-slate-500">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Pengaturan Jam Absensi</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Menentukan status Tepat Waktu vs Terlambat secara otomatis (WIB)
                   </p>
                 </div>
@@ -192,17 +192,17 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-600">Jam Masuk Normal</label>
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Jam Masuk Normal</label>
                   <input
                     type="time"
                     required
                     value={jamMasuk}
                     onChange={(e) => setJamMasuk(e.target.value)}
-                    className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none"
+                    className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none dark:text-slate-50"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-600">
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                     Toleransi Terlambat (Menit)
                   </label>
                   <input
@@ -212,28 +212,28 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
                     required
                     value={toleransiMenit}
                     onChange={(e) => setToleransiMenit(e.target.value)}
-                    className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none"
+                    className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none dark:text-slate-50"
                   />
                 </div>
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-600">Jam Pulang Normal</label>
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Jam Pulang Normal</label>
                   <input
                     type="time"
                     required
                     value={jamPulang}
                     onChange={(e) => setJamPulang(e.target.value)}
-                    className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none"
+                    className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none dark:text-slate-50"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="neu-inset p-3.5 text-xs text-slate-600 space-y-1">
-              <p className="font-bold text-slate-800">Ringkasan Jadwal Aktif</p>
+            <div className="neu-inset p-3.5 text-xs text-slate-600 dark:text-slate-300 space-y-1">
+              <p className="font-bold text-slate-800 dark:text-slate-100">Ringkasan Jadwal Aktif</p>
               <p>
-                Masuk <span className="font-mono-num font-bold text-[#8B0000]">{jamMasuk} WIB</span> (toleransi{' '}
+                Masuk <span className="font-mono-num font-bold text-[#8B0000] dark:text-rose-400">{jamMasuk} WIB</span> (toleransi{' '}
                 <span className="font-mono-num font-bold">{toleransiMenit} menit</span>) · Pulang{' '}
-                <span className="font-mono-num font-bold text-[#8B0000]">{jamPulang} WIB</span>
+                <span className="font-mono-num font-bold text-[#8B0000] dark:text-rose-400">{jamPulang} WIB</span>
               </p>
             </div>
             </div>
@@ -243,10 +243,10 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
             <div className="neu-surface h-full p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-[#8B0000]" />
+              <MapPin className="w-5 h-5 text-[#8B0000] dark:text-rose-400" />
               <div>
-                <h3 className="text-base font-bold text-slate-900">Titik Koordinat Geofencing</h3>
-                <p className="text-xs text-slate-500">
+                <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Titik Koordinat Geofencing</h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Validasi jarak Haversine untuk absensi GPS karyawan
                 </p>
               </div>
@@ -258,9 +258,9 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
               className="btn-neu min-h-[40px] px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap self-start"
             >
               {locating ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8B0000]" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8B0000] dark:text-rose-400" />
               ) : (
-                <Crosshair className="w-3.5 h-3.5 text-[#8B0000]" />
+                <Crosshair className="w-3.5 h-3.5 text-[#8B0000] dark:text-rose-400" />
               )}
               <span>Ambil Koordinat Lokasi Saya Sekarang</span>
             </button>
@@ -268,7 +268,7 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1 sm:col-span-2">
-              <label className="text-xs font-semibold text-slate-600">
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 Nama Lokasi Kantor / Proyek
               </label>
               <input
@@ -276,40 +276,40 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
                 required
                 value={namaLokasi}
                 onChange={(e) => setNamaLokasi(e.target.value)}
-                className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm outline-none"
+                className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm outline-none dark:text-slate-50"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Latitude</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Latitude</label>
               <input
                 type="number"
                 step="any"
                 required
                 value={latitude}
                 onChange={(e) => setLatitude(e.target.value)}
-                className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none"
+                className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none dark:text-slate-50"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Longitude</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Longitude</label>
               <input
                 type="number"
                 step="any"
                 required
                 value={longitude}
                 onChange={(e) => setLongitude(e.target.value)}
-                className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none"
+                className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none dark:text-slate-50"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Radius Diizinkan (Meter)</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Radius Diizinkan (Meter)</label>
               <input
                 type="number"
                 min={10}
                 required
                 value={radiusMeter}
                 onChange={(e) => setRadiusMeter(e.target.value)}
-                className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none"
+                className="w-full min-h-[44px] neu-inset px-3.5 py-2 text-sm font-mono-num outline-none dark:text-slate-50"
               />
             </div>
             <div className="flex items-end">
@@ -336,17 +336,17 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
             <div className="neu-surface p-5 space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-[#8B0000] shrink-0" />
+                <MapPin className="w-5 h-5 text-[#8B0000] dark:text-rose-400 shrink-0" />
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
                     Peta Lokasi &amp; Radius Geofencing (Google Maps)
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Klik titik lokasi di peta atau geser pin merah untuk memperbarui Latitude &amp; Longitude sebelum menyimpan
                   </p>
                 </div>
               </div>
-              <span className="text-xs font-mono-num font-bold text-[#8B0000]">
+              <span className="text-xs font-mono-num font-bold text-[#8B0000] dark:text-rose-400">
                 {Number(latitude || initialCfg.latitude).toFixed(6)},{' '}
                 {Number(longitude || initialCfg.longitude).toFixed(6)} ·{' '}
                 {Number(radiusMeter) || initialCfg.radius_meter}m
@@ -373,12 +373,12 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
       <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <div className="flex items-center gap-2.5">
-            <Award className="w-5 h-5 text-[#8B0000] shrink-0" />
+            <Award className="w-5 h-5 text-[#8B0000] dark:text-rose-400 shrink-0" />
             <div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
                 Penilaian Indikator Kinerja Karyawan (Tersinkron ke Direktur &amp; Karyawan)
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Kedisiplinan Absensi (40%) dihitung otomatis · Sesuaikan skor Produktivitas (35%) &amp; Kepatuhan K3 / Nota (25%)
               </p>
             </div>
@@ -387,7 +387,7 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-300/70 text-[11px] font-bold text-slate-500">
+                <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
                   <th className="py-3.5 pr-4">Karyawan</th>
                   <th className="py-3.5 px-4 text-center">Disiplin Absen (40%)</th>
                   <th className="py-3.5 px-4">Produktivitas (35%)</th>
@@ -397,7 +397,7 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
                   <th className="py-3.5 pl-4 text-right">Simpan</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-300/50 text-xs">
+              <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
               {data.karyawan.map((kar) => {
                 const draft = scoreDrafts[kar.id] || {
                   prod: String(kinerjaMap.get(kar.id)?.skor_produktivitas ?? 85),
@@ -413,16 +413,16 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
                   ) / 10;
 
                 return (
-                  <tr key={kar.id}>
+                  <tr key={kar.id} className="hover:bg-white/40 dark:hover:bg-rose-950/30 transition-colors">
                     <td className="py-3.5 pr-4">
-                      <p className="font-bold text-slate-900">{kar.nama}</p>
-                      <p className="text-[11px] text-slate-500">
+                      <p className="font-bold text-slate-900 dark:text-slate-100">{kar.nama}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
                         {kar.nik} · {kar.jabatan}
                       </p>
                     </td>
-                    <td className="py-3.5 px-4 text-center font-mono-num font-bold text-slate-700 whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-center font-mono-num font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                       {basePerf.kedisiplinan.toFixed(1)}%
-                      <span className="block text-[10px] font-normal text-slate-500">
+                      <span className="block text-[10px] font-normal text-slate-500 dark:text-slate-400">
                         {basePerf.tepat_waktu_count}/{basePerf.total_hadir} tepat waktu
                       </span>
                     </td>
@@ -439,7 +439,7 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
                           }))
                         }
                         aria-label={`Skor produktivitas ${kar.nama}`}
-                        className="w-20 neu-inset px-2.5 py-2 text-xs font-mono-num text-center outline-none"
+                        className="w-20 neu-inset px-2.5 py-2 text-xs font-mono-num text-center outline-none dark:text-slate-50"
                       />
                     </td>
                     <td className="py-3.5 px-4">
@@ -455,7 +455,7 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
                           }))
                         }
                         aria-label={`Skor K3 dan nota ${kar.nama}`}
-                        className="w-20 neu-inset px-2.5 py-2 text-xs font-mono-num text-center outline-none"
+                        className="w-20 neu-inset px-2.5 py-2 text-xs font-mono-num text-center outline-none dark:text-slate-50"
                       />
                     </td>
                     <td className="py-3.5 px-4">
@@ -469,17 +469,17 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
                           }))
                         }
                         placeholder="Catatan evaluasi..."
-                        className="w-full min-w-[160px] neu-inset px-2.5 py-2 text-xs outline-none"
+                        className="w-full min-w-[160px] neu-inset px-2.5 py-2 text-xs outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                       />
                     </td>
                     <td className="py-3.5 px-4 text-center whitespace-nowrap">
                       <span
                         className={`inline-block px-2.5 py-1 rounded-lg font-mono-num font-extrabold ${
                           previewTotal >= 85
-                            ? 'bg-emerald-100 text-emerald-800'
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
                             : previewTotal >= 70
-                              ? 'bg-amber-100 text-amber-800'
-                              : 'bg-red-100 text-red-800'
+                              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
+                              : 'bg-red-100 text-red-800 dark:bg-rose-950/70 dark:text-rose-300'
                         }`}
                       >
                         {previewTotal.toFixed(1)}%

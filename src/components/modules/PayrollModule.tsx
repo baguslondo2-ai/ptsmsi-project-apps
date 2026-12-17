@@ -233,7 +233,7 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
       </BentoCard>
 
       {error && (
-        <div className="neu-surface p-3 text-xs font-semibold text-red-700 border border-red-300">
+        <div className="neu-surface p-3 text-xs font-semibold text-red-700 dark:text-rose-300 border border-red-300 dark:border-rose-500/40">
           {error}
         </div>
       )}
@@ -244,20 +244,20 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
             <div className="neu-surface p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex flex-wrap items-center gap-4">
                 <div className="neu-inset px-3.5 py-2 flex items-center gap-2">
-                  <select value={bulan} onChange={(e) => setBulan(Number(e.target.value))} className="bg-transparent text-xs font-bold outline-none">
+                  <select value={bulan} onChange={(e) => setBulan(Number(e.target.value))} className="bg-transparent text-xs font-bold outline-none dark:text-slate-100">
                     {NAMA_BULAN.map((n, i) => (
                       <option key={n} value={i + 1}>{n}</option>
                     ))}
                   </select>
-                  <select value={tahun} onChange={(e) => setTahun(Number(e.target.value))} className="bg-transparent text-xs font-bold font-mono-num outline-none">
+                  <select value={tahun} onChange={(e) => setTahun(Number(e.target.value))} className="bg-transparent text-xs font-bold font-mono-num outline-none dark:text-slate-100">
                     {[tahun - 1, tahun, tahun + 1].map((y) => (
                       <option key={y} value={y}>{y}</option>
                     ))}
                   </select>
                 </div>
                 <div>
-                  <p className="text-[11px] text-slate-500">Total Beban Gaji Periode Ini</p>
-                  <p className="text-lg font-extrabold text-[#8B0000] font-mono-num">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">Total Beban Gaji Periode Ini</p>
+                  <p className="text-lg font-extrabold text-[#8B0000] dark:text-rose-400 font-mono-num">
                     {formatRupiah(totalPayrollPeriode)}
                   </p>
                 </div>
@@ -274,7 +274,7 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                     }}
                     className="btn-neu min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                   >
-                    <Plus className="w-4 h-4 text-[#8B0000] shrink-0" />
+                    <Plus className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
                     <span>Input Slip Manual</span>
                   </button>
                   <button
@@ -294,12 +294,12 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
           {showAddSlip && canManageKaryawan && (
             <BentoCard className="maroon-frame-3d">
               <form onSubmit={handleAddSlip} className="neu-surface p-5 space-y-4">
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">
                   Tambah Slip Gaji ({NAMA_BULAN[bulan - 1]} {tahun})
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
                   <div className="space-y-1 sm:col-span-2 lg:col-span-1">
-                    <label className="text-xs font-semibold text-slate-600">Karyawan</label>
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Karyawan</label>
                     <select
                       value={slipKaryawanId}
                       onChange={(e) => {
@@ -307,7 +307,7 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                         const kar = data.karyawan.find((k) => k.id === e.target.value);
                         if (kar) setSlipGajiPokok(String(kar.gaji_pokok));
                       }}
-                      className="w-full neu-inset px-3 py-2.5 text-sm outline-none"
+                      className="w-full neu-inset px-3 py-2.5 text-sm outline-none dark:text-slate-50"
                     >
                       {data.karyawan.map((k) => (
                         <option key={k.id} value={k.id}>
@@ -317,20 +317,20 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                     </select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Gaji Pokok (Rp)</label>
-                    <input type="number" min={0} required value={slipGajiPokok} onChange={(e) => setSlipGajiPokok(e.target.value)} className="w-full neu-inset px-3 py-2.5 text-sm font-mono-num outline-none" />
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Gaji Pokok (Rp)</label>
+                    <input type="number" min={0} required value={slipGajiPokok} onChange={(e) => setSlipGajiPokok(e.target.value)} className="w-full neu-inset px-3 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Lembur (Rp)</label>
-                    <input type="number" min={0} value={slipLembur} onChange={(e) => setSlipLembur(e.target.value)} className="w-full neu-inset px-3 py-2.5 text-sm font-mono-num outline-none" />
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Lembur (Rp)</label>
+                    <input type="number" min={0} value={slipLembur} onChange={(e) => setSlipLembur(e.target.value)} className="w-full neu-inset px-3 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Tunjangan (Rp)</label>
-                    <input type="number" min={0} value={slipTunjangan} onChange={(e) => setSlipTunjangan(e.target.value)} className="w-full neu-inset px-3 py-2.5 text-sm font-mono-num outline-none" />
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tunjangan (Rp)</label>
+                    <input type="number" min={0} value={slipTunjangan} onChange={(e) => setSlipTunjangan(e.target.value)} className="w-full neu-inset px-3 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Potongan (Rp)</label>
-                    <input type="number" min={0} value={slipPotongan} onChange={(e) => setSlipPotongan(e.target.value)} className="w-full neu-inset px-3 py-2.5 text-sm font-mono-num outline-none" />
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Potongan (Rp)</label>
+                    <input type="number" min={0} value={slipPotongan} onChange={(e) => setSlipPotongan(e.target.value)} className="w-full neu-inset px-3 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50" />
                   </div>
                 </div>
                 <div className="flex justify-end gap-2">
@@ -346,7 +346,7 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-300/70 text-[11px] font-bold text-slate-500">
+                    <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
                       <th className="py-3.5 px-4">Karyawan</th>
                       <th className="py-3.5 px-4 text-right">Gaji Pokok</th>
                       <th className="py-3.5 px-4 text-right">Lembur</th>
@@ -357,25 +357,25 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                       <th className="py-3.5 px-4 text-right">Aksi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-300/50 text-xs">
+                  <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
                     {payrollPeriode.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-8 text-center text-slate-500">
+                        <td colSpan={8} className="py-8 text-center text-slate-500 dark:text-slate-400">
                           Belum ada slip gaji untuk {NAMA_BULAN[bulan - 1]} {tahun}. Klik &quot;Generate Rekap Semua Karyawan&quot;.
                         </td>
                       </tr>
                     ) : (
                       payrollPeriode.map((p) => (
-                        <tr key={p.id} className="hover:bg-white/50 transition-colors">
+                        <tr key={p.id} className="hover:bg-white/50 dark:hover:bg-rose-950/30 transition-colors">
                           <td className="py-3.5 px-4">
-                            <p className="font-bold text-slate-900">{p.nama_karyawan}</p>
-                            <p className="text-[11px] text-slate-500">{p.jabatan}</p>
+                            <p className="font-bold text-slate-900 dark:text-slate-100">{p.nama_karyawan}</p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">{p.jabatan}</p>
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num">{formatRupiah(p.gaji_pokok)}</td>
-                          <td className="py-3.5 px-4 text-right font-mono-num">{formatRupiah(p.lembur)}</td>
-                          <td className="py-3.5 px-4 text-right font-mono-num">{formatRupiah(p.tunjangan)}</td>
-                          <td className="py-3.5 px-4 text-right font-mono-num text-red-700">-{formatRupiah(p.potongan)}</td>
-                          <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-slate-900">
+                          <td className="py-3.5 px-4 text-right font-mono-num dark:text-slate-200">{formatRupiah(p.gaji_pokok)}</td>
+                          <td className="py-3.5 px-4 text-right font-mono-num dark:text-slate-200">{formatRupiah(p.lembur)}</td>
+                          <td className="py-3.5 px-4 text-right font-mono-num dark:text-slate-200">{formatRupiah(p.tunjangan)}</td>
+                          <td className="py-3.5 px-4 text-right font-mono-num text-red-700 dark:text-rose-400">-{formatRupiah(p.potongan)}</td>
+                          <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-slate-900 dark:text-slate-50">
                             {formatRupiah(p.total_bersih)}
                           </td>
                           <td className="py-3.5 px-4">
@@ -406,7 +406,7 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                               </button>
                             )}
                             {p.status === 'Dibayar' && (
-                              <span className="text-[11px] text-slate-500">
+                              <span className="text-[11px] text-slate-500 dark:text-slate-400">
                                 Via {data.rekening.find((r) => r.id === p.rekening_id)?.nama_bank || 'Bank'}
                               </span>
                             )}
@@ -425,31 +425,31 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
           {showAddKaryawan && canManageKaryawan && (
             <BentoCard className="maroon-frame-3d">
               <form onSubmit={handleAddKaryawan} className="neu-surface p-5 space-y-4">
-                <h3 className="text-sm font-bold text-slate-900">Data Karyawan Baru PT SMSI</h3>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">Data Karyawan Baru PT SMSI</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">NIK Karyawan</label>
-                    <input type="text" required value={nik} onChange={(e) => setNik(e.target.value)} placeholder="SMSI-006" className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none" />
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">NIK Karyawan</label>
+                    <input type="text" required value={nik} onChange={(e) => setNik(e.target.value)} placeholder="SMSI-006" className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Nama Lengkap</label>
-                    <input type="text" required value={nama} onChange={(e) => setNama(e.target.value)} placeholder="Nama lengkap" className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none" />
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama Lengkap</label>
+                    <input type="text" required value={nama} onChange={(e) => setNama(e.target.value)} placeholder="Nama lengkap" className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Jabatan</label>
-                    <input type="text" required value={jabatan} onChange={(e) => setJabatan(e.target.value)} placeholder="Teknisi Jaringan SUTM" className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none" />
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Jabatan</label>
+                    <input type="text" required value={jabatan} onChange={(e) => setJabatan(e.target.value)} placeholder="Teknisi Jaringan SUTM" className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Divisi</label>
-                    <input type="text" value={divisi} onChange={(e) => setDivisi(e.target.value)} className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none" />
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Divisi</label>
+                    <input type="text" value={divisi} onChange={(e) => setDivisi(e.target.value)} className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">No. HP / WhatsApp</label>
-                    <input type="text" value={noHp} onChange={(e) => setNoHp(e.target.value)} placeholder="0812-xxxx-xxxx" className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none" />
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">No. HP / WhatsApp</label>
+                    <input type="text" value={noHp} onChange={(e) => setNoHp(e.target.value)} placeholder="0812-xxxx-xxxx" className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500" />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-600">Gaji Pokok (Rp)</label>
-                    <input type="number" min={0} required value={gajiPokok} onChange={(e) => setGajiPokok(e.target.value)} placeholder="4500000" className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none" />
+                    <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Gaji Pokok (Rp)</label>
+                    <input type="number" min={0} required value={gajiPokok} onChange={(e) => setGajiPokok(e.target.value)} placeholder="4500000" className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500" />
                   </div>
                 </div>
                 <div className="flex justify-end gap-2">
@@ -465,7 +465,7 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-300/70 text-[11px] font-bold text-slate-500">
+                    <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
                       <th className="py-3.5 px-4">NIK</th>
                       <th className="py-3.5 px-4">Nama</th>
                       <th className="py-3.5 px-4">Jabatan &amp; Divisi</th>
@@ -473,14 +473,14 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                       <th className="py-3.5 px-4 text-right">Gaji Pokok</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-300/50 text-xs">
+                  <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
                     {data.karyawan.map((k) => (
-                      <tr key={k.id} className="hover:bg-white/50 transition-colors">
-                        <td className="py-3.5 px-4 font-mono-num font-bold text-slate-700">{k.nik}</td>
-                        <td className="py-3.5 px-4 font-bold text-slate-900">{k.nama}</td>
-                        <td className="py-3.5 px-4 text-slate-600">{k.jabatan} · {k.divisi}</td>
-                        <td className="py-3.5 px-4 font-mono-num text-slate-600">{k.no_hp || '-'}</td>
-                        <td className="py-3.5 px-4 text-right font-mono-num font-bold text-slate-900">
+                      <tr key={k.id} className="hover:bg-white/50 dark:hover:bg-rose-950/30 transition-colors">
+                        <td className="py-3.5 px-4 font-mono-num font-bold text-slate-700 dark:text-slate-200">{k.nik}</td>
+                        <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-slate-100">{k.nama}</td>
+                        <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300">{k.jabatan} · {k.divisi}</td>
+                        <td className="py-3.5 px-4 font-mono-num text-slate-600 dark:text-slate-300">{k.no_hp || '-'}</td>
+                        <td className="py-3.5 px-4 text-right font-mono-num font-bold text-slate-900 dark:text-slate-100">
                           {formatRupiah(k.gaji_pokok)}
                         </td>
                       </tr>
@@ -504,21 +504,21 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
             onClick={(e) => e.stopPropagation()}
             className="neu-surface p-6 w-full max-w-md space-y-4"
           >
-            <h3 className="text-base font-bold text-slate-900">Bayar Gaji & Catat Kas Keluar</h3>
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Bayar Gaji & Catat Kas Keluar</h3>
             <div className="neu-inset p-3.5 text-xs space-y-1">
-              <p className="font-bold text-slate-900">{payModal.nama_karyawan}</p>
-              <p className="text-slate-600">Periode {NAMA_BULAN[payModal.bulan - 1]} {payModal.tahun}</p>
-              <p className="text-base font-extrabold text-[#8B0000] font-mono-num pt-1">
+              <p className="font-bold text-slate-900 dark:text-slate-50">{payModal.nama_karyawan}</p>
+              <p className="text-slate-600 dark:text-slate-300">Periode {NAMA_BULAN[payModal.bulan - 1]} {payModal.tahun}</p>
+              <p className="text-base font-extrabold text-[#8B0000] dark:text-rose-400 font-mono-num pt-1">
                 {formatRupiah(payModal.total_bersih)}
               </p>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Rekening Pembayaran Gaji</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Rekening Pembayaran Gaji</label>
               <select
                 required
                 value={payRekeningId}
                 onChange={(e) => setPayRekeningId(e.target.value)}
-                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
               >
                 {data.rekening.map((r) => (
                   <option key={r.id} value={r.id}>

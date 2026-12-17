@@ -145,7 +145,7 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
       {/* Toolbar Aksi */}
       <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs font-bold text-slate-600">
+          <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
             Total {data.rekening.length} rekening aktif · {data.arus_kas.length} mutasi tercatat
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -154,7 +154,7 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
               onClick={() => setShowAddRekening((s) => !s)}
               className="btn-neu min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
-              <Building2 className="w-4 h-4 text-[#8B0000] shrink-0" />
+              <Building2 className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
               <span>Tambah Rekening</span>
             </button>
             <button
@@ -173,32 +173,32 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
       {showAddRekening && (
         <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleCreateRekening} className="neu-surface p-5 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">Tambah Rekening Bank / Kas Baru</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">Tambah Rekening Bank / Kas Baru</h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nama Bank / Kas</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama Bank / Kas</label>
                 <input
                   type="text"
                   required
                   value={bankNama}
                   onChange={(e) => setBankNama(e.target.value)}
                   placeholder="Contoh: Bank Mandiri"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nomor Rekening / Kode</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nomor Rekening / Kode</label>
                 <input
                   type="text"
                   required
                   value={bankNomor}
                   onChange={(e) => setBankNomor(e.target.value)}
                   placeholder="Contoh: 155-00-98212-1"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Saldo Awal (Rp)</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Saldo Awal (Rp)</label>
                 <input
                   type="number"
                   min={0}
@@ -206,11 +206,11 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
                   value={bankSaldoAwal}
                   onChange={(e) => setBankSaldoAwal(e.target.value)}
                   placeholder="0"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
             </div>
-            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+            {error && <p className="text-xs font-semibold text-red-700 dark:text-rose-400">{error}</p>}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -236,24 +236,24 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
       {showAddTrx && (
         <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleCreateTrx} className="neu-surface p-5 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">Catat Transaksi Arus Kas</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">Catat Transaksi Arus Kas</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Tanggal</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tanggal</label>
                 <input
                   type="date"
                   required
                   value={trxTanggal}
                   onChange={(e) => setTrxTanggal(e.target.value)}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Rekening</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Rekening</label>
                 <select
                   value={trxRekeningId}
                   onChange={(e) => setTrxRekeningId(e.target.value)}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 >
                   {data.rekening.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -263,7 +263,7 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Tipe Mutasi</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tipe Mutasi</label>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -286,18 +286,18 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
                 </div>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Kategori</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Kategori</label>
                 <input
                   type="text"
                   required
                   value={trxKategori}
                   onChange={(e) => setTrxKategori(e.target.value)}
                   placeholder="Termin Proyek PLN / Setoran Modal / Operasional"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nominal (Rp)</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nominal (Rp)</label>
                 <input
                   type="number"
                   min={1}
@@ -305,22 +305,22 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
                   value={trxNominal}
                   onChange={(e) => setTrxNominal(e.target.value)}
                   placeholder="1500000"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Keterangan</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Keterangan</label>
                 <input
                   type="text"
                   required
                   value={trxKeterangan}
                   onChange={(e) => setTrxKeterangan(e.target.value)}
                   placeholder="Detail transaksi..."
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
             </div>
-            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+            {error && <p className="text-xs font-semibold text-red-700 dark:text-rose-400">{error}</p>}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -353,32 +353,32 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
                   type="button"
                   onClick={() => setSelectedRekening(isSelected ? 'ALL' : rek.id)}
                   className={`w-full text-left neu-surface h-full p-5 flex flex-col justify-between gap-3 transition-transform cursor-pointer ${
-                    isSelected ? 'ring-2 ring-[#8B0000]' : ''
+                    isSelected ? 'ring-2 ring-[#8B0000] dark:ring-rose-500' : ''
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="text-sm font-bold text-slate-900">{rek.nama_bank}</p>
-                      <p className="text-[11px] text-slate-500 font-mono-num">{rek.nomor_rekening}</p>
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-50">{rek.nama_bank}</p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono-num">{rek.nomor_rekening}</p>
                     </div>
-                    <Wallet className="w-5 h-5 text-[#8B0000] shrink-0" />
+                    <Wallet className="w-5 h-5 text-[#8B0000] dark:text-rose-400 shrink-0" />
                   </div>
 
                   <div>
-                    <p className="text-[11px] text-slate-500">Saldo Berjalan</p>
-                    <p className="text-xl font-extrabold text-slate-900 font-mono-num">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Saldo Berjalan</p>
+                    <p className="text-xl font-extrabold text-slate-900 dark:text-slate-50 font-mono-num">
                       {formatRupiah(rek.saldo_berjalan)}
                     </p>
                   </div>
 
-                  <div className="pt-2 border-t border-slate-300/60 flex items-center justify-between text-[11px]">
-                    <span className="text-slate-500">
-                      Awal: <span className="font-mono-num font-semibold">{formatRupiah(rek.saldo_awal)}</span>
+                  <div className="pt-2 border-t border-slate-300/60 dark:border-rose-900/45 flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500 dark:text-slate-400">
+                      Awal: <span className="font-mono-num font-semibold text-slate-700 dark:text-slate-200">{formatRupiah(rek.saldo_awal)}</span>
                     </span>
-                    <span className="text-emerald-700 font-mono-num font-semibold">
+                    <span className="text-emerald-700 dark:text-emerald-400 font-mono-num font-semibold">
                       +{formatRupiah(rek.totalMasuk)}
                     </span>
-                    <span className="text-[#8B0000] font-mono-num font-semibold">
+                    <span className="text-[#8B0000] dark:text-rose-400 font-mono-num font-semibold">
                       -{formatRupiah(rek.totalKeluar)}
                     </span>
                   </div>
@@ -410,7 +410,7 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedRekening('ALL')}
-                  className="btn-neu px-3 py-2 text-xs font-semibold text-[#8B0000] cursor-pointer"
+                  className="btn-neu px-3 py-2 text-xs font-semibold text-[#8B0000] dark:text-rose-300 cursor-pointer"
                 >
                   Reset Filter Rekening
                 </button>
@@ -423,15 +423,15 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 aria-label="Tanggal Mulai"
-                className="neu-inset px-3 py-2 text-xs outline-none"
+                className="neu-inset px-3 py-2 text-xs outline-none dark:text-slate-100"
               />
-              <span className="text-xs text-slate-400">s/d</span>
+              <span className="text-xs text-slate-400 dark:text-slate-500">s/d</span>
               <input
                 type="date"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
                 aria-label="Tanggal Akhir"
-                className="neu-inset px-3 py-2 text-xs outline-none"
+                className="neu-inset px-3 py-2 text-xs outline-none dark:text-slate-100"
               />
               <div className="neu-inset px-3 py-2 flex items-center gap-2">
                 <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -440,7 +440,7 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Cari keterangan..."
-                  className="bg-transparent text-xs outline-none w-36"
+                  className="bg-transparent text-xs outline-none w-36 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
             </div>
@@ -449,7 +449,7 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-300/70 text-[11px] font-bold text-slate-500">
+                <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
                   <th className="py-3.5 px-4">Tanggal</th>
                   <th className="py-3.5 px-4">Rekening</th>
                   <th className="py-3.5 px-4">Kategori / Modul</th>
@@ -457,31 +457,33 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
                   <th className="py-3.5 px-4 text-right">Nominal</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-300/50 text-xs">
+              <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
                 {filteredKas.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-8 text-center text-slate-500">
+                    <td colSpan={5} className="py-8 text-center text-slate-500 dark:text-slate-400">
                       Tidak ada transaksi arus kas sesuai filter.
                     </td>
                   </tr>
                 ) : (
                   filteredKas.map((trx) => (
-                    <tr key={trx.id} className="hover:bg-white/50 transition-colors">
-                      <td className="py-3.5 px-4 font-mono-num whitespace-nowrap text-slate-600">
+                    <tr key={trx.id} className="hover:bg-white/50 dark:hover:bg-rose-950/30 transition-colors">
+                      <td className="py-3.5 px-4 font-mono-num whitespace-nowrap text-slate-600 dark:text-slate-300">
                         {formatTanggal(trx.tanggal)}
                       </td>
-                      <td className="py-3.5 px-4 font-semibold text-slate-800 whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-semibold text-slate-800 dark:text-slate-100 whitespace-nowrap">
                         {trx.nama_bank || trx.rekening_id}
                       </td>
                       <td className="py-3.5 px-4">
-                        <span className="font-semibold text-slate-800">{trx.kategori}</span>
-                        <span className="text-slate-400"> · {trx.referensi_modul}</span>
+                        <span className="font-semibold text-slate-800 dark:text-slate-100">{trx.kategori}</span>
+                        <span className="text-slate-400 dark:text-slate-500"> · {trx.referensi_modul}</span>
                       </td>
-                      <td className="py-3.5 px-4 text-slate-600 max-w-xs">{trx.keterangan}</td>
+                      <td className="py-3.5 px-4 text-slate-600 dark:text-slate-300 max-w-xs">{trx.keterangan}</td>
                       <td className="py-3.5 px-4 text-right font-mono-num font-bold whitespace-nowrap">
                         <span
                           className={`inline-flex items-center justify-end gap-1 ${
-                            trx.tipe === 'MASUK' ? 'text-emerald-700' : 'text-[#8B0000]'
+                            trx.tipe === 'MASUK'
+                              ? 'text-emerald-700 dark:text-emerald-400'
+                              : 'text-[#8B0000] dark:text-rose-400'
                           }`}
                         >
                           {trx.tipe === 'MASUK' ? (

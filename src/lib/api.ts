@@ -1,4 +1,6 @@
 import { handleLocalFallback } from './localUsersDb';
+import { isSupabaseConfigured } from './supabase';
+import { handleSupabaseRequest } from './supabaseData';
 
 export async function apiFetch<T>(
   url: string,
@@ -8,6 +10,11 @@ export async function apiFetch<T>(
     body?: unknown;
   }
 ): Promise<T> {
+  // Single Source of Truth: ketika Supabase aktif, seluruh read/write wajib langsung ke Supabase
+  if (isSupabaseConfigured) {
+    return handleSupabaseRequest<T>(url, options);
+  }
+
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
   };

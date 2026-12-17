@@ -27,3 +27,20 @@ function createSafeSupabaseClient(): SupabaseClient | null {
 
 export const supabase: SupabaseClient | null = createSafeSupabaseClient();
 export const isSupabaseConfigured = supabase !== null;
+
+export function createEphemeralSupabaseClient(): SupabaseClient | null {
+  if (!isValidHttpUrl(rawSupabaseUrl) || !rawSupabaseAnonKey) {
+    return null;
+  }
+  try {
+    return createClient(rawSupabaseUrl, rawSupabaseAnonKey, {
+      auth: {
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+      },
+    });
+  } catch {
+    return null;
+  }
+}

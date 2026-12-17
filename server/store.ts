@@ -124,7 +124,7 @@ function buildSeedUsers(now: string): StoredUser[] {
   ];
 
   return specs.map((s) => {
-    const defaultDemoPass = 'smsi2026';
+    const defaultDemoPass = 'Smsi2026!';
     const { salt, hash } = hashPassword(defaultDemoPass);
     return {
       ...s,
@@ -808,7 +808,7 @@ export function loadDatabase(): DatabaseState {
         dirty = true;
       }
       if (existing.id.startsWith('usr-demo-') && !existing.password_plain) {
-        const defaultDemoPass = 'smsi2026';
+        const defaultDemoPass = 'Smsi2026!';
         const creds = hashPassword(defaultDemoPass);
         existing.password_salt = creds.salt;
         existing.password_hash = creds.hash;

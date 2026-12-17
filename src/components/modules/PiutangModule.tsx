@@ -126,7 +126,7 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
       {/* Toolbar Aksi */}
       <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs font-bold text-slate-600">
+          <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
             {data.piutang.length} tagihan tercatat · {urgentItems.length} mendekati/lewat jatuh tempo
           </p>
           <button
@@ -144,7 +144,7 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
       {urgentItems.length > 0 && (
         <BentoCard className="maroon-frame-3d">
           <div className="neu-surface p-4 sm:p-5 space-y-3">
-            <div className="flex items-center gap-2.5 text-[#8B0000]">
+            <div className="flex items-center gap-2.5 text-[#8B0000] dark:text-rose-300">
               <span className="inline-flex items-center gap-1.5 bg-[#8B0000] text-white text-[11px] font-bold px-2.5 py-1 rounded-lg">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 JATUH TEMPO ({urgentItems.length})
@@ -162,10 +162,10 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
                     className="neu-inset px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs"
                   >
                     <div className="min-w-0">
-                      <p className="font-bold text-slate-900 truncate">
+                      <p className="font-bold text-slate-900 dark:text-slate-100 truncate">
                         {u.nomor_invoice} — {u.nama_pihak}
                       </p>
-                      <p className="text-red-700 font-semibold">
+                      <p className="text-red-700 dark:text-rose-400 font-semibold">
                         {days < 0
                           ? `Terlambat ${Math.abs(days)} hari (${formatTanggal(u.jatuh_tempo)})`
                           : days === 0
@@ -173,7 +173,7 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
                             : `Jatuh tempo ${days} hari lagi (${formatTanggal(u.jatuh_tempo)})`}
                       </p>
                     </div>
-                    <span className="font-mono-num font-extrabold text-red-800 shrink-0">
+                    <span className="font-mono-num font-extrabold text-red-800 dark:text-rose-300 shrink-0">
                       {formatRupiah(u.sisa_piutang)}
                     </span>
                   </div>
@@ -189,24 +189,24 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
           <BentoCard className="h-full">
             <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
-              <p className="text-xs font-bold text-slate-500">Total Nilai Tagihan</p>
-              <p className="text-2xl font-extrabold text-slate-900 font-mono-num">
+              <p className="text-xs font-bold text-slate-500 dark:text-slate-300">Total Nilai Tagihan</p>
+              <p className="text-2xl font-extrabold text-slate-900 dark:text-slate-50 font-mono-num">
                 {formatRupiah(totals.total)}
               </p>
             </div>
           </BentoCard>
           <BentoCard className="h-full">
             <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
-              <p className="text-xs font-bold text-slate-500">Sudah Diterima</p>
-              <p className="text-2xl font-extrabold text-emerald-700 font-mono-num">
+              <p className="text-xs font-bold text-slate-500 dark:text-slate-300">Sudah Diterima</p>
+              <p className="text-2xl font-extrabold text-emerald-700 dark:text-emerald-400 font-mono-num">
                 {formatRupiah(totals.terbayar)}
               </p>
             </div>
           </BentoCard>
           <BentoCard className="h-full">
             <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
-              <p className="text-xs font-bold text-slate-500">Sisa Piutang Berjalan</p>
-              <p className="text-2xl font-extrabold text-[#8B0000] font-mono-num">
+              <p className="text-xs font-bold text-slate-500 dark:text-slate-300">Sisa Piutang Berjalan</p>
+              <p className="text-2xl font-extrabold text-[#8B0000] dark:text-rose-400 font-mono-num">
                 {formatRupiah(totals.sisa)}
               </p>
             </div>
@@ -218,38 +218,38 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
       {showAdd && (
         <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleAddPiutang} className="neu-surface p-5 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">Tambah Tagihan Piutang</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">Tambah Tagihan Piutang</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Tanggal Invoice</label>
-                <input type="date" required value={tanggal} onChange={(e) => setTanggal(e.target.value)} className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none" />
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tanggal Invoice</label>
+                <input type="date" required value={tanggal} onChange={(e) => setTanggal(e.target.value)} className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50" />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nama Pihak / Unit PLN</label>
-                <input type="text" required value={namaPihak} onChange={(e) => setNamaPihak(e.target.value)} placeholder="PT PLN (Persero) UP3 Cikokol" className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none" />
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama Pihak / Unit PLN</label>
+                <input type="text" required value={namaPihak} onChange={(e) => setNamaPihak(e.target.value)} placeholder="PT PLN (Persero) UP3 Cikokol" className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500" />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nomor Invoice</label>
-                <input type="text" required value={nomorInvoice} onChange={(e) => setNomorInvoice(e.target.value)} placeholder="INV/SMSI/2026/112" className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none" />
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nomor Invoice</label>
+                <input type="text" required value={nomorInvoice} onChange={(e) => setNomorInvoice(e.target.value)} placeholder="INV/SMSI/2026/112" className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500" />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nama Proyek</label>
-                <input type="text" required value={proyek} onChange={(e) => setProyek(e.target.value)} placeholder="Penarikan Jaringan SUTM Paket C" className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none" />
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama Proyek</label>
+                <input type="text" required value={proyek} onChange={(e) => setProyek(e.target.value)} placeholder="Penarikan Jaringan SUTM Paket C" className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500" />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Total Piutang (Rp)</label>
-                <input type="number" min={1} required value={totalPiutang} onChange={(e) => setTotalPiutang(e.target.value)} placeholder="75000000" className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none" />
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Total Piutang (Rp)</label>
+                <input type="number" min={1} required value={totalPiutang} onChange={(e) => setTotalPiutang(e.target.value)} placeholder="75000000" className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500" />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Tanggal Jatuh Tempo</label>
-                <input type="date" required value={jatuhTempo} onChange={(e) => setJatuhTempo(e.target.value)} className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none" />
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tanggal Jatuh Tempo</label>
+                <input type="date" required value={jatuhTempo} onChange={(e) => setJatuhTempo(e.target.value)} className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50" />
               </div>
               <div className="space-y-1 sm:col-span-2 lg:col-span-3">
-                <label className="text-xs font-semibold text-slate-600">Keterangan</label>
-                <input type="text" value={keterangan} onChange={(e) => setKeterangan(e.target.value)} placeholder="Catatan termin atau dokumen penagihan..." className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none" />
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Keterangan</label>
+                <input type="text" value={keterangan} onChange={(e) => setKeterangan(e.target.value)} placeholder="Catatan termin atau dokumen penagihan..." className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500" />
               </div>
             </div>
-            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+            {error && <p className="text-xs font-semibold text-red-700 dark:text-rose-400">{error}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowAdd(false)} className="btn-neu px-4 py-2 text-xs font-bold cursor-pointer">Batal</button>
               <button type="submit" disabled={submitting} className="btn-maroon-3d px-5 py-2 text-xs font-bold cursor-pointer">Simpan Piutang</button>
@@ -268,35 +268,35 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
               <BentoCard key={p.id}>
                 <div
                   className={`neu-surface p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 ${
-                    isAlert ? 'border border-red-300' : ''
+                    isAlert ? 'border border-red-300 dark:border-rose-500/50' : ''
                   }`}
                 >
                 <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                    <span className="font-mono-num font-bold text-slate-800">{p.nomor_invoice}</span>
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="font-mono-num font-bold text-slate-800 dark:text-slate-100">{p.nomor_invoice}</span>
                     <span>·</span>
-                    <span>Jatuh Tempo: <span className={`font-mono-num font-semibold ${isAlert ? 'text-red-700' : ''}`}>{formatTanggal(p.jatuh_tempo)}</span></span>
+                    <span>Jatuh Tempo: <span className={`font-mono-num font-semibold ${isAlert ? 'text-red-700 dark:text-rose-400' : ''}`}>{formatTanggal(p.jatuh_tempo)}</span></span>
                     <span>·</span>
                     <StatusLabel status={p.status} />
                   </div>
-                  <h3 className="text-base font-bold text-slate-900">{p.nama_pihak}</h3>
-                  <p className="text-xs text-slate-600">{p.proyek}</p>
-                  {p.keterangan && <p className="text-xs text-slate-500">{p.keterangan}</p>}
+                  <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">{p.nama_pihak}</h3>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">{p.proyek}</p>
+                  {p.keterangan && <p className="text-xs text-slate-500 dark:text-slate-400">{p.keterangan}</p>}
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-4 shrink-0">
                   <div className="grid grid-cols-3 gap-4 text-xs text-right">
                     <div>
-                      <p className="text-slate-500">Total</p>
-                      <p className="font-mono-num font-bold text-slate-900">{formatRupiah(p.total_piutang)}</p>
+                      <p className="text-slate-500 dark:text-slate-400">Total</p>
+                      <p className="font-mono-num font-bold text-slate-900 dark:text-slate-100">{formatRupiah(p.total_piutang)}</p>
                     </div>
                     <div>
-                      <p className="text-slate-500">Terbayar</p>
-                      <p className="font-mono-num font-bold text-emerald-700">{formatRupiah(p.terbayar)}</p>
+                      <p className="text-slate-500 dark:text-slate-400">Terbayar</p>
+                      <p className="font-mono-num font-bold text-emerald-700 dark:text-emerald-400">{formatRupiah(p.terbayar)}</p>
                     </div>
                     <div>
-                      <p className="text-slate-500">Sisa</p>
-                      <p className="font-mono-num font-extrabold text-[#8B0000]">{formatRupiah(p.sisa_piutang)}</p>
+                      <p className="text-slate-500 dark:text-slate-400">Sisa</p>
+                      <p className="font-mono-num font-extrabold text-[#8B0000] dark:text-rose-400">{formatRupiah(p.sisa_piutang)}</p>
                     </div>
                   </div>
 
@@ -335,13 +335,13 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
             onClick={(e) => e.stopPropagation()}
             className="neu-surface p-6 w-full max-w-md space-y-4"
           >
-            <h3 className="text-base font-bold text-slate-900">Catat Penerimaan Piutang</h3>
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Catat Penerimaan Piutang</h3>
             <div className="neu-inset p-3.5 text-xs space-y-1">
-              <p className="font-bold text-slate-900">{bayarItem.nomor_invoice} — {bayarItem.nama_pihak}</p>
-              <p className="text-slate-600">Sisa Tagihan: <span className="font-mono-num font-extrabold text-[#8B0000]">{formatRupiah(bayarItem.sisa_piutang)}</span></p>
+              <p className="font-bold text-slate-900 dark:text-slate-50">{bayarItem.nomor_invoice} — {bayarItem.nama_pihak}</p>
+              <p className="text-slate-600 dark:text-slate-300">Sisa Tagihan: <span className="font-mono-num font-extrabold text-[#8B0000] dark:text-rose-400">{formatRupiah(bayarItem.sisa_piutang)}</span></p>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Nominal Diterima (Rp)</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nominal Diterima (Rp)</label>
               <input
                 type="number"
                 min={1}
@@ -349,16 +349,16 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
                 required
                 value={nominalBayar}
                 onChange={(e) => setNominalBayar(e.target.value)}
-                className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Masuk ke Rekening</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Masuk ke Rekening</label>
               <select
                 required
                 value={rekeningId}
                 onChange={(e) => setRekeningId(e.target.value)}
-                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
               >
                 {data.rekening.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -368,16 +368,16 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-slate-600">Catatan Pembayaran</label>
+              <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Catatan Pembayaran</label>
               <input
                 type="text"
                 value={bayarKet}
                 onChange={(e) => setBayarKet(e.target.value)}
                 placeholder="Transfer termin final / BG..."
-                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
               />
             </div>
-            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+            {error && <p className="text-xs font-semibold text-red-700 dark:text-rose-400">{error}</p>}
             <div className="flex justify-end gap-2 pt-2">
               <button type="button" onClick={() => setBayarItem(null)} className="btn-neu px-4 py-2 text-xs font-bold">
                 Batal

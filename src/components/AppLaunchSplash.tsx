@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { motion, useMotionValue, useTransform } from 'framer-motion';
 import { COMPANY_LOGO_URL } from '../utils/format';
+import { useTheme } from '../context/ThemeContext';
 
 interface AppLaunchSplashProps {
   onStartCrossFade: () => void;
@@ -11,6 +12,7 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
   onStartCrossFade,
   onComplete,
 }) => {
+  const { isDark } = useTheme();
   const [phase, setPhase] = useState<'filling' | 'sweep' | 'exiting'>('filling');
   const wavePathRef = useRef<SVGPathElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
@@ -97,82 +99,89 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
         }
       }}
       style={{
-        background: 'linear-gradient(145deg, #0F172A 0%, #140000 58%, #240000 100%)',
-        boxShadow: '0 24px 48px -8px rgba(15, 23, 42, 0.65), 0 12px 24px -4px rgba(15, 23, 42, 0.45)',
+        background: isDark
+          ? 'linear-gradient(160deg, #02060E 0%, #1F020B 48%, #6E0220 82%, #C50337 100%)'
+          : '#EAEFF5',
+        backgroundImage: isDark
+          ? 'linear-gradient(160deg, #02060E 0%, #1F020B 48%, #6E0220 82%, #C50337 100%)'
+          : 'radial-gradient(ellipse 60% 45% at 15% 15%, rgba(122, 0, 0, 0.08), transparent 70%), radial-gradient(ellipse 55% 45% at 85% 85%, rgba(74, 0, 0, 0.07), transparent 72%)',
+        boxShadow: '0 18px 36px -8px rgba(15, 23, 42, 0.25)',
         willChange: 'transform',
       }}
       className="fixed inset-0 z-[70] flex flex-col items-center justify-center p-6 select-none"
       aria-label="Memuat Aplikasi PT SMSI"
     >
-      {/* Wadah Logo Liquid Fill 128x128 */}
-      <div className="relative w-32 h-32 rounded-3xl overflow-hidden bg-slate-950/75 border border-red-950/70 shadow-[0_18px_40px_-8px_rgba(2,6,23,0.85)] flex items-center justify-center p-3">
-        {/* 1. Siluet Monokrom Redup */}
-        <img
-          src={COMPANY_LOGO_URL}
-          alt="Siluet Logo PT SMSI"
-          referrerPolicy="no-referrer"
-          className="w-full h-full object-contain grayscale opacity-25 contrast-125 pointer-events-none"
-        />
-
-        {/* 2. SVG Liquid Wave Fill Merah Maroon 3D (#8B0000) digerakkan requestAnimationFrame 60fps */}
-        <svg
-          viewBox="0 0 128 128"
-          className="absolute inset-0 w-full h-full pointer-events-none"
-          aria-hidden="true"
-        >
-          <defs>
-            <linearGradient id="smsiSplashMaroon" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#990000" stopOpacity="0.94" />
-              <stop offset="100%" stopColor="#5C0000" stopOpacity="0.98" />
-            </linearGradient>
-
-            <clipPath id="smsiLiquidWaveClip">
-              <path
-                ref={wavePathRef}
-                d="M 0 132 L 128 132 L 128 140 L 0 140 Z"
-              />
-            </clipPath>
-          </defs>
-
-          <g clipPath="url(#smsiLiquidWaveClip)">
-            <rect x="0" y="0" width="128" height="128" fill="url(#smsiSplashMaroon)" />
-            <image
-              href={COMPANY_LOGO_URL}
-              x="12"
-              y="12"
-              width="104"
-              height="104"
-              preserveAspectRatio="xMidYMid meet"
-              opacity="0.95"
-            />
-          </g>
-        </svg>
-
-        {/* 3. Logo Penuh Warna Tajam + Clear Wave Sweep saat 100% */}
-        <motion.div
-          style={{ opacity: logoRevealOpacity }}
-          className="absolute inset-0 p-3 flex items-center justify-center bg-slate-950/20 pointer-events-none"
-        >
+      {/* Wadah Maroon 3D + Logo Liquid Fill 128x128 */}
+      <div className="maroon-frame-3d">
+        <div className="relative w-32 h-32 rounded-2xl overflow-hidden bg-[#F8FAFC] border border-[#CBD5E1] flex items-center justify-center p-3">
+          {/* 1. Siluet Monokrom Redup */}
           <img
             src={COMPANY_LOGO_URL}
-            alt="Logo Resmi PT SMSI"
+            alt="Siluet Logo PT SMSI"
             referrerPolicy="no-referrer"
-            className="w-full h-full object-contain"
+            className="w-full h-full object-contain grayscale opacity-25 contrast-125 pointer-events-none"
           />
-        </motion.div>
 
-        {phase !== 'filling' && (
+          {/* 2. SVG Liquid Wave Fill Merah Maroon 3D (#8B0000) digerakkan requestAnimationFrame 60fps */}
+          <svg
+            viewBox="0 0 128 128"
+            className="absolute inset-0 w-full h-full pointer-events-none"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="smsiSplashMaroon" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#8B0000" stopOpacity="0.94" />
+                <stop offset="100%" stopColor="#5C0000" stopOpacity="0.98" />
+              </linearGradient>
+
+              <clipPath id="smsiLiquidWaveClip">
+                <path
+                  ref={wavePathRef}
+                  d="M 0 132 L 128 132 L 128 140 L 0 140 Z"
+                />
+              </clipPath>
+            </defs>
+
+            <g clipPath="url(#smsiLiquidWaveClip)">
+              <rect x="0" y="0" width="128" height="128" fill="url(#smsiSplashMaroon)" />
+              <image
+                href={COMPANY_LOGO_URL}
+                x="12"
+                y="12"
+                width="104"
+                height="104"
+                preserveAspectRatio="xMidYMid meet"
+                opacity="0.95"
+              />
+            </g>
+          </svg>
+
+          {/* 3. Logo Penuh Warna Tajam + Clear Wave Sweep saat 100% */}
           <motion.div
-            initial={{ x: '-140%' }}
-            animate={{ x: '160%' }}
-            transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1] }}
-            className="absolute inset-y-0 w-20 pointer-events-none"
-            style={{
-              background:
-                'linear-gradient(108deg, transparent 10%, rgba(248, 250, 252, 0.34) 50%, transparent 90%)',
-            }}
-          />
-        )}
+            style={{ opacity: logoRevealOpacity }}
+            className="absolute inset-0 p-3 flex items-center justify-center bg-[#F8FAFC]/85 pointer-events-none"
+          >
+            <img
+              src={COMPANY_LOGO_URL}
+              alt="Logo Resmi PT SMSI"
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-contain"
+            />
+          </motion.div>
+
+          {phase !== 'filling' && (
+            <motion.div
+              initial={{ x: '-140%' }}
+              animate={{ x: '160%' }}
+              transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1] }}
+              className="absolute inset-y-0 w-20 pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(108deg, transparent 10%, rgba(203, 213, 225, 0.55) 50%, transparent 90%)',
+              }}
+            />
+          )}
+        </div>
       </div>
 
       {/* Identitas Perusahaan */}
@@ -182,22 +191,24 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
         transition={{ duration: 0.5, delay: 0.15 }}
         className="mt-6 text-center space-y-1.5"
       >
-        <p className="font-display font-extrabold text-lg sm:text-xl tracking-wide text-white">
+        <p className="font-display font-extrabold text-lg sm:text-xl tracking-wide text-[#7A0000] dark:text-white">
           PT SMSI
         </p>
-        <p className="text-xs sm:text-sm text-red-100/80 font-medium">
+        <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold">
           Sistem Manajemen Keuangan &amp; Operasional Jaringan PLN
         </p>
       </motion.div>
 
       {/* Indikator Bar 60fps Tanpa Angka */}
-      <div className="mt-5 w-44 h-1.5 rounded-full bg-slate-900/90 overflow-hidden border border-red-950/60">
+      <div className="mt-5 w-44 h-1.5 rounded-full bg-slate-200 dark:bg-black/50 overflow-hidden border border-[#CBD5E1] dark:border-rose-500/40">
         <div
           ref={progressBarRef}
           style={{
             transform: 'scaleX(0)',
             transformOrigin: 'left center',
-            background: 'linear-gradient(90deg, #8B0000 0%, #DC2626 100%)',
+            background: isDark
+              ? 'linear-gradient(90deg, #C50337 0%, #FB7185 100%)'
+              : 'linear-gradient(90deg, #8B0000 0%, #5C0000 100%)',
             willChange: 'transform',
           }}
           className="h-full w-full rounded-full"

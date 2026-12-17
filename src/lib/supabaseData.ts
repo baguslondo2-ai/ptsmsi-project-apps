@@ -1,0 +1,2586 @@
+import {
+  DEFAULT_ROLE_PERMISSIONS,
+  OPERATIONAL_MODULES,
+  OPERATIONAL_ROLES,
+  ROLE_LABELS,
+  type AbsensiRecord,
+  type AppDataset,
+  type Armada,
+  type ArusKas,
+  type AuditAction,
+  type AuditLog,
+  type Karyawan,
+  type KategoriPengeluaran,
+  type KinerjaKaryawan,
+  type MakanBbm,
+  type Material,
+  type MaterialTransaksi,
+  type ModuleId,
+  type OperationalModuleId,
+  type Payroll,
+  type PengaturanAbsensi,
+  type Pengeluaran,
+  type Piutang,
+  type Rekening,
+  type ServisArmada,
+  type UserProfile,
+  type UserRole,
+} from '../types';
+import { calculateHaversineDistanceMeters } from '../utils/geofencing';
+import { createEphemeralSupabaseClient, isSupabaseConfigured, supabase } from './supabase';
+
+const VALID_ROLES: UserRole[] = [
+  'direktur',
+  'admin_keuangan',
+  'supervisor',
+  'staff_gudang',
+  'hrd',
+  'karyawan',
+  'admin_aplikasi',
+];
+
+const DEMO_DIRECTORY: Record<
+  UserRole,
+  { email: string; nama: string; jabatan: string }
+> = {
+  direktur: { email: 'direktur@ptsmsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur / Owner' },
+  admin_keuangan: { email: 'keuangan@ptsmsi.co.id', nama: 'Rina Wijaya', jabatan: 'Admin Keuangan' },
+  supervisor: { email: 'supervisor@ptsmsi.co.id', nama: 'Budi Santoso', jabatan: 'Supervisor Lapangan' },
+  staff_gudang: { email: 'gudang@ptsmsi.co.id', nama: 'Siti Aminah', jabatan: 'Staff Gudang' },
+  hrd: { email: 'hrd@ptsmsi.co.id', nama: 'Hendra Gunawan', jabatan: 'HRD / Payroll' },
+  karyawan: { email: 'karyawan@ptsmsi.co.id', nama: 'Rahmat Hidayat', jabatan: 'Teknisi SUTM Senior' },
+  admin_aplikasi: { email: 'superadmin@ptsmsi.co.id', nama: 'Admin Sistem PT SMSI', jabatan: 'Super Admin Aplikasi' },
+};
+
+const DEFAULT_PENGATURAN_ABSENSI: PengaturanAbsensi = {
+  jam_masuk: '08:00',
+  toleransi_terlambat_menit: 15,
+  jam_pulang: '17:00',
+  nama_lokasi: 'Kantor Pusat PT SMSI',
+  latitude: -6.178306,
+  longitude: 106.631889,
+  radius_meter: 150,
+  updated_at: new Date().toISOString(),
+};
+
+const tableNameCache: Record<string, string> = {};
+const sessionUserCache = new Map<string, UserProfile>();
+
+function getSb() {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Supabase belum dikonfigurasi pada environment aplikasi.');
+  }
+  return supabase;
+}
+
+function isUuid(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value.trim())
+  );
+}
+
+function toNullableUuid(value: unknown): string | null {
+  return isUuid(value) ? value.trim() : null;
+}
+
+function newUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function isMissingTableError(err: { code?: string; message?: string } | null): boolean {
+  if (!err) return false;
+  const code = err.code || '';
+  const msg = (err.message || '').toLowerCase();
+  return (
+    code === '42P01' ||
+    code === 'PGRST205' ||
+    msg.includes('could not find the table') ||
+    msg.includes('does not exist')
+  );
+}
+
+function extractMissingColumn(err: { code?: string; message?: string } | null): string | null {
+  if (!err?.message) return null;
+  const pgrstMatch = err.message.match(/Could not find the '([^']+)' column/i);
+  if (pgrstMatch?.[1]) return pgrstMatch[1];
+  const pgMatch = err.message.match(/column "([^"]+)" of relation "[^"]+" does not exist/i);
+  if (pgMatch?.[1]) return pgMatch[1];
+  return null;
+}
+
+async function resolveTable(candidates: string[]): Promise<string> {
+  const cacheKey = candidates.join('|');
+  if (tableNameCache[cacheKey]) return tableNameCache[cacheKey];
+
+  const sb = getSb();
+  for (const name of candidates) {
+    const { error } = await sb.from(name).select('*', { head: true, count: 'exact' }).limit(1);
+    if (!error || !isMissingTableError(error)) {
+      tableNameCache[cacheKey] = name;
+      return name;
+    }
+  }
+  tableNameCache[cacheKey] = candidates[0];
+  return candidates[0];
+}
+
+async function safeSelectAll(
+  candidates: string[],
+  orderBy?: { column: string; ascending: boolean }
+): Promise<Record<string, unknown>[]> {
+  const sb = getSb();
+  const table = await resolveTable(candidates);
+  let query = sb.from(table).select('*');
+  if (orderBy) {
+    query = query.order(orderBy.column, { ascending: orderBy.ascending });
+  }
+  let { data, error } = await query;
+  if (error && orderBy) {
+    const retry = await sb.from(table).select('*');
+    data = retry.data;
+    error = retry.error;
+  }
+  if (error) {
+    if (isMissingTableError(error)) return [];
+    throw new Error(`Gagal memuat tabel ${table}: ${error.message}`);
+  }
+  return (data || []) as Record<string, unknown>[];
+}
+
+async function safeInsertRow(
+  candidates: string[],
+  payload: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const sb = getSb();
+  const table = await resolveTable(candidates);
+  const cleanPayload: Record<string, unknown> = { ...payload };
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const { data, error } = await sb.from(table).insert(cleanPayload).select('*').single();
+    if (!error && data) {
+      return data as Record<string, unknown>;
+    }
+    const missingCol = extractMissingColumn(error);
+    if (missingCol && missingCol in cleanPayload) {
+      delete cleanPayload[missingCol];
+      continue;
+    }
+    throw new Error(error?.message || `Gagal menyimpan ke ${table}`);
+  }
+  throw new Error(`Gagal menyimpan ke ${table} setelah penyesuaian kolom.`);
+}
+
+async function safeUpsertRow(
+  candidates: string[],
+  payload: Record<string, unknown>,
+  onConflict = 'id'
+): Promise<Record<string, unknown>> {
+  const sb = getSb();
+  const table = await resolveTable(candidates);
+  const cleanPayload: Record<string, unknown> = { ...payload };
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const { data, error } = await sb
+      .from(table)
+      .upsert(cleanPayload, { onConflict })
+      .select('*')
+      .single();
+    if (!error && data) {
+      return data as Record<string, unknown>;
+    }
+    const missingCol = extractMissingColumn(error);
+    if (missingCol && missingCol in cleanPayload) {
+      delete cleanPayload[missingCol];
+      continue;
+    }
+    throw new Error(error?.message || `Gagal memperbarui ${table}`);
+  }
+  throw new Error(`Gagal memperbarui ${table}`);
+}
+
+async function safeUpdateRow(
+  candidates: string[],
+  matchColumn: string,
+  matchValue: string,
+  payload: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  const sb = getSb();
+  const table = await resolveTable(candidates);
+  const cleanPayload: Record<string, unknown> = { ...payload };
+
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const { data, error } = await sb
+      .from(table)
+      .update(cleanPayload)
+      .eq(matchColumn, matchValue)
+      .select('*')
+      .single();
+    if (!error && data) {
+      return data as Record<string, unknown>;
+    }
+    const missingCol = extractMissingColumn(error);
+    if (missingCol && missingCol in cleanPayload) {
+      delete cleanPayload[missingCol];
+      continue;
+    }
+    throw new Error(error?.message || `Gagal mengubah data pada ${table}`);
+  }
+  throw new Error(`Gagal mengubah data pada ${table}`);
+}
+
+function getWibNow(): { tanggal: string; jam: string; totalMinutes: number } {
+  const now = new Date();
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(now);
+  const map: Record<string, string> = {};
+  for (const p of parts) map[p.type] = p.value;
+  const hour = map.hour === '24' ? '00' : map.hour;
+  return {
+    tanggal: `${map.year}-${map.month}-${map.day}`,
+    jam: `${hour}:${map.minute}:${map.second}`,
+    totalMinutes: Number(hour) * 60 + Number(map.minute),
+  };
+}
+
+function parseTimeToMinutes(hhmm: string): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  return (Number.isFinite(h) ? h : 8) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+function mapProfileRow(row: Record<string, unknown>): UserProfile {
+  const roleVal = String(row.role || 'supervisor') as UserRole;
+  return {
+    id: String(row.id || ''),
+    email: String(row.email || ''),
+    nama_lengkap: String(row.nama_lengkap || row.email || 'Pengguna PT SMSI'),
+    role: VALID_ROLES.includes(roleVal) ? roleVal : 'supervisor',
+    jabatan: String(row.jabatan || ''),
+    jabatan_diajukan: row.jabatan_diajukan ? String(row.jabatan_diajukan) : undefined,
+    status_akun: (row.status_akun as UserProfile['status_akun']) || 'Aktif',
+    karyawan_id: row.karyawan_id ? String(row.karyawan_id) : undefined,
+    foto_profil_url: row.foto_profil_url ? String(row.foto_profil_url) : undefined,
+    password_plain: row.password_plain ? String(row.password_plain) : undefined,
+    created_at: String(row.created_at || new Date().toISOString()),
+  };
+}
+
+function toSafeClientUser(u: UserProfile): UserProfile {
+  const { password_plain: _removed, ...rest } = u;
+  return rest;
+}
+
+function rememberActiveUser(u: UserProfile, token?: string): void {
+  sessionUserCache.set(u.id, u);
+  if (token) sessionUserCache.set(token, u);
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.setItem('pt_smsi_active_profile', JSON.stringify(u));
+    } catch {
+      // Ignore sessionStorage errors
+    }
+  }
+}
+
+function makeSupabaseToken(u: UserProfile, accessToken?: string): string {
+  const token = accessToken || `supabase-session:${u.id}:${u.role}`;
+  rememberActiveUser(u, token);
+  return token;
+}
+
+function sanitizeRbac(
+  incoming?: Partial<Record<UserRole, ModuleId[]>> | null
+): Record<UserRole, ModuleId[]> {
+  const base = structuredClone(DEFAULT_ROLE_PERMISSIONS);
+  if (!incoming || typeof incoming !== 'object') return base;
+  for (const r of OPERATIONAL_ROLES) {
+    const arr = incoming[r];
+    if (Array.isArray(arr)) {
+      base[r] = Array.from(
+        new Set(
+          arr.filter((m): m is OperationalModuleId =>
+            OPERATIONAL_MODULES.includes(m as OperationalModuleId)
+          )
+        )
+      );
+    }
+  }
+  base.admin_aplikasi = [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi];
+  return base;
+}
+
+function parseRbacRows(rows: Record<string, unknown>[]): Record<UserRole, ModuleId[]> | null {
+  if (!rows || rows.length === 0) return null;
+
+  // Format A: Baris tunggal berisi JSON permissions / role_permissions / data / setting_value
+  for (const row of rows) {
+    const rawCandidate =
+      row.permissions ?? row.role_permissions ?? row.data ?? row.config ?? row.setting_value;
+    if (rawCandidate && typeof rawCandidate === 'object' && !Array.isArray(rawCandidate)) {
+      return sanitizeRbac(rawCandidate as Partial<Record<UserRole, ModuleId[]>>);
+    }
+    if (typeof rawCandidate === 'string') {
+      try {
+        const parsed = JSON.parse(rawCandidate) as Partial<Record<UserRole, ModuleId[]>>;
+        if (parsed && typeof parsed === 'object') return sanitizeRbac(parsed);
+      } catch {
+        // Lanjut ke format berikutnya
+      }
+    }
+  }
+
+  // Format B: Baris per role (role + modules / allowed_modules / permissions)
+  const assembled: Partial<Record<UserRole, ModuleId[]>> = {};
+  let foundAnyRole = false;
+  for (const row of rows) {
+    const roleVal = String(row.role || row.role_name || '') as UserRole;
+    if (VALID_ROLES.includes(roleVal)) {
+      const mods = row.modules ?? row.allowed_modules ?? row.permissions;
+      if (Array.isArray(mods)) {
+        assembled[roleVal] = mods as ModuleId[];
+        foundAnyRole = true;
+      }
+    }
+  }
+  return foundAnyRole ? sanitizeRbac(assembled) : null;
+}
+
+async function fetchRolePermissionsFromSupabase(): Promise<Record<UserRole, ModuleId[]>> {
+  const sb = getSb();
+
+  // 1. Prioritas utama: tabel public.rbac_settings, kemudian public.role_permissions
+  for (const tableName of ['rbac_settings', 'role_permissions']) {
+    const { data: rbacRows, error: rbacErr } = await sb.from(tableName).select('*');
+    if (!rbacErr && rbacRows && rbacRows.length > 0) {
+      const parsed = parseRbacRows(rbacRows as Record<string, unknown>[]);
+      if (parsed) return parsed;
+    }
+  }
+
+  // 2. Fallback persistent via entri terbaru Matriks RBAC di audit_logs
+  const { data: logRows } = await sb
+    .from('audit_logs')
+    .select('detail, waktu')
+    .eq('entitas_id', 'rbac-config')
+    .order('waktu', { ascending: false })
+    .limit(1);
+
+  if (logRows && logRows.length > 0 && logRows[0]?.detail) {
+    try {
+      const parsed = JSON.parse(String(logRows[0].detail)) as Partial<Record<UserRole, ModuleId[]>>;
+      return sanitizeRbac(parsed);
+    } catch {
+      // Abaikan jika bukan JSON
+    }
+  }
+
+  return structuredClone(DEFAULT_ROLE_PERMISSIONS);
+}
+
+async function resolveCurrentUser(token?: string): Promise<UserProfile> {
+  if (token && sessionUserCache.has(token)) {
+    return sessionUserCache.get(token)!;
+  }
+
+  const sb = getSb();
+  let lookupId: string | null = null;
+  let lookupRole: UserRole | null = null;
+
+  if (token?.startsWith('supabase-session:') || token?.startsWith('spa-session:')) {
+    const parts = token.split(':');
+    lookupId = parts[1] || null;
+    lookupRole = (parts[2] as UserRole) || null;
+  }
+
+  if (lookupId && sessionUserCache.has(lookupId)) {
+    return sessionUserCache.get(lookupId)!;
+  }
+
+  if (lookupId && isUuid(lookupId)) {
+    const { data } = await sb.from('profiles').select('*').eq('id', lookupId).maybeSingle();
+    if (data) {
+      const mapped = mapProfileRow(data as Record<string, unknown>);
+      rememberActiveUser(mapped, token);
+      return mapped;
+    }
+  }
+
+  // Coba ambil user yang sedang aktif dari sesi Supabase Auth
+  if (token && !token.startsWith('supabase-session:') && !token.startsWith('spa-session:')) {
+    const { data: authRes } = await sb.auth.getUser(token).catch(() => ({ data: { user: null } }));
+    const authUser = authRes?.user;
+    if (authUser) {
+      const { data: prof } = await sb
+        .from('profiles')
+        .select('*')
+        .eq('id', authUser.id)
+        .maybeSingle();
+      if (prof) {
+        const mapped = mapProfileRow(prof as Record<string, unknown>);
+        rememberActiveUser(mapped, token);
+        return mapped;
+      }
+      const fallbackAuthProfile: UserProfile = {
+        id: authUser.id,
+        email: authUser.email || '',
+        nama_lengkap:
+          (authUser.user_metadata?.nama_lengkap as string) ||
+          authUser.email?.split('@')[0] ||
+          'Pengguna PT SMSI',
+        role: ((authUser.user_metadata?.role as UserRole) || 'supervisor'),
+        jabatan: (authUser.user_metadata?.jabatan as string) || 'Staf Operasional',
+        status_akun: 'Aktif',
+        created_at: authUser.created_at || new Date().toISOString(),
+      };
+      rememberActiveUser(fallbackAuthProfile, token);
+      return fallbackAuthProfile;
+    }
+  }
+
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = window.sessionStorage.getItem('pt_smsi_active_profile');
+      if (raw) {
+        const parsed = JSON.parse(raw) as UserProfile;
+        if (!lookupId || parsed.id === lookupId) {
+          rememberActiveUser(parsed, token);
+          return parsed;
+        }
+      }
+    } catch {
+      // Ignore parse errors
+    }
+  }
+
+  if (lookupRole && DEMO_DIRECTORY[lookupRole]) {
+    const { data: byRole } = await sb
+      .from('profiles')
+      .select('*')
+      .eq('role', lookupRole)
+      .limit(1)
+      .maybeSingle();
+    if (byRole) {
+      const mapped = mapProfileRow(byRole as Record<string, unknown>);
+      rememberActiveUser(mapped, token);
+      return mapped;
+    }
+    const tpl = DEMO_DIRECTORY[lookupRole];
+    const fallbackDemo: UserProfile = {
+      id: lookupId || `usr-demo-${lookupRole}`,
+      email: tpl.email,
+      nama_lengkap: tpl.nama,
+      role: lookupRole,
+      jabatan: tpl.jabatan,
+      status_akun: 'Aktif',
+      created_at: new Date().toISOString(),
+    };
+    return fallbackDemo;
+  }
+
+  throw new Error('Sesi pengguna tidak ditemukan. Silakan login kembali.');
+}
+
+async function insertAuditLog(
+  actor: Pick<UserProfile, 'id' | 'nama_lengkap' | 'role'>,
+  aksi: AuditAction,
+  modul: string,
+  entitasId: string,
+  ringkasan: string,
+  detail?: string
+): Promise<void> {
+  try {
+    await safeInsertRow(['audit_logs'], {
+      id: newUuid(),
+      waktu: new Date().toISOString(),
+      user_id: toNullableUuid(actor.id),
+      user_name: actor.nama_lengkap || 'Sistem PT SMSI',
+      user_role: actor.role || 'supervisor',
+      aksi,
+      modul,
+      entitas_id: entitasId,
+      ringkasan,
+      detail: detail ?? null,
+    });
+  } catch {
+    // Jangan gagalkan transaksi utama jika log audit gagal ditulis
+  }
+}
+
+async function recordSupabaseCashFlow(params: {
+  tanggal: string;
+  rekening_id: string;
+  tipe: 'MASUK' | 'KELUAR';
+  kategori: string;
+  nominal: number;
+  keterangan: string;
+  referensi_modul: string;
+  referensi_id?: string;
+  user: UserProfile;
+}): Promise<ArusKas> {
+  const sb = getSb();
+  const numNominal = Number(params.nominal);
+  if (!Number.isFinite(numNominal) || numNominal <= 0) {
+    throw new Error('Nominal arus kas harus lebih besar dari 0.');
+  }
+
+  const { data: rekBefore, error: rekErr } = await sb
+    .from('rekening')
+    .select('*')
+    .eq('id', params.rekening_id)
+    .single();
+  if (rekErr || !rekBefore) {
+    throw new Error('Rekening bank tidak ditemukan di Supabase.');
+  }
+
+  const saldoBefore = Number(rekBefore.saldo_berjalan || 0);
+  if (params.tipe === 'KELUAR' && saldoBefore < numNominal) {
+    throw new Error(
+      `Saldo rekening ${rekBefore.nama_bank} (Rp ${saldoBefore.toLocaleString('id-ID')}) tidak mencukupi.`
+    );
+  }
+
+  const inserted = await safeInsertRow(['arus_kas'], {
+    id: newUuid(),
+    tanggal: params.tanggal,
+    rekening_id: params.rekening_id,
+    tipe: params.tipe,
+    kategori: params.kategori,
+    nominal: numNominal,
+    keterangan: params.keterangan,
+    referensi_modul: params.referensi_modul,
+    referensi_id: toNullableUuid(params.referensi_id),
+    created_by: toNullableUuid(params.user.id),
+    created_at: new Date().toISOString(),
+  });
+
+  // Cek apakah trigger trg_sync_saldo_rekening di Supabase sudah memperbarui saldo_berjalan.
+  // Jika belum ada trigger (saldo_berjalan tidak berubah), update secara eksplisit tanpa double-counting.
+  const { data: rekAfter } = await sb
+    .from('rekening')
+    .select('saldo_berjalan')
+    .eq('id', params.rekening_id)
+    .single();
+  const saldoAfter = Number(rekAfter?.saldo_berjalan ?? saldoBefore);
+  const expectedSaldo =
+    params.tipe === 'MASUK' ? saldoBefore + numNominal : saldoBefore - numNominal;
+
+  if (Math.abs(saldoAfter - saldoBefore) < 0.001) {
+    await sb
+      .from('rekening')
+      .update({ saldo_berjalan: expectedSaldo })
+      .eq('id', params.rekening_id);
+  }
+
+  return {
+    id: String(inserted.id),
+    tanggal: String(inserted.tanggal),
+    rekening_id: String(inserted.rekening_id),
+    nama_bank: String(rekBefore.nama_bank),
+    tipe: inserted.tipe as 'MASUK' | 'KELUAR',
+    kategori: String(inserted.kategori),
+    nominal: Number(inserted.nominal),
+    keterangan: String(inserted.keterangan || ''),
+    referensi_modul: String(inserted.referensi_modul || params.referensi_modul),
+    referensi_id: inserted.referensi_id ? String(inserted.referensi_id) : undefined,
+    created_by: String(inserted.created_by || params.user.id),
+    created_by_name: params.user.nama_lengkap,
+    created_at: String(inserted.created_at),
+  };
+}
+
+async function ensureSupabaseLinkedKaryawan(user: UserProfile): Promise<string> {
+  const sb = getSb();
+  if (user.karyawan_id && isUuid(user.karyawan_id)) {
+    const { data } = await sb
+      .from('karyawan')
+      .select('id')
+      .eq('id', user.karyawan_id)
+      .maybeSingle();
+    if (data?.id) return String(data.id);
+  }
+
+  const allKar = await safeSelectAll(['karyawan']);
+  const byName = allKar.find(
+    (k) => String(k.nama || '').trim().toLowerCase() === user.nama_lengkap.trim().toLowerCase()
+  );
+  if (byName?.id) {
+    return String(byName.id);
+  }
+
+  const newKarId = newUuid();
+  const nextNum = String(allKar.length + 1).padStart(3, '0');
+  await safeInsertRow(['karyawan'], {
+    id: newKarId,
+    nik: `SMSI-${nextNum}-${Math.floor(100 + Math.random() * 900)}`,
+    nama: user.nama_lengkap,
+    jabatan: user.jabatan || 'Teknisi Lapangan PLN',
+    divisi: 'Operasional Jaringan',
+    no_hp: '-',
+    gaji_pokok: 4500000,
+    status_aktif: true,
+    created_at: new Date().toISOString(),
+  });
+
+  await safeUpsertRow(
+    ['kinerja_karyawan'],
+    {
+      karyawan_id: newKarId,
+      skor_produktivitas: 85,
+      skor_k3_nota: 85,
+      catatan_penilai: 'Karyawan baru terdaftar',
+      updated_at: new Date().toISOString(),
+    },
+    'karyawan_id'
+  );
+
+  return newKarId;
+}
+
+async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDataset> {
+  const [
+    rawRekening,
+    rawArusKas,
+    rawKategori,
+    rawPengeluaran,
+    rawKaryawan,
+    rawMakanBbm,
+    rawMaterial,
+    rawMaterialTrx,
+    rawArmada,
+    rawServis,
+    rawPayroll,
+    rawPiutang,
+    rawAuditLogs,
+    rawPengaturanAbsensi,
+    rawAbsensi,
+    rawKinerja,
+    rawProfiles,
+    rolePermissions,
+  ] = await Promise.all([
+    safeSelectAll(['rekening'], { column: 'created_at', ascending: true }),
+    safeSelectAll(['arus_kas'], { column: 'created_at', ascending: false }),
+    safeSelectAll(['kategori_pengeluaran'], { column: 'nama', ascending: true }),
+    safeSelectAll(['pengeluaran'], { column: 'created_at', ascending: false }),
+    safeSelectAll(['karyawan'], { column: 'created_at', ascending: true }),
+    safeSelectAll(['makan_bbm'], { column: 'created_at', ascending: false }),
+    safeSelectAll(['material', 'material_stok'], { column: 'nama_material', ascending: true }),
+    safeSelectAll(['material_transaksi'], { column: 'created_at', ascending: false }),
+    safeSelectAll(['armada'], { column: 'created_at', ascending: true }),
+    safeSelectAll(['servis_armada', 'perawatan_armada'], { column: 'created_at', ascending: false }),
+    safeSelectAll(['payroll'], { column: 'created_at', ascending: false }),
+    safeSelectAll(['piutang'], { column: 'created_at', ascending: false }),
+    safeSelectAll(['audit_logs'], { column: 'waktu', ascending: false }),
+    safeSelectAll(['pengaturan_absensi']),
+    safeSelectAll(['absensi', 'absensi_karyawan'], { column: 'created_at', ascending: false }),
+    safeSelectAll(['kinerja_karyawan']),
+    safeSelectAll(['profiles'], { column: 'created_at', ascending: false }),
+    fetchRolePermissionsFromSupabase(),
+  ]);
+
+  const profileMap = new Map<string, UserProfile>();
+  for (const row of rawProfiles) {
+    const p = mapProfileRow(row);
+    profileMap.set(p.id, p);
+  }
+
+  const rekeningList: Rekening[] = rawRekening.map((r) => ({
+    id: String(r.id),
+    nama_bank: String(r.nama_bank || ''),
+    nomor_rekening: String(r.nomor_rekening || ''),
+    saldo_awal: Number(r.saldo_awal || 0),
+    saldo_berjalan: Number(r.saldo_berjalan || 0),
+    created_at: String(r.created_at || ''),
+  }));
+  const rekeningMap = new Map(rekeningList.map((r) => [r.id, r]));
+
+  const karyawanList: Karyawan[] = rawKaryawan.map((k) => {
+    const matchedProfile = Array.from(profileMap.values()).find(
+      (p) =>
+        p.karyawan_id === String(k.id) ||
+        p.nama_lengkap.trim().toLowerCase() === String(k.nama || '').trim().toLowerCase()
+    );
+    return {
+      id: String(k.id),
+      nik: String(k.nik || ''),
+      nama: String(k.nama || ''),
+      jabatan: String(k.jabatan || ''),
+      divisi: String(k.divisi || ''),
+      no_hp: String(k.no_hp || ''),
+      gaji_pokok: Number(k.gaji_pokok || 0),
+      status_aktif: k.status_aktif !== false,
+      foto_profil_url: k.foto_profil_url
+        ? String(k.foto_profil_url)
+        : matchedProfile?.foto_profil_url,
+      created_at: String(k.created_at || ''),
+    };
+  });
+  const karyawanMap = new Map(karyawanList.map((k) => [k.id, k]));
+
+  const materialList: Material[] = rawMaterial.map((m) => ({
+    id: String(m.id),
+    kode_material: String(m.kode_material || ''),
+    nama_material: String(m.nama_material || ''),
+    satuan: String(m.satuan || ''),
+    stok_saat_ini: Number(m.stok_saat_ini || 0),
+    stok_minimum: Number(m.stok_minimum || 0),
+    harga_satuan_terakhir: Number(m.harga_satuan_terakhir || 0),
+    lokasi_gudang: String(m.lokasi_gudang || 'Gudang Utama PT SMSI'),
+    updated_at: String(m.updated_at || new Date().toISOString()),
+  }));
+  const materialMap = new Map(materialList.map((m) => [m.id, m]));
+
+  const armadaList: Armada[] = rawArmada.map((a) => ({
+    id: String(a.id),
+    kode_unit: String(a.kode_unit || ''),
+    nama_unit: String(a.nama_unit || ''),
+    jenis: (a.jenis as Armada['jenis']) || 'Kendaraan Operasional',
+    plat_nomor: String(a.plat_nomor || '-'),
+    pemegang: String(a.pemegang || ''),
+    kondisi: (a.kondisi as Armada['kondisi']) || 'Baik',
+    created_at: String(a.created_at || ''),
+  }));
+  const armadaMap = new Map(armadaList.map((a) => [a.id, a]));
+
+  const arusKasList: ArusKas[] = rawArusKas.map((a) => {
+    const rek = rekeningMap.get(String(a.rekening_id));
+    const creator = a.created_by ? profileMap.get(String(a.created_by)) : undefined;
+    return {
+      id: String(a.id),
+      tanggal: String(a.tanggal || ''),
+      rekening_id: String(a.rekening_id || ''),
+      nama_bank: rek?.nama_bank || String(a.nama_bank || 'Rekening'),
+      tipe: (a.tipe as 'MASUK' | 'KELUAR') || 'KELUAR',
+      kategori: String(a.kategori || ''),
+      nominal: Number(a.nominal || 0),
+      keterangan: String(a.keterangan || ''),
+      referensi_modul: String(a.referensi_modul || 'Manual'),
+      referensi_id: a.referensi_id ? String(a.referensi_id) : undefined,
+      created_by: String(a.created_by || ''),
+      created_by_name: creator?.nama_lengkap || (a.created_by_name ? String(a.created_by_name) : 'Sistem'),
+      created_at: String(a.created_at || ''),
+    };
+  });
+
+  const kategoriList: KategoriPengeluaran[] =
+    rawKategori.length > 0
+      ? rawKategori.map((k) => ({
+          id: String(k.id),
+          nama: String(k.nama || ''),
+          deskripsi: String(k.deskripsi || ''),
+          is_default: Boolean(k.is_default),
+        }))
+      : [
+          { id: 'kat-1', nama: 'Jaringan', deskripsi: 'Biaya penarikan jaringan SUTM/SUTR', is_default: true },
+          { id: 'kat-2', nama: 'Instalasi', deskripsi: 'Biaya instalasi gardu & panel', is_default: true },
+          { id: 'kat-3', nama: 'Material', deskripsi: 'Pengadaan material proyek', is_default: true },
+          { id: 'kat-4', nama: 'Makan & BBM', deskripsi: 'Uang makan dan BBM lapangan', is_default: true },
+        ];
+
+  const pengeluaranList: Pengeluaran[] = rawPengeluaran.map((p) => {
+    const creator = p.created_by ? profileMap.get(String(p.created_by)) : undefined;
+    const approver = p.approved_by ? profileMap.get(String(p.approved_by)) : undefined;
+    return {
+      id: String(p.id),
+      tanggal: String(p.tanggal || ''),
+      kategori: String(p.kategori || ''),
+      uraian: String(p.uraian || ''),
+      lokasi_proyek: String(p.lokasi_proyek || ''),
+      nominal: Number(p.nominal || 0),
+      status: (p.status as Pengeluaran['status']) || 'Diajukan',
+      catatan_approval: p.catatan_approval ? String(p.catatan_approval) : undefined,
+      rekening_id: p.rekening_id ? String(p.rekening_id) : undefined,
+      foto_nota_url: p.foto_nota_url ? String(p.foto_nota_url) : undefined,
+      created_by: String(p.created_by || ''),
+      created_by_name:
+        creator?.nama_lengkap || (p.created_by_name ? String(p.created_by_name) : 'Supervisor'),
+      approved_by: p.approved_by ? String(p.approved_by) : undefined,
+      approved_by_name:
+        approver?.nama_lengkap || (p.approved_by_name ? String(p.approved_by_name) : undefined),
+      approved_at: p.approved_at ? String(p.approved_at) : undefined,
+      paid_at: p.paid_at ? String(p.paid_at) : undefined,
+      created_at: String(p.created_at || ''),
+    };
+  });
+
+  const makanBbmList: MakanBbm[] = rawMakanBbm.map((m) => {
+    const kar = karyawanMap.get(String(m.karyawan_id));
+    const creator = m.created_by ? profileMap.get(String(m.created_by)) : undefined;
+    return {
+      id: String(m.id),
+      tanggal: String(m.tanggal || ''),
+      karyawan_id: String(m.karyawan_id || ''),
+      nama_karyawan: kar?.nama || String(m.nama_karyawan || 'Karyawan'),
+      jenis: (m.jenis as MakanBbm['jenis']) || 'Uang Makan',
+      nominal: Number(m.nominal || 0),
+      lokasi_proyek: String(m.lokasi_proyek || ''),
+      keterangan: String(m.keterangan || ''),
+      foto_nota_url: m.foto_nota_url ? String(m.foto_nota_url) : undefined,
+      rekening_id: m.rekening_id ? String(m.rekening_id) : undefined,
+      status_bayar: (m.status_bayar as 'Dicatat' | 'Dibayar') || 'Dicatat',
+      created_by: String(m.created_by || ''),
+      created_by_name: creator?.nama_lengkap,
+      created_at: String(m.created_at || ''),
+    };
+  });
+
+  const materialTrxList: MaterialTransaksi[] = rawMaterialTrx.map((t) => {
+    const mat = materialMap.get(String(t.material_id));
+    const creator = t.created_by ? profileMap.get(String(t.created_by)) : undefined;
+    return {
+      id: String(t.id),
+      tanggal: String(t.tanggal || ''),
+      material_id: String(t.material_id || ''),
+      nama_material: mat?.nama_material || String(t.nama_material || 'Material'),
+      satuan: mat?.satuan || (t.satuan ? String(t.satuan) : undefined),
+      tipe: (t.tipe as MaterialTransaksi['tipe']) || 'PEMAKAIAN',
+      qty: Number(t.qty || 0),
+      harga_satuan: Number(t.harga_satuan || 0),
+      total_nilai: Number(t.total_nilai || 0),
+      proyek_jaringan: String(t.proyek_jaringan || ''),
+      pembeli_supplier: String(t.pembeli_supplier || ''),
+      rekening_id: t.rekening_id ? String(t.rekening_id) : undefined,
+      keterangan: String(t.keterangan || ''),
+      created_by: String(t.created_by || ''),
+      created_by_name: creator?.nama_lengkap,
+      created_at: String(t.created_at || ''),
+    };
+  });
+
+  const servisList: ServisArmada[] = rawServis.map((s) => {
+    const unit = armadaMap.get(String(s.armada_id));
+    const creator = s.created_by ? profileMap.get(String(s.created_by)) : undefined;
+    return {
+      id: String(s.id),
+      tanggal: String(s.tanggal || ''),
+      armada_id: String(s.armada_id || ''),
+      nama_unit: unit?.nama_unit || String(s.nama_unit || 'Unit Armada'),
+      jenis_servis: String(s.jenis_servis || ''),
+      bengkel_vendor: String(s.bengkel_vendor || ''),
+      biaya: Number(s.biaya || 0),
+      keterangan: String(s.keterangan || ''),
+      foto_nota_url: s.foto_nota_url ? String(s.foto_nota_url) : undefined,
+      rekening_id: s.rekening_id ? String(s.rekening_id) : undefined,
+      created_by: String(s.created_by || ''),
+      created_by_name: creator?.nama_lengkap,
+      created_at: String(s.created_at || ''),
+    };
+  });
+
+  const payrollList: Payroll[] = rawPayroll.map((p) => {
+    const kar = karyawanMap.get(String(p.karyawan_id));
+    return {
+      id: String(p.id),
+      bulan: Number(p.bulan || 1),
+      tahun: Number(p.tahun || new Date().getFullYear()),
+      karyawan_id: String(p.karyawan_id || ''),
+      nama_karyawan: kar?.nama || String(p.nama_karyawan || 'Karyawan'),
+      jabatan: kar?.jabatan || String(p.jabatan || ''),
+      gaji_pokok: Number(p.gaji_pokok || 0),
+      lembur: Number(p.lembur || 0),
+      tunjangan: Number(p.tunjangan || 0),
+      potongan: Number(p.potongan || 0),
+      total_bersih: Number(p.total_bersih || 0),
+      status: (p.status as Payroll['status']) || 'Draft',
+      rekening_id: p.rekening_id ? String(p.rekening_id) : undefined,
+      dibayar_at: p.dibayar_at ? String(p.dibayar_at) : undefined,
+      created_by: String(p.created_by || ''),
+      created_at: String(p.created_at || ''),
+    };
+  });
+
+  const piutangList: Piutang[] = rawPiutang.map((p) => ({
+    id: String(p.id),
+    tanggal: String(p.tanggal || ''),
+    nama_pihak: String(p.nama_pihak || ''),
+    nomor_invoice: String(p.nomor_invoice || ''),
+    proyek: String(p.proyek || ''),
+    total_piutang: Number(p.total_piutang || 0),
+    terbayar: Number(p.terbayar || 0),
+    sisa_piutang: Number(p.sisa_piutang || 0),
+    jatuh_tempo: String(p.jatuh_tempo || ''),
+    status: (p.status as Piutang['status']) || 'Belum Lunas',
+    keterangan: String(p.keterangan || ''),
+    created_by: String(p.created_by || ''),
+    created_at: String(p.created_at || ''),
+  }));
+
+  const auditLogsList: AuditLog[] = rawAuditLogs.map((a) => ({
+    id: String(a.id),
+    waktu: String(a.waktu || ''),
+    user_id: String(a.user_id || ''),
+    user_name: String(a.user_name || 'Sistem'),
+    user_role: (a.user_role as UserRole) || 'supervisor',
+    aksi: (a.aksi as AuditAction) || 'CREATE',
+    modul: String(a.modul || ''),
+    entitas_id: String(a.entitas_id || ''),
+    ringkasan: String(a.ringkasan || ''),
+    detail: a.detail ? String(a.detail) : undefined,
+  }));
+
+  const absensiConfigRow = rawPengaturanAbsensi[0];
+  const pengaturanAbsensi: PengaturanAbsensi = absensiConfigRow
+    ? {
+        jam_masuk: String(absensiConfigRow.jam_masuk || '08:00'),
+        toleransi_terlambat_menit: Number(absensiConfigRow.toleransi_terlambat_menit ?? 15),
+        jam_pulang: String(absensiConfigRow.jam_pulang || '17:00'),
+        nama_lokasi: String(absensiConfigRow.nama_lokasi || 'Kantor Pusat PT SMSI'),
+        latitude: Number(absensiConfigRow.latitude ?? -6.178306),
+        longitude: Number(absensiConfigRow.longitude ?? 106.631889),
+        radius_meter: Number(absensiConfigRow.radius_meter ?? 150),
+        updated_at: String(absensiConfigRow.updated_at || new Date().toISOString()),
+        updated_by: absensiConfigRow.updated_by ? String(absensiConfigRow.updated_by) : undefined,
+      }
+    : DEFAULT_PENGATURAN_ABSENSI;
+
+  const absensiList: AbsensiRecord[] = rawAbsensi.map((a) => {
+    const kar = karyawanMap.get(String(a.karyawan_id));
+    const usr = a.user_id ? profileMap.get(String(a.user_id)) : undefined;
+    return {
+      id: String(a.id),
+      tanggal: String(a.tanggal || ''),
+      karyawan_id: String(a.karyawan_id || ''),
+      user_id: a.user_id ? String(a.user_id) : undefined,
+      nama_karyawan: kar?.nama || usr?.nama_lengkap || String(a.nama_karyawan || 'Karyawan'),
+      jam_masuk: a.jam_masuk ? String(a.jam_masuk) : undefined,
+      jam_pulang: a.jam_pulang ? String(a.jam_pulang) : undefined,
+      lat_masuk: a.lat_masuk !== null && a.lat_masuk !== undefined ? Number(a.lat_masuk) : undefined,
+      lng_masuk: a.lng_masuk !== null && a.lng_masuk !== undefined ? Number(a.lng_masuk) : undefined,
+      jarak_masuk_meter:
+        a.jarak_masuk_meter !== null && a.jarak_masuk_meter !== undefined
+          ? Number(a.jarak_masuk_meter)
+          : undefined,
+      lat_pulang:
+        a.lat_pulang !== null && a.lat_pulang !== undefined ? Number(a.lat_pulang) : undefined,
+      lng_pulang:
+        a.lng_pulang !== null && a.lng_pulang !== undefined ? Number(a.lng_pulang) : undefined,
+      jarak_pulang_meter:
+        a.jarak_pulang_meter !== null && a.jarak_pulang_meter !== undefined
+          ? Number(a.jarak_pulang_meter)
+          : undefined,
+      mode_simulasi: Boolean(a.mode_simulasi),
+      status_masuk: a.status_masuk ? (a.status_masuk as AbsensiRecord['status_masuk']) : undefined,
+      catatan: a.catatan ? String(a.catatan) : undefined,
+      created_at: String(a.created_at || ''),
+    };
+  });
+
+  const kinerjaList: KinerjaKaryawan[] = rawKinerja.map((k) => ({
+    karyawan_id: String(k.karyawan_id),
+    skor_produktivitas: Number(k.skor_produktivitas ?? 85),
+    skor_k3_nota: Number(k.skor_k3_nota ?? 85),
+    catatan_penilai: k.catatan_penilai ? String(k.catatan_penilai) : undefined,
+    updated_at: String(k.updated_at || new Date().toISOString()),
+    updated_by: k.updated_by ? String(k.updated_by) : undefined,
+  }));
+
+  // RBAC Scoping sesuai aturan bisnis
+  const role = currentUser.role;
+  const allowedModules = rolePermissions[role] || DEFAULT_ROLE_PERMISSIONS[role];
+  const canView = (mod: OperationalModuleId) =>
+    role === 'admin_aplikasi' || allowedModules.includes(mod);
+
+  const pendingUserCount =
+    role === 'admin_aplikasi'
+      ? Array.from(profileMap.values()).filter((p) => p.status_akun === 'Pending').length
+      : 0;
+
+  const myKaryawanId =
+    currentUser.karyawan_id ||
+    karyawanList.find(
+      (k) => k.nama.trim().toLowerCase() === currentUser.nama_lengkap.trim().toLowerCase()
+    )?.id;
+
+  const isEmployeeScopedOnly =
+    role === 'karyawan' &&
+    !canView('dashboard') &&
+    !canView('payroll') &&
+    !canView('makan_bbm');
+
+  const canViewAllPerformance =
+    role === 'admin_aplikasi' || role === 'direktur' || role === 'hrd' || canView('dashboard');
+
+  return {
+    rekening: isEmployeeScopedOnly ? [] : rekeningList,
+    arus_kas: canView('dashboard') || canView('arus_kas') ? arusKasList : [],
+    kategori_pengeluaran: kategoriList,
+    pengeluaran: isEmployeeScopedOnly ? [] : pengeluaranList,
+    karyawan: isEmployeeScopedOnly
+      ? karyawanList.filter((k) => k.id === myKaryawanId)
+      : karyawanList,
+    makan_bbm: isEmployeeScopedOnly
+      ? makanBbmList.filter((m) => m.karyawan_id === myKaryawanId)
+      : makanBbmList,
+    material: isEmployeeScopedOnly ? [] : materialList,
+    material_transaksi: isEmployeeScopedOnly ? [] : materialTrxList,
+    armada: isEmployeeScopedOnly ? [] : armadaList,
+    servis_armada: isEmployeeScopedOnly ? [] : servisList,
+    payroll: canView('payroll')
+      ? payrollList
+      : myKaryawanId
+        ? payrollList.filter((p) => p.karyawan_id === myKaryawanId)
+        : [],
+    piutang: canView('dashboard') || canView('piutang') ? piutangList : [],
+    audit_logs:
+      canView('dashboard') || role === 'admin_aplikasi'
+        ? auditLogsList
+        : auditLogsList.filter((a) => a.user_id === currentUser.id),
+    pengaturan_absensi: pengaturanAbsensi,
+    absensi: canViewAllPerformance
+      ? absensiList
+      : myKaryawanId
+        ? absensiList.filter((a) => a.karyawan_id === myKaryawanId)
+        : [],
+    kinerja_karyawan: canViewAllPerformance
+      ? kinerjaList
+      : myKaryawanId
+        ? kinerjaList.filter((k) => k.karyawan_id === myKaryawanId)
+        : [],
+    role_permissions: rolePermissions,
+    pending_user_count: pendingUserCount,
+  };
+}
+
+export async function handleSupabaseRequest<T>(
+  url: string,
+  options?: {
+    method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+    token?: string;
+    body?: unknown;
+  }
+): Promise<T> {
+  const sb = getSb();
+  const method = (options?.method || 'GET').toUpperCase();
+  const body = (options?.body || {}) as Record<string, unknown>;
+
+  // 1. DEMO QUICK-LOGIN -> Ambil dari Supabase profiles jika tersedia
+  if (url === '/api/auth/demo' && method === 'POST') {
+    const role = body.role as UserRole;
+    if (!role || !VALID_ROLES.includes(role)) {
+      throw new Error('Peran demo tidak valid.');
+    }
+    const [profiles, rolePermissions] = await Promise.all([
+      safeSelectAll(['profiles'], { column: 'created_at', ascending: true }),
+      fetchRolePermissionsFromSupabase(),
+    ]);
+    const mappedProfiles = profiles.map(mapProfileRow);
+    const tpl = DEMO_DIRECTORY[role];
+    const matched =
+      mappedProfiles.find((p) => p.email.toLowerCase() === tpl.email.toLowerCase()) ||
+      mappedProfiles.find((p) => p.role === role);
+
+    if (matched) {
+      if (matched.status_akun !== 'Aktif') {
+        throw new Error(
+          `Akun ${matched.nama_lengkap} berstatus ${matched.status_akun}. Aktifkan melalui Admin Aplikasi terlebih dahulu.`
+        );
+      }
+      const token = makeSupabaseToken(matched);
+      await insertAuditLog(
+        matched,
+        'LOGIN',
+        'Autentikasi',
+        matched.id,
+        `${matched.nama_lengkap} (${ROLE_LABELS[matched.role]}) masuk melalui Demo Quick-Login`
+      );
+      return {
+        token,
+        user: toSafeClientUser(matched),
+        role_permissions: rolePermissions,
+      } as T;
+    }
+
+    const demoUser: UserProfile = {
+      id: `usr-demo-${role}`,
+      email: tpl.email,
+      nama_lengkap: tpl.nama,
+      role,
+      jabatan: tpl.jabatan,
+      status_akun: 'Aktif',
+      created_at: new Date().toISOString(),
+    };
+    const token = makeSupabaseToken(demoUser);
+    return {
+      token,
+      user: toSafeClientUser(demoUser),
+      role_permissions: rolePermissions,
+    } as T;
+  }
+
+  // 2. LOGIN MANUAL -> Supabase Auth + profiles
+  if (url === '/api/auth/login' && method === 'POST') {
+    const cleanInput = String(body.email || '').trim().toLowerCase();
+    const pass = String(body.password || '');
+    if (!cleanInput || !pass) {
+      throw new Error('Username/Email dan password wajib diisi.');
+    }
+
+    const [profiles, rolePermissions] = await Promise.all([
+      safeSelectAll(['profiles']),
+      fetchRolePermissionsFromSupabase(),
+    ]);
+    const mappedProfiles = profiles.map(mapProfileRow);
+    const matchedProfile = mappedProfiles.find(
+      (p) =>
+        p.email.toLowerCase() === cleanInput ||
+        (!cleanInput.includes('@') && p.email.toLowerCase().split('@')[0] === cleanInput)
+    );
+
+    const authEmail = matchedProfile?.email || (cleanInput.includes('@') ? cleanInput : `${cleanInput}@ptsmsi.co.id`);
+
+    // Jika profil di public.profiles memiliki password_plain (dikelola Admin Aplikasi):
+    // - Jika cocok, izinkan login langsung.
+    // - Jika tidak cocok dan bukan default kolom SQL ('Smsi2026!'), tolak langsung agar perubahan password oleh Admin langsung mengunci password lama.
+    if (matchedProfile?.password_plain) {
+      if (matchedProfile.password_plain === pass) {
+        if (matchedProfile.status_akun === 'Pending') {
+          throw new Error('Pendaftaran akun Anda masih menunggu persetujuan Admin Aplikasi.');
+        }
+        if (matchedProfile.status_akun === 'Ditolak') {
+          throw new Error('Pendaftaran akun Anda ditolak oleh Admin Aplikasi.');
+        }
+        if (matchedProfile.status_akun !== 'Aktif') {
+          throw new Error('Akun Anda sedang dinonaktifkan oleh Admin Aplikasi.');
+        }
+        const token = makeSupabaseToken(matchedProfile);
+        await insertAuditLog(
+          matchedProfile,
+          'LOGIN',
+          'Autentikasi',
+          matchedProfile.id,
+          `${matchedProfile.nama_lengkap} (${ROLE_LABELS[matchedProfile.role]}) masuk ke sistem`
+        );
+        return {
+          token,
+          user: toSafeClientUser(matchedProfile),
+          role_permissions: rolePermissions,
+        } as T;
+      }
+
+      if (matchedProfile.password_plain !== 'Smsi2026!') {
+        throw new Error('Username/Email atau password salah.');
+      }
+    }
+
+    // Autentikasi via Supabase Auth jika password_plain tidak tersimpan
+    if (authEmail.includes('@')) {
+      const { data: authData, error: authErr } = await sb.auth.signInWithPassword({
+        email: authEmail,
+        password: pass,
+      });
+      if (!authErr && authData.user) {
+        const { data: dbProf } = await sb
+          .from('profiles')
+          .select('*')
+          .eq('id', authData.user.id)
+          .maybeSingle();
+
+        const resolvedProfile: UserProfile = dbProf
+          ? mapProfileRow(dbProf as Record<string, unknown>)
+          : matchedProfile || {
+              id: authData.user.id,
+              email: authData.user.email || authEmail,
+              nama_lengkap:
+                (authData.user.user_metadata?.nama_lengkap as string) ||
+                authEmail.split('@')[0] ||
+                'Pengguna PT SMSI',
+              role: (authData.user.user_metadata?.role as UserRole) || 'supervisor',
+              jabatan: (authData.user.user_metadata?.jabatan as string) || 'Staf Operasional',
+              status_akun: 'Aktif',
+              created_at: authData.user.created_at || new Date().toISOString(),
+            };
+
+        if (resolvedProfile.status_akun === 'Pending') {
+          throw new Error('Pendaftaran akun Anda masih menunggu persetujuan Admin Aplikasi.');
+        }
+        if (resolvedProfile.status_akun === 'Ditolak') {
+          throw new Error('Pendaftaran akun Anda ditolak oleh Admin Aplikasi.');
+        }
+        if (resolvedProfile.status_akun !== 'Aktif') {
+          throw new Error('Akun Anda sedang dinonaktifkan oleh Admin Aplikasi.');
+        }
+
+        const token = makeSupabaseToken(resolvedProfile, authData.session?.access_token);
+        await insertAuditLog(
+          resolvedProfile,
+          'LOGIN',
+          'Autentikasi',
+          resolvedProfile.id,
+          `${resolvedProfile.nama_lengkap} (${ROLE_LABELS[resolvedProfile.role]}) masuk ke sistem`
+        );
+        return {
+          token,
+          user: toSafeClientUser(resolvedProfile),
+          role_permissions: rolePermissions,
+        } as T;
+      }
+    }
+
+    throw new Error('Username/Email atau password salah.');
+  }
+
+  // 3. SELF-REGISTRATION -> Supabase Auth + profiles (status Pending)
+  if (url === '/api/auth/register' && method === 'POST') {
+    const cleanName = String(body.nama_lengkap || '').trim();
+    const cleanEmail = String(body.email || '').trim().toLowerCase();
+    const pass = String(body.password || '');
+    const cleanJabatan = String(body.jabatan_diajukan || '').trim();
+
+    if (!cleanName || !cleanEmail || !cleanJabatan || pass.length < 6) {
+      throw new Error('Nama lengkap, email valid, jabatan, dan password (min. 6 karakter) wajib diisi.');
+    }
+
+    const existing = await safeSelectAll(['profiles']);
+    if (existing.some((p) => String(p.email || '').toLowerCase() === cleanEmail)) {
+      throw new Error('Email / Username tersebut sudah terdaftar di sistem.');
+    }
+
+    const authEmail = cleanEmail.includes('@') ? cleanEmail : `${cleanEmail}@ptsmsi.co.id`;
+    const ephemeral = createEphemeralSupabaseClient();
+    let userId = newUuid();
+
+    if (ephemeral) {
+      const { data: signData, error: signErr } = await ephemeral.auth.signUp({
+        email: authEmail,
+        password: pass,
+        options: {
+          data: {
+            nama_lengkap: cleanName,
+            role: 'supervisor',
+            jabatan: cleanJabatan,
+          },
+        },
+      });
+      if (signErr) {
+        throw new Error(signErr.message);
+      }
+      if (signData.user?.id) {
+        userId = signData.user.id;
+      }
+    }
+
+    await safeUpsertRow(['profiles'], {
+      id: userId,
+      email: cleanEmail,
+      nama_lengkap: cleanName,
+      role: 'supervisor',
+      jabatan: cleanJabatan,
+      jabatan_diajukan: cleanJabatan,
+      status_akun: 'Pending',
+      password_plain: pass,
+      created_at: new Date().toISOString(),
+    });
+
+    await insertAuditLog(
+      { id: userId, nama_lengkap: cleanName, role: 'supervisor' },
+      'CREATE',
+      'Pendaftaran Mandiri',
+      userId,
+      `Pendaftaran akun baru dari ${cleanName} (${cleanJabatan}) — Menunggu persetujuan Admin Aplikasi`
+    );
+
+    return {
+      message:
+        'Pendaftaran berhasil dikirim ke cloud Supabase. Akun Anda menunggu persetujuan & aktivasi dari Admin Aplikasi.',
+    } as T;
+  }
+
+  // 4. GET /api/data -> Single Source of Truth Supabase
+  if (url === '/api/data' && method === 'GET') {
+    const currentUser = await resolveCurrentUser(options?.token);
+    const dataset = await fetchFullDatasetForUser(currentUser);
+    return dataset as T;
+  }
+
+  // Endpoints terautentikasi berikutnya butuh currentUser
+  const currentUser = await resolveCurrentUser(options?.token);
+
+  // 5. KELOLA PENGGUNA (profiles) & RBAC
+  if (url === '/api/users' && method === 'GET') {
+    const [rawProfiles, rolePermissions] = await Promise.all([
+      safeSelectAll(['profiles'], { column: 'created_at', ascending: false }),
+      fetchRolePermissionsFromSupabase(),
+    ]);
+    return {
+      users: rawProfiles.map(mapProfileRow),
+      role_permissions: rolePermissions,
+    } as T;
+  }
+
+  if (url === '/api/users' && method === 'POST') {
+    const cleanEmail = String(body.email || '').trim().toLowerCase();
+    const pass = String(body.password || '');
+    const role = (body.role as UserRole) || 'supervisor';
+    const cleanName = String(body.nama_lengkap || '').trim() || cleanEmail;
+    const cleanJabatan = String(body.jabatan || '').trim() || ROLE_LABELS[role];
+    const statusAkun = body.status_akun === 'Nonaktif' ? 'Nonaktif' : 'Aktif';
+
+    if (!cleanEmail || cleanEmail.length < 3 || /\s/.test(cleanEmail)) {
+      throw new Error('Username / Email minimal 3 karakter tanpa spasi.');
+    }
+    if (!pass || pass.length < 6) {
+      throw new Error('Password minimal 6 karakter agar valid di Supabase Auth.');
+    }
+
+    const existing = await safeSelectAll(['profiles']);
+    if (existing.some((p) => String(p.email || '').toLowerCase() === cleanEmail)) {
+      throw new Error('Username / Email sudah terdaftar.');
+    }
+
+    const authEmail = cleanEmail.includes('@') ? cleanEmail : `${cleanEmail}@ptsmsi.co.id`;
+    const ephemeral = createEphemeralSupabaseClient();
+    let userId = newUuid();
+
+    if (ephemeral) {
+      const { data: signData, error: signErr } = await ephemeral.auth.signUp({
+        email: authEmail,
+        password: pass,
+        options: {
+          data: {
+            nama_lengkap: cleanName,
+            role,
+            jabatan: cleanJabatan,
+          },
+        },
+      });
+      if (signErr && !signErr.message.toLowerCase().includes('already registered')) {
+        throw new Error(`Gagal mendaftarkan user di Supabase Auth: ${signErr.message}`);
+      }
+      if (signData.user?.id) {
+        userId = signData.user.id;
+      }
+    }
+
+    const saved = await safeUpsertRow(['profiles'], {
+      id: userId,
+      email: cleanEmail,
+      nama_lengkap: cleanName,
+      role,
+      jabatan: cleanJabatan,
+      status_akun: statusAkun,
+      password_plain: pass,
+      created_at: new Date().toISOString(),
+    });
+
+    const mapped = mapProfileRow(saved);
+    if (role === 'karyawan') {
+      await ensureSupabaseLinkedKaryawan(mapped);
+    }
+
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Kelola Pengguna & RBAC',
+      mapped.id,
+      `Tambah pengguna ${mapped.nama_lengkap} (${ROLE_LABELS[mapped.role]} · ${mapped.status_akun})`
+    );
+    return { user: mapped } as T;
+  }
+
+  if (url.startsWith('/api/users/') && method === 'PATCH') {
+    const targetId = url.replace('/api/users/', '');
+    const { data: existingRow, error: fetchErr } = await sb
+      .from('profiles')
+      .select('*')
+      .eq('id', targetId)
+      .maybeSingle();
+    if (fetchErr || !existingRow) {
+      throw new Error('Pengguna tidak ditemukan di Supabase.');
+    }
+
+    const target = mapProfileRow(existingRow as Record<string, unknown>);
+    const updates: Record<string, unknown> = {};
+
+    if (body.action === 'APPROVE') {
+      if (body.role && VALID_ROLES.includes(body.role as UserRole)) {
+        updates.role = body.role;
+      }
+      if (body.jabatan) {
+        updates.jabatan = String(body.jabatan).trim();
+      }
+      updates.status_akun = 'Aktif';
+    } else if (body.action === 'REJECT') {
+      updates.status_akun = 'Ditolak';
+    } else {
+      if (body.email !== undefined) {
+        const cleanEmail = String(body.email).trim().toLowerCase();
+        if (!cleanEmail || cleanEmail.length < 3 || /\s/.test(cleanEmail)) {
+          throw new Error('Username / Email minimal 3 karakter tanpa spasi.');
+        }
+        updates.email = cleanEmail;
+      }
+      if (body.nama_lengkap) updates.nama_lengkap = String(body.nama_lengkap).trim();
+      if (body.jabatan) updates.jabatan = String(body.jabatan).trim();
+      if (body.role && VALID_ROLES.includes(body.role as UserRole)) updates.role = body.role;
+      if (body.status_akun === 'Aktif' || body.status_akun === 'Nonaktif') {
+        if (target.id === currentUser.id && body.status_akun === 'Nonaktif') {
+          throw new Error('Tidak dapat menonaktifkan akun Admin Aplikasi yang sedang aktif login.');
+        }
+        updates.status_akun = body.status_akun;
+      }
+      if (body.password !== undefined && String(body.password).length > 0) {
+        if (String(body.password).length < 4) {
+          throw new Error('Password baru minimal 4 karakter.');
+        }
+        updates.password_plain = String(body.password);
+      }
+    }
+
+    const updatedRow = await safeUpdateRow(['profiles'], 'id', targetId, updates);
+    const updatedProfile = mapProfileRow(updatedRow);
+    sessionUserCache.set(updatedProfile.id, updatedProfile);
+    if (updatedProfile.role === 'karyawan') {
+      await ensureSupabaseLinkedKaryawan(updatedProfile);
+    }
+
+    await insertAuditLog(
+      currentUser,
+      body.action === 'APPROVE' ? 'APPROVE' : body.action === 'REJECT' ? 'REJECT' : 'UPDATE',
+      'Kelola Pengguna & RBAC',
+      updatedProfile.id,
+      `Perbarui akun ${updatedProfile.nama_lengkap} (${ROLE_LABELS[updatedProfile.role]} · ${updatedProfile.status_akun})`
+    );
+    return { user: updatedProfile } as T;
+  }
+
+  if (url.startsWith('/api/users/') && method === 'DELETE') {
+    const targetId = url.replace('/api/users/', '');
+    if (targetId === currentUser.id) {
+      throw new Error('Tidak dapat menghapus akun Admin Aplikasi yang sedang aktif login.');
+    }
+    const { data: targetRow } = await sb.from('profiles').select('*').eq('id', targetId).maybeSingle();
+    const { error } = await sb.from('profiles').delete().eq('id', targetId);
+    if (error) {
+      throw new Error(`Gagal menghapus pengguna: ${error.message}`);
+    }
+    sessionUserCache.delete(targetId);
+    await insertAuditLog(
+      currentUser,
+      'DELETE',
+      'Kelola Pengguna & RBAC',
+      targetId,
+      `Hapus akun pengguna ${String(targetRow?.nama_lengkap || targetId)}`
+    );
+    return { deletedId: targetId } as T;
+  }
+
+  if (url === '/api/rbac' && method === 'PUT') {
+    const next = sanitizeRbac(body.role_permissions as Partial<Record<UserRole, ModuleId[]>>);
+    const nowIso = new Date().toISOString();
+
+    for (const tableName of ['rbac_settings', 'role_permissions']) {
+      const { error: checkErr } = await sb.from(tableName).select('*', { head: true, count: 'exact' }).limit(1);
+      if (checkErr && isMissingTableError(checkErr)) continue;
+
+      // Coba simpan sebagai baris tunggal JSON terlebih dahulu
+      const { error: upsertErr } = await sb
+        .from(tableName)
+        .upsert({ id: 'default', permissions: next, updated_at: nowIso }, { onConflict: 'id' });
+
+      if (upsertErr) {
+        const missingCol = extractMissingColumn(upsertErr);
+        if (missingCol === 'permissions') {
+          await sb
+            .from(tableName)
+            .upsert({ id: 'default', role_permissions: next, updated_at: nowIso }, { onConflict: 'id' });
+        }
+      }
+    }
+
+    await insertAuditLog(
+      currentUser,
+      'UPDATE',
+      'Matriks RBAC',
+      'rbac-config',
+      'Menyimpan pembaruan matriks hak akses RBAC untuk seluruh peran operasional',
+      JSON.stringify(next)
+    );
+    return { role_permissions: next } as T;
+  }
+
+  // 6. UPLOAD FOTO NOTA / PROFIL
+  if (url === '/api/upload' && method === 'POST') {
+    const dataUrl = String(body.dataUrl || '');
+    const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,([A-Za-z0-9+/=]+)$/);
+    if (!match) {
+      throw new Error('Format gambar harus PNG, JPG, atau WEBP.');
+    }
+    const mimeExt = match[1] === 'jpeg' ? 'jpg' : match[1];
+    try {
+      const binaryStr = atob(match[2]);
+      const bytes = new Uint8Array(binaryStr.length);
+      for (let i = 0; i < binaryStr.length; i += 1) {
+        bytes[i] = binaryStr.charCodeAt(i);
+      }
+      const filePath = `nota-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${mimeExt}`;
+      const { error: uploadErr } = await sb.storage
+        .from('uploads')
+        .upload(filePath, bytes, { contentType: `image/${match[1]}`, upsert: true });
+
+      if (!uploadErr) {
+        const { data: pubData } = sb.storage.from('uploads').getPublicUrl(filePath);
+        if (pubData?.publicUrl) {
+          return { url: pubData.publicUrl } as T;
+        }
+      }
+    } catch {
+      // Fallback aman ke dataUrl langsung agar tersimpan di kolom foto_nota_url
+    }
+    return { url: dataUrl } as T;
+  }
+
+  // 7. MODUL 2: REKENING & ARUS KAS
+  if (url === '/api/rekening' && method === 'POST') {
+    const cleanBank = String(body.nama_bank || '').trim();
+    const cleanNo = String(body.nomor_rekening || '').trim();
+    const initialBal = Number(body.saldo_awal || 0);
+    if (!cleanBank || !cleanNo || !Number.isFinite(initialBal) || initialBal < 0) {
+      throw new Error('Data rekening tidak lengkap atau saldo awal negatif.');
+    }
+    const saved = await safeInsertRow(['rekening'], {
+      id: newUuid(),
+      nama_bank: cleanBank,
+      nomor_rekening: cleanNo,
+      saldo_awal: initialBal,
+      saldo_berjalan: initialBal,
+      created_at: new Date().toISOString(),
+    });
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Arus Kas',
+      String(saved.id),
+      `Tambah rekening ${cleanBank} (${cleanNo})`
+    );
+    return {
+      ...saved,
+      saldo_awal: Number(saved.saldo_awal || 0),
+      saldo_berjalan: Number(saved.saldo_berjalan || 0),
+    } as T;
+  }
+
+  if (url === '/api/arus-kas' && method === 'POST') {
+    const rekeningId = String(body.rekening_id || '');
+    const tipe = body.tipe as 'MASUK' | 'KELUAR';
+    const kategori = String(body.kategori || '').trim();
+    const nominal = Number(body.nominal || 0);
+    if (!rekeningId || (tipe !== 'MASUK' && tipe !== 'KELUAR') || !kategori || nominal <= 0) {
+      throw new Error('Input arus kas tidak lengkap.');
+    }
+    const trx = await recordSupabaseCashFlow({
+      tanggal: String(body.tanggal || new Date().toISOString().slice(0, 10)),
+      rekening_id: rekeningId,
+      tipe,
+      kategori,
+      nominal,
+      keterangan: String(body.keterangan || '').trim(),
+      referensi_modul: 'Manual',
+      user: currentUser,
+    });
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Arus Kas',
+      trx.id,
+      `Catat kas ${trx.tipe} ${trx.kategori} sebesar Rp ${trx.nominal.toLocaleString('id-ID')}`
+    );
+    return trx as T;
+  }
+
+  // 8. MODUL 3: KATEGORI & PENGELUARAN
+  if (url === '/api/kategori-pengeluaran' && method === 'POST') {
+    const cleanNama = String(body.nama || '').trim();
+    if (!cleanNama) throw new Error('Nama kategori wajib diisi.');
+    const existing = await safeSelectAll(['kategori_pengeluaran']);
+    if (existing.some((k) => String(k.nama || '').toLowerCase() === cleanNama.toLowerCase())) {
+      throw new Error('Kategori sudah ada.');
+    }
+    const saved = await safeInsertRow(['kategori_pengeluaran'], {
+      id: newUuid(),
+      nama: cleanNama,
+      deskripsi: String(body.deskripsi || '').trim(),
+      is_default: false,
+    });
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Kategori Pengeluaran',
+      String(saved.id),
+      `Tambah kategori pengeluaran "${cleanNama}"`
+    );
+    return saved as T;
+  }
+
+  if (url === '/api/pengeluaran' && method === 'POST') {
+    const kategori = String(body.kategori || '').trim();
+    const uraian = String(body.uraian || '').trim();
+    const lokasiProyek = String(body.lokasi_proyek || '').trim();
+    const nominal = Number(body.nominal || 0);
+    if (!kategori || !uraian || !lokasiProyek || nominal <= 0) {
+      throw new Error('Kategori, uraian, lokasi proyek, dan nominal wajib diisi.');
+    }
+    const saved = await safeInsertRow(['pengeluaran'], {
+      id: newUuid(),
+      tanggal: String(body.tanggal || new Date().toISOString().slice(0, 10)),
+      kategori,
+      uraian,
+      lokasi_proyek: lokasiProyek,
+      nominal,
+      status: 'Diajukan',
+      foto_nota_url: body.foto_nota_url ? String(body.foto_nota_url) : null,
+      created_by: toNullableUuid(currentUser.id),
+      created_at: new Date().toISOString(),
+    });
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Pengeluaran',
+      String(saved.id),
+      `Ajukan pengeluaran ${kategori}: ${uraian} (Rp ${nominal.toLocaleString('id-ID')})`
+    );
+    return {
+      ...saved,
+      nominal: Number(saved.nominal || nominal),
+      created_by_name: currentUser.nama_lengkap,
+    } as T;
+  }
+
+  if (url.startsWith('/api/pengeluaran/') && url.endsWith('/workflow') && method === 'PATCH') {
+    const id = url.replace('/api/pengeluaran/', '').replace('/workflow', '');
+    const action = body.action as 'APPROVE' | 'REJECT' | 'PAY';
+    const catatanApproval = body.catatan_approval ? String(body.catatan_approval).trim() : '';
+    const rekeningId = body.rekening_id ? String(body.rekening_id) : '';
+
+    const { data: expRow, error: expErr } = await sb
+      .from('pengeluaran')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (expErr || !expRow) throw new Error('Data pengeluaran tidak ditemukan.');
+
+    const now = new Date().toISOString();
+    const nominal = Number(expRow.nominal || 0);
+
+    if (action === 'APPROVE') {
+      if (expRow.status !== 'Diajukan') {
+        throw new Error('Hanya pengajuan berstatus Diajukan yang dapat disetujui.');
+      }
+      const patch: Record<string, unknown> = {
+        status: 'Disetujui',
+        catatan_approval: catatanApproval || 'Disetujui',
+        approved_by: toNullableUuid(currentUser.id),
+        approved_at: now,
+      };
+      if (rekeningId) {
+        await recordSupabaseCashFlow({
+          tanggal: now.slice(0, 10),
+          rekening_id: rekeningId,
+          tipe: 'KELUAR',
+          kategori: String(expRow.kategori),
+          nominal,
+          keterangan: `${expRow.uraian} (${expRow.lokasi_proyek})`,
+          referensi_modul: 'Pengeluaran',
+          referensi_id: id,
+          user: currentUser,
+        });
+        patch.status = 'Dibayar';
+        patch.rekening_id = rekeningId;
+        patch.paid_at = now;
+      }
+      const updated = await safeUpdateRow(['pengeluaran'], 'id', id, patch);
+      await insertAuditLog(
+        currentUser,
+        rekeningId ? 'PAY' : 'APPROVE',
+        'Pengeluaran',
+        id,
+        `${rekeningId ? 'Setujui & Bayar' : 'Setujui'} pengeluaran ${expRow.uraian} (Rp ${nominal.toLocaleString('id-ID')})`
+      );
+      return { ...updated, nominal: Number(updated.nominal || nominal) } as T;
+    }
+
+    if (action === 'REJECT') {
+      if (expRow.status !== 'Diajukan') {
+        throw new Error('Hanya pengajuan berstatus Diajukan yang dapat ditolak.');
+      }
+      if (!catatanApproval) {
+        throw new Error('Catatan alasan penolakan wajib diisi.');
+      }
+      const updated = await safeUpdateRow(['pengeluaran'], 'id', id, {
+        status: 'Ditolak',
+        catatan_approval: catatanApproval,
+        approved_by: toNullableUuid(currentUser.id),
+        approved_at: now,
+      });
+      await insertAuditLog(
+        currentUser,
+        'REJECT',
+        'Pengeluaran',
+        id,
+        `Tolak pengeluaran ${expRow.uraian} — Alasan: ${catatanApproval}`
+      );
+      return { ...updated, nominal: Number(updated.nominal || nominal) } as T;
+    }
+
+    if (action === 'PAY') {
+      if (expRow.status !== 'Disetujui' && expRow.status !== 'Diajukan') {
+        throw new Error('Pengajuan sudah dibayar atau ditolak.');
+      }
+      if (!rekeningId) {
+        throw new Error('Pilih rekening sumber dana untuk pembayaran.');
+      }
+      await recordSupabaseCashFlow({
+        tanggal: now.slice(0, 10),
+        rekening_id: rekeningId,
+        tipe: 'KELUAR',
+        kategori: String(expRow.kategori),
+        nominal,
+        keterangan: `${expRow.uraian} (${expRow.lokasi_proyek})`,
+        referensi_modul: 'Pengeluaran',
+        referensi_id: id,
+        user: currentUser,
+      });
+      const patch: Record<string, unknown> = {
+        status: 'Dibayar',
+        rekening_id: rekeningId,
+        paid_at: now,
+      };
+      if (!expRow.approved_by) {
+        patch.approved_by = toNullableUuid(currentUser.id);
+        patch.approved_at = now;
+      }
+      if (catatanApproval) patch.catatan_approval = catatanApproval;
+      const updated = await safeUpdateRow(['pengeluaran'], 'id', id, patch);
+      await insertAuditLog(
+        currentUser,
+        'PAY',
+        'Pengeluaran',
+        id,
+        `Bayar pengeluaran ${expRow.uraian} Rp ${nominal.toLocaleString('id-ID')}`
+      );
+      return { ...updated, nominal: Number(updated.nominal || nominal) } as T;
+    }
+
+    throw new Error('Aksi workflow tidak dikenali.');
+  }
+
+  // 9. MODUL 4: MAKAN & BBM
+  if (url === '/api/makan-bbm' && method === 'POST') {
+    const karyawanId = String(body.karyawan_id || '');
+    const jenis = body.jenis as MakanBbm['jenis'];
+    const nominal = Number(body.nominal || 0);
+    const lokasiProyek = String(body.lokasi_proyek || '').trim();
+    const rekeningId = body.rekening_id ? String(body.rekening_id) : '';
+    const cleanDate = String(body.tanggal || new Date().toISOString().slice(0, 10));
+
+    const { data: kar, error: karErr } = await sb
+      .from('karyawan')
+      .select('*')
+      .eq('id', karyawanId)
+      .single();
+    if (karErr || !kar || !jenis || nominal <= 0 || !lokasiProyek) {
+      throw new Error('Karyawan, jenis, lokasi proyek, dan nominal wajib diisi.');
+    }
+
+    const id = newUuid();
+    let statusBayar: 'Dicatat' | 'Dibayar' = 'Dicatat';
+    if (rekeningId) {
+      await recordSupabaseCashFlow({
+        tanggal: cleanDate,
+        rekening_id: rekeningId,
+        tipe: 'KELUAR',
+        kategori: 'Makan & BBM',
+        nominal,
+        keterangan: `${jenis} - ${kar.nama} (${lokasiProyek})`,
+        referensi_modul: 'Makan & BBM',
+        referensi_id: id,
+        user: currentUser,
+      });
+      statusBayar = 'Dibayar';
+    }
+
+    const saved = await safeInsertRow(['makan_bbm'], {
+      id,
+      tanggal: cleanDate,
+      karyawan_id: kar.id,
+      jenis,
+      nominal,
+      lokasi_proyek: lokasiProyek,
+      keterangan: String(body.keterangan || '').trim(),
+      foto_nota_url: body.foto_nota_url ? String(body.foto_nota_url) : null,
+      rekening_id: rekeningId || null,
+      status_bayar: statusBayar,
+      created_by: toNullableUuid(currentUser.id),
+      created_at: new Date().toISOString(),
+    });
+
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Makan & BBM',
+      id,
+      `Input ${jenis} untuk ${kar.nama} sebesar Rp ${nominal.toLocaleString('id-ID')}`
+    );
+
+    return {
+      ...saved,
+      nama_karyawan: String(kar.nama),
+      nominal: Number(saved.nominal || nominal),
+    } as T;
+  }
+
+  // 10. MODUL 5: MATERIAL
+  if (url === '/api/material' && method === 'POST') {
+    const kode = String(body.kode_material || '').trim().toUpperCase();
+    const nama = String(body.nama_material || '').trim();
+    const satuan = String(body.satuan || '').trim();
+    if (!kode || !nama || !satuan) {
+      throw new Error('Kode, nama material, dan satuan wajib diisi.');
+    }
+    const saved = await safeInsertRow(['material', 'material_stok'], {
+      id: newUuid(),
+      kode_material: kode,
+      nama_material: nama,
+      satuan,
+      stok_saat_ini: Math.max(0, Number(body.stok_saat_ini || 0)),
+      stok_minimum: Math.max(0, Number(body.stok_minimum || 0)),
+      harga_satuan_terakhir: Math.max(0, Number(body.harga_satuan_terakhir || 0)),
+      lokasi_gudang: String(body.lokasi_gudang || 'Gudang Utama PT SMSI').trim(),
+      updated_at: new Date().toISOString(),
+    });
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Master Material',
+      String(saved.id),
+      `Tambah material ${kode} - ${nama}`
+    );
+    return {
+      ...saved,
+      stok_saat_ini: Number(saved.stok_saat_ini || 0),
+      stok_minimum: Number(saved.stok_minimum || 0),
+      harga_satuan_terakhir: Number(saved.harga_satuan_terakhir || 0),
+    } as T;
+  }
+
+  if (url === '/api/material/transaksi' && method === 'POST') {
+    const materialId = String(body.material_id || '');
+    const tipe = body.tipe as MaterialTransaksi['tipe'];
+    const numQty = Number(body.qty || 0);
+    if (currentUser.role === 'supervisor' && tipe !== 'PEMAKAIAN') {
+      throw new Error('Supervisor Lapangan hanya dapat mencatat pemakaian material proyek.');
+    }
+
+    const matTable = await resolveTable(['material', 'material_stok']);
+    const { data: mat, error: matErr } = await sb
+      .from(matTable)
+      .select('*')
+      .eq('id', materialId)
+      .single();
+    if (matErr || !mat || !tipe || numQty <= 0) {
+      throw new Error('Material, jenis transaksi, dan jumlah qty valid wajib diisi.');
+    }
+
+    const currentStock = Number(mat.stok_saat_ini || 0);
+    const unitPrice = Number(body.harga_satuan ?? mat.harga_satuan_terakhir ?? 0);
+    const totalNilai = numQty * unitPrice;
+    const cleanDate = String(body.tanggal || new Date().toISOString().slice(0, 10));
+    const rekeningId = body.rekening_id ? String(body.rekening_id) : '';
+    const trxId = newUuid();
+    let nextStock = currentStock;
+    let nextPrice = Number(mat.harga_satuan_terakhir || 0);
+
+    if (tipe === 'PEMBELIAN') {
+      nextStock = currentStock + numQty;
+      if (unitPrice > 0) nextPrice = unitPrice;
+      if (rekeningId && totalNilai > 0) {
+        await recordSupabaseCashFlow({
+          tanggal: cleanDate,
+          rekening_id: rekeningId,
+          tipe: 'KELUAR',
+          kategori: 'Material',
+          nominal: totalNilai,
+          keterangan: `Pembelian ${numQty} ${mat.satuan} ${mat.nama_material} (${body.pembeli_supplier || 'Supplier'})`,
+          referensi_modul: 'Material',
+          referensi_id: trxId,
+          user: currentUser,
+        });
+      }
+    } else if (tipe === 'PEMAKAIAN') {
+      if (currentStock < numQty) {
+        throw new Error(`Stok ${mat.nama_material} tidak mencukupi (tersedia ${currentStock} ${mat.satuan}).`);
+      }
+      nextStock = currentStock - numQty;
+    } else if (tipe === 'PENJUALAN_SISA') {
+      if (currentStock < numQty) {
+        throw new Error(`Stok ${mat.nama_material} tidak mencukupi untuk penjualan sisa.`);
+      }
+      nextStock = currentStock - numQty;
+      if (rekeningId && totalNilai > 0) {
+        await recordSupabaseCashFlow({
+          tanggal: cleanDate,
+          rekening_id: rekeningId,
+          tipe: 'MASUK',
+          kategori: 'Penjualan Material Sisa',
+          nominal: totalNilai,
+          keterangan: `Penjualan sisa ${numQty} ${mat.satuan} ${mat.nama_material} ke ${body.pembeli_supplier || 'Pembeli'}`,
+          referensi_modul: 'Material',
+          referensi_id: trxId,
+          user: currentUser,
+        });
+      }
+    }
+
+    const updatedMat = await safeUpdateRow(['material', 'material_stok'], 'id', materialId, {
+      stok_saat_ini: nextStock,
+      harga_satuan_terakhir: nextPrice,
+      updated_at: new Date().toISOString(),
+    });
+
+    const savedTrx = await safeInsertRow(['material_transaksi'], {
+      id: trxId,
+      tanggal: cleanDate,
+      material_id: materialId,
+      tipe,
+      qty: numQty,
+      harga_satuan: unitPrice,
+      total_nilai: totalNilai,
+      proyek_jaringan: String(body.proyek_jaringan || '').trim(),
+      pembeli_supplier: String(body.pembeli_supplier || '').trim(),
+      rekening_id: rekeningId || null,
+      keterangan: String(body.keterangan || '').trim(),
+      created_by: toNullableUuid(currentUser.id),
+      created_at: new Date().toISOString(),
+    });
+
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Material',
+      trxId,
+      `${tipe} ${numQty} ${mat.satuan} ${mat.nama_material}`
+    );
+
+    return { trx: savedTrx, material: updatedMat } as T;
+  }
+
+  // 11. MODUL 6: ARMADA & SERVIS
+  if (url === '/api/armada' && method === 'POST') {
+    const kode = String(body.kode_unit || '').trim().toUpperCase();
+    const nama = String(body.nama_unit || '').trim();
+    const jenis = body.jenis as Armada['jenis'];
+    if (!kode || !nama || !jenis) {
+      throw new Error('Kode unit, nama unit, dan jenis wajib diisi.');
+    }
+    const saved = await safeInsertRow(['armada'], {
+      id: newUuid(),
+      kode_unit: kode,
+      nama_unit: nama,
+      jenis,
+      plat_nomor: String(body.plat_nomor || '-').trim(),
+      pemegang: String(body.pemegang || '-').trim(),
+      kondisi: (body.kondisi as Armada['kondisi']) || 'Baik',
+      created_at: new Date().toISOString(),
+    });
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Master Armada',
+      String(saved.id),
+      `Tambah unit ${kode} - ${nama}`
+    );
+    return saved as T;
+  }
+
+  if (url === '/api/servis-armada' && method === 'POST') {
+    const armadaId = String(body.armada_id || '');
+    const jenisServis = String(body.jenis_servis || '').trim();
+    const bengkel = String(body.bengkel_vendor || '').trim();
+    const numBiaya = Number(body.biaya || 0);
+    const rekeningId = body.rekening_id ? String(body.rekening_id) : '';
+    const cleanDate = String(body.tanggal || new Date().toISOString().slice(0, 10));
+
+    const { data: unit, error: unitErr } = await sb
+      .from('armada')
+      .select('*')
+      .eq('id', armadaId)
+      .single();
+    if (unitErr || !unit || !jenisServis || !bengkel || numBiaya < 0) {
+      throw new Error('Unit armada, jenis servis, bengkel, dan biaya wajib diisi.');
+    }
+
+    const srvId = newUuid();
+    if (rekeningId && numBiaya > 0) {
+      await recordSupabaseCashFlow({
+        tanggal: cleanDate,
+        rekening_id: rekeningId,
+        tipe: 'KELUAR',
+        kategori: 'Armada',
+        nominal: numBiaya,
+        keterangan: `Servis ${unit.nama_unit}: ${jenisServis} (${bengkel})`,
+        referensi_modul: 'Armada',
+        referensi_id: srvId,
+        user: currentUser,
+      });
+    }
+
+    if (body.kondisi_terbaru) {
+      await safeUpdateRow(['armada'], 'id', armadaId, {
+        kondisi: String(body.kondisi_terbaru),
+      });
+    }
+
+    const saved = await safeInsertRow(['servis_armada', 'perawatan_armada'], {
+      id: srvId,
+      tanggal: cleanDate,
+      armada_id: armadaId,
+      jenis_servis: jenisServis,
+      bengkel_vendor: bengkel,
+      biaya: numBiaya,
+      keterangan: String(body.keterangan || '').trim(),
+      foto_nota_url: body.foto_nota_url ? String(body.foto_nota_url) : null,
+      rekening_id: rekeningId || null,
+      created_by: toNullableUuid(currentUser.id),
+      created_at: new Date().toISOString(),
+    });
+
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Perawatan Armada',
+      srvId,
+      `Catat servis ${unit.nama_unit} Rp ${numBiaya.toLocaleString('id-ID')}`
+    );
+
+    return {
+      ...saved,
+      nama_unit: String(unit.nama_unit),
+      biaya: Number(saved.biaya || numBiaya),
+    } as T;
+  }
+
+  // 12. MODUL 7: KARYAWAN & PAYROLL
+  if (url === '/api/karyawan' && method === 'POST') {
+    const nik = String(body.nik || '').trim().toUpperCase();
+    const nama = String(body.nama || '').trim();
+    const jabatan = String(body.jabatan || '').trim();
+    const gajiPokok = Number(body.gaji_pokok || 0);
+    if (!nik || !nama || !jabatan || gajiPokok < 0) {
+      throw new Error('NIK, nama, jabatan, dan gaji pokok wajib diisi.');
+    }
+    const saved = await safeInsertRow(['karyawan'], {
+      id: newUuid(),
+      nik,
+      nama,
+      jabatan,
+      divisi: String(body.divisi || 'Operasional Jaringan').trim(),
+      no_hp: String(body.no_hp || '').trim(),
+      gaji_pokok: gajiPokok,
+      status_aktif: true,
+      created_at: new Date().toISOString(),
+    });
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Master Karyawan',
+      String(saved.id),
+      `Tambah karyawan ${nama} (${jabatan})`
+    );
+    return { ...saved, gaji_pokok: Number(saved.gaji_pokok || gajiPokok) } as T;
+  }
+
+  if (url === '/api/payroll/generate-batch' && method === 'POST') {
+    const m = Number(body.bulan);
+    const y = Number(body.tahun);
+    if (!m || !y) throw new Error('Bulan dan tahun wajib diisi.');
+    const [allKar, allPay] = await Promise.all([
+      safeSelectAll(['karyawan']),
+      safeSelectAll(['payroll']),
+    ]);
+    const created: Record<string, unknown>[] = [];
+    for (const kar of allKar.filter((k) => k.status_aktif !== false)) {
+      const exists = allPay.some(
+        (p) => String(p.karyawan_id) === String(kar.id) && Number(p.bulan) === m && Number(p.tahun) === y
+      );
+      if (!exists) {
+        const gp = Number(kar.gaji_pokok || 0);
+        const saved = await safeInsertRow(['payroll'], {
+          id: newUuid(),
+          bulan: m,
+          tahun: y,
+          karyawan_id: String(kar.id),
+          gaji_pokok: gp,
+          lembur: 0,
+          tunjangan: 500000,
+          potongan: 0,
+          total_bersih: gp + 500000,
+          status: 'Draft',
+          created_by: toNullableUuid(currentUser.id),
+          created_at: new Date().toISOString(),
+        });
+        created.push(saved);
+      }
+    }
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Payroll',
+      `batch-${m}-${y}`,
+      `Generate batch gaji periode ${m}/${y} (${created.length} karyawan)`
+    );
+    return { createdCount: created.length, items: created } as T;
+  }
+
+  if (url === '/api/payroll' && method === 'POST') {
+    const bulan = Number(body.bulan);
+    const tahun = Number(body.tahun);
+    const karyawanId = String(body.karyawan_id || '');
+    const { data: kar, error: karErr } = await sb
+      .from('karyawan')
+      .select('*')
+      .eq('id', karyawanId)
+      .single();
+    if (karErr || !kar || !bulan || !tahun) {
+      throw new Error('Karyawan dan periode bulan/tahun wajib diisi.');
+    }
+    const gp = Number(body.gaji_pokok ?? kar.gaji_pokok ?? 0);
+    const lb = Number(body.lembur || 0);
+    const tj = Number(body.tunjangan || 0);
+    const pt = Number(body.potongan || 0);
+    const total = Math.max(0, gp + lb + tj - pt);
+
+    const saved = await safeInsertRow(['payroll'], {
+      id: newUuid(),
+      bulan,
+      tahun,
+      karyawan_id: karyawanId,
+      gaji_pokok: gp,
+      lembur: lb,
+      tunjangan: tj,
+      potongan: pt,
+      total_bersih: total,
+      status: 'Draft',
+      created_by: toNullableUuid(currentUser.id),
+      created_at: new Date().toISOString(),
+    });
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Payroll',
+      String(saved.id),
+      `Buat slip gaji ${kar.nama} (${bulan}/${tahun}) Rp ${total.toLocaleString('id-ID')}`
+    );
+    return {
+      ...saved,
+      nama_karyawan: String(kar.nama),
+      jabatan: String(kar.jabatan),
+      total_bersih: total,
+    } as T;
+  }
+
+  if (url.startsWith('/api/payroll/') && url.endsWith('/workflow') && method === 'PATCH') {
+    const id = url.replace('/api/payroll/', '').replace('/workflow', '');
+    const action = body.action as 'APPROVE' | 'PAY';
+    const rekeningId = body.rekening_id ? String(body.rekening_id) : '';
+
+    const { data: pay, error: payErr } = await sb.from('payroll').select('*').eq('id', id).single();
+    if (payErr || !pay) throw new Error('Data payroll tidak ditemukan.');
+
+    const { data: kar } = await sb
+      .from('karyawan')
+      .select('nama')
+      .eq('id', String(pay.karyawan_id))
+      .maybeSingle();
+    const namaKaryawan = String(kar?.nama || 'Karyawan');
+    const totalBersih = Number(pay.total_bersih || 0);
+
+    if (action === 'APPROVE') {
+      const updated = await safeUpdateRow(['payroll'], 'id', id, { status: 'Disetujui' });
+      await insertAuditLog(
+        currentUser,
+        'APPROVE',
+        'Payroll',
+        id,
+        `Setujui gaji ${namaKaryawan} (${pay.bulan}/${pay.tahun})`
+      );
+      return { ...updated, nama_karyawan: namaKaryawan } as T;
+    }
+
+    if (action === 'PAY') {
+      if (pay.status === 'Dibayar') throw new Error('Gaji ini sudah dibayarkan.');
+      if (!rekeningId) throw new Error('Pilih rekening sumber dana pembayaran gaji.');
+      const now = new Date().toISOString();
+      await recordSupabaseCashFlow({
+        tanggal: now.slice(0, 10),
+        rekening_id: rekeningId,
+        tipe: 'KELUAR',
+        kategori: 'Gaji',
+        nominal: totalBersih,
+        keterangan: `Pembayaran Gaji ${namaKaryawan} (${pay.bulan}/${pay.tahun})`,
+        referensi_modul: 'Payroll',
+        referensi_id: id,
+        user: currentUser,
+      });
+      const updated = await safeUpdateRow(['payroll'], 'id', id, {
+        status: 'Dibayar',
+        rekening_id: rekeningId,
+        dibayar_at: now,
+      });
+      await insertAuditLog(
+        currentUser,
+        'PAY',
+        'Payroll',
+        id,
+        `Bayar gaji ${namaKaryawan} Rp ${totalBersih.toLocaleString('id-ID')}`
+      );
+      return { ...updated, nama_karyawan: namaKaryawan } as T;
+    }
+
+    throw new Error('Aksi payroll tidak valid.');
+  }
+
+  // 13. MODUL 8: PIUTANG
+  if (url === '/api/piutang' && method === 'POST') {
+    const namaPihak = String(body.nama_pihak || '').trim();
+    const nomorInvoice = String(body.nomor_invoice || '').trim();
+    const proyek = String(body.proyek || '').trim();
+    const total = Number(body.total_piutang || 0);
+    const jatuhTempo = String(body.jatuh_tempo || '');
+    if (!namaPihak || !nomorInvoice || !proyek || total <= 0 || !jatuhTempo) {
+      throw new Error('Pihak penagihan, nomor invoice, proyek, nominal, dan tanggal jatuh tempo wajib diisi.');
+    }
+    const saved = await safeInsertRow(['piutang'], {
+      id: newUuid(),
+      tanggal: String(body.tanggal || new Date().toISOString().slice(0, 10)),
+      nama_pihak: namaPihak,
+      nomor_invoice: nomorInvoice,
+      proyek,
+      total_piutang: total,
+      terbayar: 0,
+      sisa_piutang: total,
+      jatuh_tempo: jatuhTempo,
+      status: 'Belum Lunas',
+      keterangan: String(body.keterangan || '').trim(),
+      created_by: toNullableUuid(currentUser.id),
+      created_at: new Date().toISOString(),
+    });
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Piutang',
+      String(saved.id),
+      `Catat piutang ${nomorInvoice} (${namaPihak}) Rp ${total.toLocaleString('id-ID')}`
+    );
+    return {
+      ...saved,
+      total_piutang: Number(saved.total_piutang || total),
+      terbayar: Number(saved.terbayar || 0),
+      sisa_piutang: Number(saved.sisa_piutang || total),
+    } as T;
+  }
+
+  if (url.startsWith('/api/piutang/') && url.endsWith('/bayar') && method === 'POST') {
+    const id = url.replace('/api/piutang/', '').replace('/bayar', '');
+    const bayar = Number(body.nominal_bayar || 0);
+    const rekeningId = String(body.rekening_id || '');
+    const cleanDate = String(body.tanggal || new Date().toISOString().slice(0, 10));
+    const ket = body.keterangan ? String(body.keterangan).trim() : '';
+
+    const { data: piu, error: piuErr } = await sb.from('piutang').select('*').eq('id', id).single();
+    if (piuErr || !piu) throw new Error('Data piutang tidak ditemukan.');
+
+    const sisa = Number(piu.sisa_piutang || 0);
+    const totalPiutang = Number(piu.total_piutang || 0);
+    const terbayarLama = Number(piu.terbayar || 0);
+    if (bayar <= 0 || bayar > sisa || !rekeningId) {
+      throw new Error('Nominal bayar tidak valid atau melebihi sisa piutang, dan rekening wajib dipilih.');
+    }
+
+    await recordSupabaseCashFlow({
+      tanggal: cleanDate,
+      rekening_id: rekeningId,
+      tipe: 'MASUK',
+      kategori: 'Pelunasan Piutang',
+      nominal: bayar,
+      keterangan: `Pembayaran ${piu.nomor_invoice} - ${piu.nama_pihak}${ket ? ` (${ket})` : ''}`,
+      referensi_modul: 'Piutang',
+      referensi_id: id,
+      user: currentUser,
+    });
+
+    const nextTerbayar = terbayarLama + bayar;
+    const nextSisa = Math.max(0, totalPiutang - nextTerbayar);
+    const nextStatus = nextSisa === 0 ? 'Lunas' : 'Lunas Sebagian';
+
+    const updated = await safeUpdateRow(['piutang'], 'id', id, {
+      terbayar: nextTerbayar,
+      sisa_piutang: nextSisa,
+      status: nextStatus,
+    });
+
+    await insertAuditLog(
+      currentUser,
+      'PAY',
+      'Piutang',
+      id,
+      `Terima pembayaran piutang ${piu.nomor_invoice} sebesar Rp ${bayar.toLocaleString('id-ID')} (Status: ${nextStatus})`
+    );
+    return {
+      ...updated,
+      total_piutang: totalPiutang,
+      terbayar: nextTerbayar,
+      sisa_piutang: nextSisa,
+    } as T;
+  }
+
+  // 14. MODUL 9 & 10: PROFIL, ABSENSI GEOFENCING & KINERJA
+  if (url === '/api/profil/foto' && method === 'POST') {
+    const cleanUrl = String(body.foto_profil_url || '').trim();
+    if (!cleanUrl) throw new Error('URL foto profil tidak valid.');
+    if (isUuid(currentUser.id)) {
+      await safeUpdateRow(['profiles'], 'id', currentUser.id, { foto_profil_url: cleanUrl });
+    }
+    const updatedUser: UserProfile = { ...currentUser, foto_profil_url: cleanUrl };
+    rememberActiveUser(updatedUser, options?.token);
+    await insertAuditLog(
+      updatedUser,
+      'UPDATE',
+      'Profil Karyawan',
+      updatedUser.id,
+      `Memperbarui foto profil ${updatedUser.nama_lengkap}`
+    );
+    return { user: toSafeClientUser(updatedUser) } as T;
+  }
+
+  if (url === '/api/absensi/check-in' && method === 'POST') {
+    const karId = await ensureSupabaseLinkedKaryawan(currentUser);
+    const cfgRows = await safeSelectAll(['pengaturan_absensi']);
+    const cfg: PengaturanAbsensi = cfgRows[0]
+      ? {
+          jam_masuk: String(cfgRows[0].jam_masuk || '08:00'),
+          toleransi_terlambat_menit: Number(cfgRows[0].toleransi_terlambat_menit ?? 15),
+          jam_pulang: String(cfgRows[0].jam_pulang || '17:00'),
+          nama_lokasi: String(cfgRows[0].nama_lokasi || 'Kantor Pusat PT SMSI'),
+          latitude: Number(cfgRows[0].latitude ?? -6.178306),
+          longitude: Number(cfgRows[0].longitude ?? 106.631889),
+          radius_meter: Number(cfgRows[0].radius_meter ?? 150),
+          updated_at: String(cfgRows[0].updated_at || new Date().toISOString()),
+        }
+      : DEFAULT_PENGATURAN_ABSENSI;
+
+    const useSim = Boolean(body.mode_simulasi);
+    const lat = useSim ? cfg.latitude : Number(body.latitude);
+    const lng = useSim ? cfg.longitude : Number(body.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      throw new Error('Koordinat GPS tidak valid. Aktifkan lokasi perangkat atau Mode Simulasi.');
+    }
+    const jarakMeter = useSim
+      ? 0
+      : calculateHaversineDistanceMeters(lat, lng, cfg.latitude, cfg.longitude);
+    if (!useSim && jarakMeter > cfg.radius_meter) {
+      throw new Error(
+        `Di luar jangkauan geofencing! Jarak Anda ${jarakMeter} meter dari ${cfg.nama_lokasi} (maksimal ${cfg.radius_meter} meter).`
+      );
+    }
+
+    const { tanggal, jam, totalMinutes } = getWibNow();
+    const absTable = await resolveTable(['absensi', 'absensi_karyawan']);
+    const { data: existingToday } = await sb
+      .from(absTable)
+      .select('*')
+      .eq('karyawan_id', karId)
+      .eq('tanggal', tanggal)
+      .maybeSingle();
+
+    if (existingToday?.jam_masuk) {
+      throw new Error(`Anda sudah melakukan Absen Masuk hari ini pada pukul ${existingToday.jam_masuk}.`);
+    }
+
+    const batasMinutes =
+      parseTimeToMinutes(cfg.jam_masuk) + Number(cfg.toleransi_terlambat_menit || 0);
+    const statusMasuk = totalMinutes <= batasMinutes ? 'Tepat Waktu' : 'Terlambat';
+
+    const saved = await safeInsertRow(['absensi', 'absensi_karyawan'], {
+      id: newUuid(),
+      tanggal,
+      karyawan_id: karId,
+      user_id: toNullableUuid(currentUser.id),
+      jam_masuk: jam,
+      lat_masuk: lat,
+      lng_masuk: lng,
+      jarak_masuk_meter: jarakMeter,
+      mode_simulasi: useSim,
+      status_masuk: statusMasuk,
+      created_at: new Date().toISOString(),
+    });
+
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Absensi GPS',
+      String(saved.id),
+      `Absen Masuk ${currentUser.nama_lengkap} pukul ${jam} WIB (${statusMasuk}, jarak ${jarakMeter}m${useSim ? ' [Simulasi]' : ''})`
+    );
+    return { ...saved, nama_karyawan: currentUser.nama_lengkap } as T;
+  }
+
+  if (url === '/api/absensi/check-out' && method === 'POST') {
+    const karId = await ensureSupabaseLinkedKaryawan(currentUser);
+    const cfgRows = await safeSelectAll(['pengaturan_absensi']);
+    const cfg: PengaturanAbsensi = cfgRows[0]
+      ? {
+          jam_masuk: String(cfgRows[0].jam_masuk || '08:00'),
+          toleransi_terlambat_menit: Number(cfgRows[0].toleransi_terlambat_menit ?? 15),
+          jam_pulang: String(cfgRows[0].jam_pulang || '17:00'),
+          nama_lokasi: String(cfgRows[0].nama_lokasi || 'Kantor Pusat PT SMSI'),
+          latitude: Number(cfgRows[0].latitude ?? -6.178306),
+          longitude: Number(cfgRows[0].longitude ?? 106.631889),
+          radius_meter: Number(cfgRows[0].radius_meter ?? 150),
+          updated_at: String(cfgRows[0].updated_at || new Date().toISOString()),
+        }
+      : DEFAULT_PENGATURAN_ABSENSI;
+
+    const { tanggal, jam } = getWibNow();
+    const absTable = await resolveTable(['absensi', 'absensi_karyawan']);
+    const { data: existingToday } = await sb
+      .from(absTable)
+      .select('*')
+      .eq('karyawan_id', karId)
+      .eq('tanggal', tanggal)
+      .maybeSingle();
+
+    if (!existingToday || !existingToday.jam_masuk) {
+      throw new Error('Anda belum melakukan Absen Masuk hari ini.');
+    }
+    if (existingToday.jam_pulang) {
+      throw new Error(`Anda sudah melakukan Absen Pulang hari ini pada pukul ${existingToday.jam_pulang}.`);
+    }
+
+    const useSim = Boolean(body.mode_simulasi);
+    const lat = useSim ? cfg.latitude : Number(body.latitude);
+    const lng = useSim ? cfg.longitude : Number(body.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      throw new Error('Koordinat GPS tidak valid. Aktifkan lokasi perangkat atau Mode Simulasi.');
+    }
+    const jarakMeter = useSim
+      ? 0
+      : calculateHaversineDistanceMeters(lat, lng, cfg.latitude, cfg.longitude);
+    if (!useSim && jarakMeter > cfg.radius_meter) {
+      throw new Error(
+        `Di luar jangkauan geofencing! Jarak Anda ${jarakMeter} meter dari ${cfg.nama_lokasi} (maksimal ${cfg.radius_meter} meter).`
+      );
+    }
+
+    const updated = await safeUpdateRow(['absensi', 'absensi_karyawan'], 'id', String(existingToday.id), {
+      jam_pulang: jam,
+      lat_pulang: lat,
+      lng_pulang: lng,
+      jarak_pulang_meter: jarakMeter,
+    });
+    await insertAuditLog(
+      currentUser,
+      'UPDATE',
+      'Absensi GPS',
+      String(existingToday.id),
+      `Absen Pulang ${currentUser.nama_lengkap} pukul ${jam} WIB (jarak ${jarakMeter}m${useSim ? ' [Simulasi]' : ''})`
+    );
+    return { ...updated, nama_karyawan: currentUser.nama_lengkap } as T;
+  }
+
+  if (url === '/api/pengaturan-absensi' && method === 'PUT') {
+    const jamMasuk = String(body.jam_masuk || '');
+    const jamPulang = String(body.jam_pulang || '');
+    const tol = Number(body.toleransi_terlambat_menit);
+    const namaLokasi = String(body.nama_lokasi || '').trim();
+    const lat = Number(body.latitude);
+    const lng = Number(body.longitude);
+    const rad = Number(body.radius_meter);
+
+    if (!/^\d{2}:\d{2}$/.test(jamMasuk) || !/^\d{2}:\d{2}$/.test(jamPulang)) {
+      throw new Error('Format Jam Masuk dan Jam Pulang harus JJ:MM (contoh 08:00).');
+    }
+    if (!Number.isFinite(tol) || tol < 0 || tol > 180) {
+      throw new Error('Toleransi keterlambatan harus antara 0 hingga 180 menit.');
+    }
+    if (!namaLokasi || !Number.isFinite(lat) || !Number.isFinite(lng) || !Number.isFinite(rad) || rad < 10) {
+      throw new Error('Nama lokasi, latitude, longitude, dan radius minimal 10 meter wajib valid.');
+    }
+
+    const saved = await safeUpsertRow(
+      ['pengaturan_absensi'],
+      {
+        id: 'default',
+        jam_masuk: jamMasuk,
+        toleransi_terlambat_menit: Math.round(tol),
+        jam_pulang: jamPulang,
+        nama_lokasi: namaLokasi,
+        latitude: lat,
+        longitude: lng,
+        radius_meter: Math.round(rad),
+        updated_at: new Date().toISOString(),
+        updated_by: currentUser.nama_lengkap,
+      },
+      'id'
+    );
+
+    await insertAuditLog(
+      currentUser,
+      'UPDATE',
+      'Pengaturan Absensi & Geofencing',
+      'pengaturan-absensi',
+      `Perbarui jam masuk ${jamMasuk}, pulang ${jamPulang}, radius ${Math.round(rad)}m di ${namaLokasi}`
+    );
+    return saved as T;
+  }
+
+  if (url.startsWith('/api/kinerja-karyawan/') && method === 'PUT') {
+    const karyawanId = url.replace('/api/kinerja-karyawan/', '');
+    const prod = Number(body.skor_produktivitas);
+    const k3 = Number(body.skor_k3_nota);
+    if (!Number.isFinite(prod) || prod < 0 || prod > 100 || !Number.isFinite(k3) || k3 < 0 || k3 > 100) {
+      throw new Error('Skor Produktivitas dan Kepatuhan K3 harus bernilai 0 sampai 100.');
+    }
+    const { data: kar } = await sb
+      .from('karyawan')
+      .select('id, nama')
+      .eq('id', karyawanId)
+      .maybeSingle();
+    if (!kar) throw new Error('Data karyawan tidak ditemukan.');
+
+    const saved = await safeUpsertRow(
+      ['kinerja_karyawan'],
+      {
+        karyawan_id: karyawanId,
+        skor_produktivitas: prod,
+        skor_k3_nota: k3,
+        catatan_penilai: String(body.catatan_penilai || '').trim(),
+        updated_at: new Date().toISOString(),
+        updated_by: currentUser.nama_lengkap,
+      },
+      'karyawan_id'
+    );
+    await insertAuditLog(
+      currentUser,
+      'UPDATE',
+      'Kinerja Karyawan',
+      karyawanId,
+      `Perbarui skor kinerja ${String(kar.nama)} (Produktivitas: ${prod}%, K3 & Nota: ${k3}%)`
+    );
+    return saved as T;
+  }
+
+  throw new Error(`Endpoint ${method} ${url} tidak didukung pada sinkronisasi Supabase.`);
+}

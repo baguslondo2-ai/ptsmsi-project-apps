@@ -14,7 +14,17 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   jabatan TEXT NOT NULL DEFAULT '',
   status_akun TEXT NOT NULL DEFAULT 'Aktif' CHECK (status_akun IN ('Aktif', 'Nonaktif', 'Pending', 'Ditolak')),
   foto_profil_url TEXT,
+  password_plain TEXT DEFAULT 'Smsi2026!',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.profiles
+ADD COLUMN IF NOT EXISTS password_plain TEXT DEFAULT 'Smsi2026!';
+
+CREATE TABLE IF NOT EXISTS public.rbac_settings (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  permissions JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS public.rekening (

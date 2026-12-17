@@ -138,7 +138,7 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
       {/* Toolbar Aksi */}
       <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs font-bold text-slate-600">
+          <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
             {data.armada.length} unit terdaftar · {data.servis_armada.length} riwayat perawatan
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -148,7 +148,7 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
                 onClick={() => setShowAddUnit((s) => !s)}
                 className="btn-neu min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
-                <Car className="w-4 h-4 text-[#8B0000] shrink-0" />
+                <Car className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
                 <span>Tambah Unit</span>
               </button>
             )}
@@ -168,63 +168,63 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
       {showAddUnit && canAddUnit && (
         <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleAddUnit} className="neu-surface p-5 space-y-4">
-            <h3 className="text-sm font-bold text-slate-900">Tambah Kendaraan / Alat Kerja Baru</h3>
+            <h3 className="text-sm font-bold text-slate-900 dark:text-slate-50">Tambah Kendaraan / Alat Kerja Baru</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Kode Unit</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Kode Unit</label>
                 <input
                   type="text"
                   required
                   value={kodeUnit}
                   onChange={(e) => setKodeUnit(e.target.value)}
                   placeholder="ARM-03 / ALT-02"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nama Kendaraan / Alat</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama Kendaraan / Alat</label>
                 <input
                   type="text"
                   required
                   value={namaUnit}
                   onChange={(e) => setNamaUnit(e.target.value)}
                   placeholder="Truk Skylift 14m / Earth Tester"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Kategori Unit</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Kategori Unit</label>
                 <select
                   value={jenisUnit}
                   onChange={(e) => setJenisUnit(e.target.value as 'Kendaraan Operasional' | 'Alat Kerja Jaringan')}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 >
                   <option value="Kendaraan Operasional">Kendaraan Operasional</option>
                   <option value="Alat Kerja Jaringan">Alat Kerja Jaringan</option>
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Nomor Polisi / Seri</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nomor Polisi / Seri</label>
                 <input
                   type="text"
                   value={platNomor}
                   onChange={(e) => setPlatNomor(e.target.value)}
                   placeholder="B 9901 SMS"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Penanggung Jawab</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Penanggung Jawab</label>
                 <input
                   type="text"
                   value={pemegang}
                   onChange={(e) => setPemegang(e.target.value)}
                   placeholder="Nama driver / teknisi"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
             </div>
-            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+            {error && <p className="text-xs font-semibold text-red-700 dark:text-rose-400">{error}</p>}
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowAddUnit(false)} className="btn-neu px-4 py-2 text-xs font-bold cursor-pointer">
                 Batal
@@ -241,25 +241,25 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
       {showAddServis && (
         <BentoCard className="maroon-frame-3d">
           <form onSubmit={handleAddServis} className="neu-surface p-5 space-y-4">
-            <h3 className="text-base font-bold text-slate-900">Catat Riwayat Servis &amp; Nota Bengkel</h3>
+            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Catat Riwayat Servis &amp; Nota Bengkel</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Tanggal Servis</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tanggal Servis</label>
                 <input
                   type="date"
                   required
                   value={srvTanggal}
                   onChange={(e) => setSrvTanggal(e.target.value)}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Pilih Unit Armada / Alat</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Pilih Unit Armada / Alat</label>
                 <select
                   required
                   value={srvArmadaId}
                   onChange={(e) => setSrvArmadaId(e.target.value)}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 >
                   {data.armada.map((a) => (
                     <option key={a.id} value={a.id}>
@@ -269,29 +269,29 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
                 </select>
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Jenis Servis / Perbaikan</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Jenis Servis / Perbaikan</label>
                 <input
                   type="text"
                   required
                   value={srvJenis}
                   onChange={(e) => setSrvJenis(e.target.value)}
                   placeholder="Ganti oli & servis rem"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Bengkel / Vendor</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Bengkel / Vendor</label>
                 <input
                   type="text"
                   required
                   value={srvBengkel}
                   onChange={(e) => setSrvBengkel(e.target.value)}
                   placeholder="Auto2000 / Bengkel Resmi"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Biaya (Rp)</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Biaya (Rp)</label>
                 <input
                   type="number"
                   min={0}
@@ -299,15 +299,15 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
                   value={srvBiaya}
                   onChange={(e) => setSrvBiaya(e.target.value)}
                   placeholder="850000"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Update Kondisi Unit</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Update Kondisi Unit</label>
                 <select
                   value={srvKondisi}
                   onChange={(e) => setSrvKondisi(e.target.value as 'Baik' | 'Perlu Servis' | 'Dalam Perbaikan')}
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                 >
                   <option value="Baik">Baik (Siap Operasi)</option>
                   <option value="Perlu Servis">Perlu Servis Lanjutan</option>
@@ -317,11 +317,11 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
 
               {user.role !== 'supervisor' && (
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-slate-600">Rekening Pembayaran</label>
+                  <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Rekening Pembayaran</label>
                   <select
                     value={srvRekeningId}
                     onChange={(e) => setSrvRekeningId(e.target.value)}
-                    className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                    className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
                   >
                     <option value="">Catat Saja (Tanpa Potong Kas)</option>
                     {data.rekening.map((r) => (
@@ -334,13 +334,13 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
               )}
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600">Keterangan Tambahan</label>
+                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Keterangan Tambahan</label>
                 <input
                   type="text"
                   value={srvKet}
                   onChange={(e) => setSrvKet(e.target.value)}
                   placeholder="Detail suku cadang..."
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
                 />
               </div>
 
@@ -354,7 +354,7 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
               </div>
             </div>
 
-            {error && <p className="text-xs font-semibold text-red-700">{error}</p>}
+            {error && <p className="text-xs font-semibold text-red-700 dark:text-rose-400">{error}</p>}
 
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowAddServis(false)} className="btn-neu px-4 py-2 text-xs font-bold cursor-pointer">
@@ -374,18 +374,18 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
         <div className="neu-surface p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
                 Rekap Unit &amp; Biaya Perawatan · {NAMA_BULAN[bulan - 1]} {tahun}
               </h3>
-              <p className="text-xs text-slate-500">Status kesiapan armada &amp; total biaya servis bulan ini</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">Status kesiapan armada &amp; total biaya servis bulan ini</p>
             </div>
             <div className="neu-inset px-3.5 py-2 flex items-center gap-2 self-start">
-              <select value={bulan} onChange={(e) => setBulan(Number(e.target.value))} className="bg-transparent text-xs font-bold outline-none">
+              <select value={bulan} onChange={(e) => setBulan(Number(e.target.value))} className="bg-transparent text-xs font-bold outline-none dark:text-slate-100">
                 {NAMA_BULAN.map((n, i) => (
                   <option key={n} value={i + 1}>{n}</option>
                 ))}
               </select>
-              <select value={tahun} onChange={(e) => setTahun(Number(e.target.value))} className="bg-transparent text-xs font-bold font-mono-num outline-none">
+              <select value={tahun} onChange={(e) => setTahun(Number(e.target.value))} className="bg-transparent text-xs font-bold font-mono-num outline-none dark:text-slate-100">
                 {[tahun - 1, tahun, tahun + 1].map((y) => (
                   <option key={y} value={y}>{y}</option>
                 ))}
@@ -399,23 +399,23 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
                 <div className="neu-surface-sm h-full p-4 flex flex-col justify-between gap-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="text-[11px] font-mono-num font-bold text-[#8B0000]">
+                      <p className="text-[11px] font-mono-num font-bold text-[#8B0000] dark:text-rose-400">
                         {unit.kode_unit} · {unit.plat_nomor}
                       </p>
-                      <p className="text-sm font-bold text-slate-900">{unit.nama_unit}</p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-sm font-bold text-slate-900 dark:text-slate-50">{unit.nama_unit}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
                         {unit.jenis} · Pemegang: {unit.pemegang}
                       </p>
                     </div>
-                    <Wrench className="w-4 h-4 text-slate-400 shrink-0" />
+                    <Wrench className="w-4 h-4 text-slate-400 dark:text-slate-500 shrink-0" />
                   </div>
-                  <div className="pt-2 border-t border-slate-300/60 flex items-center justify-between">
+                  <div className="pt-2 border-t border-slate-300/60 dark:border-rose-900/45 flex items-center justify-between">
                     <StatusLabel status={unit.kondisi} />
                     <div className="text-right">
-                      <p className="text-xs font-extrabold text-slate-900 font-mono-num">
+                      <p className="text-xs font-extrabold text-slate-900 dark:text-slate-50 font-mono-num">
                         {formatRupiah(totalBiaya)}
                       </p>
-                      <p className="text-[10px] text-slate-500">{count}x servis bulan ini</p>
+                      <p className="text-[10px] text-slate-500 dark:text-slate-400">{count}x servis bulan ini</p>
                     </div>
                   </div>
                 </div>
@@ -428,21 +428,21 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
       {/* Riwayat Servis */}
       <BentoCard className="maroon-frame-3d">
         <div className="neu-surface p-5 space-y-4">
-          <h3 className="text-base font-bold text-slate-900">Riwayat Servis &amp; Perawatan</h3>
-          <div className="divide-y divide-slate-300/50">
+          <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Riwayat Servis &amp; Perawatan</h3>
+          <div className="divide-y divide-slate-300/50 dark:divide-rose-900/35">
             {data.servis_armada.map((srv) => (
               <div key={srv.id} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-0.5">
-                  <p className="text-xs text-slate-500 font-mono-num">
-                    {formatTanggal(srv.tanggal)} · <span className="font-sans font-semibold text-slate-700">{srv.bengkel_vendor}</span>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono-num">
+                    {formatTanggal(srv.tanggal)} · <span className="font-sans font-semibold text-slate-700 dark:text-slate-200">{srv.bengkel_vendor}</span>
                   </p>
-                  <p className="text-sm font-bold text-slate-900">
+                  <p className="text-sm font-bold text-slate-900 dark:text-slate-50">
                     {srv.nama_unit} — {srv.jenis_servis}
                   </p>
-                  {srv.keterangan && <p className="text-xs text-slate-600">{srv.keterangan}</p>}
+                  {srv.keterangan && <p className="text-xs text-slate-600 dark:text-slate-300">{srv.keterangan}</p>}
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-base font-extrabold text-[#8B0000] font-mono-num">
+                  <span className="text-base font-extrabold text-[#8B0000] dark:text-rose-400 font-mono-num">
                     {formatRupiah(srv.biaya)}
                   </span>
                   {srv.foto_nota_url && (
@@ -469,7 +469,7 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
         >
           <div className="neu-surface p-4 max-w-lg w-full space-y-3" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-900">Nota Bengkel / Perawatan</h4>
+              <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50">Nota Bengkel / Perawatan</h4>
               <button type="button" onClick={() => setNotaPreview(null)} className="btn-neu p-2">
                 <X className="w-4 h-4" />
               </button>
