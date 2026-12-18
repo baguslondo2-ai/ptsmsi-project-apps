@@ -242,23 +242,61 @@ export default function App() {
     const client = supabase;
     if (!isSupabaseConfigured || !client || !token || !user) return;
     let timer: number | undefined;
+    const triggerRefresh = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        fetchData(token);
+      }, 300);
+    };
+
     const channel = client
       .channel('ptsmsi-cloud-sync')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public' },
-        () => {
-          window.clearTimeout(timer);
-          timer = window.setTimeout(() => {
-            fetchData(token);
-          }, 400);
+      .on('postgres_changes', { event: '*', schema: 'public' }, triggerRefresh)
+      .subscribe();
+
+    const profilesChannel = client
+      .channel('profiles-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, async () => {
+        triggerRefresh();
+        try {
+          const { data: liveProfile } = await client
+            .from('profiles')
+            .select('*')
+            .eq('id', user.id)
+            .maybeSingle();
+          if (liveProfile) {
+            const nextStatus = String(liveProfile.status_akun || 'Aktif').trim().toLowerCase();
+            if (nextStatus !== 'aktif') {
+              setTransitionStage('idle');
+              setToken(null);
+              setUser(null);
+              setData(null);
+              return;
+            }
+            setUser((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    email: String(liveProfile.email || prev.email),
+                    nama_lengkap: String(liveProfile.nama_lengkap || prev.nama_lengkap),
+                    role: (liveProfile.role as UserRole) || prev.role,
+                    jabatan: String(liveProfile.jabatan || prev.jabatan),
+                    status_akun: 'Aktif',
+                  }
+                : prev
+            );
+          }
+        } catch {
+          // Abaikan kesalahan refresh profil parsial
         }
-      )
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rbac_settings' }, triggerRefresh)
       .subscribe();
 
     return () => {
       window.clearTimeout(timer);
       client.removeChannel(channel);
+      client.removeChannel(profilesChannel);
     };
   }, [token, user, fetchData]);
 

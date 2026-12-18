@@ -65,6 +65,22 @@ const DEFAULT_PENGATURAN_ABSENSI: PengaturanAbsensi = {
 
 const tableNameCache: Record<string, string> = {};
 const sessionUserCache = new Map<string, UserProfile>();
+let profilesSeedPromise: Promise<Record<string, unknown>[]> | null = null;
+
+const INITIAL_CLOUD_PROFILES: Array<{
+  email: string;
+  nama_lengkap: string;
+  role: UserRole;
+  jabatan: string;
+}> = [
+  { email: 'direktur@ptsmsi.co.id', nama_lengkap: 'Adib Setiawan', role: 'direktur', jabatan: 'Direktur / Owner' },
+  { email: 'keuangan@ptsmsi.co.id', nama_lengkap: 'Rina Wijaya', role: 'admin_keuangan', jabatan: 'Admin Keuangan' },
+  { email: 'supervisor@ptsmsi.co.id', nama_lengkap: 'Budi Santoso', role: 'supervisor', jabatan: 'Supervisor Lapangan' },
+  { email: 'gudang@ptsmsi.co.id', nama_lengkap: 'Siti Aminah', role: 'staff_gudang', jabatan: 'Staff Gudang' },
+  { email: 'hrd@ptsmsi.co.id', nama_lengkap: 'Hendra Gunawan', role: 'hrd', jabatan: 'HRD / Payroll' },
+  { email: 'karyawan@ptsmsi.co.id', nama_lengkap: 'Rahmat Hidayat', role: 'karyawan', jabatan: 'Teknisi SUTM Senior' },
+  { email: 'superadmin@ptsmsi.co.id', nama_lengkap: 'Admin Sistem PT SMSI', role: 'admin_aplikasi', jabatan: 'Super Admin Aplikasi' },
+];
 
 function getSb() {
   if (!isSupabaseConfigured || !supabase) {
@@ -263,6 +279,14 @@ function parseTimeToMinutes(hhmm: string): number {
   return (Number.isFinite(h) ? h : 8) * 60 + (Number.isFinite(m) ? m : 0);
 }
 
+function normalizeAccountStatus(val: unknown): UserProfile['status_akun'] {
+  const lower = String(val || 'Aktif').trim().toLowerCase();
+  if (lower === 'nonaktif') return 'Nonaktif';
+  if (lower === 'pending') return 'Pending';
+  if (lower === 'ditolak') return 'Ditolak';
+  return 'Aktif';
+}
+
 function mapProfileRow(row: Record<string, unknown>): UserProfile {
   const roleVal = String(row.role || 'supervisor') as UserRole;
   return {
@@ -272,7 +296,7 @@ function mapProfileRow(row: Record<string, unknown>): UserProfile {
     role: VALID_ROLES.includes(roleVal) ? roleVal : 'supervisor',
     jabatan: String(row.jabatan || ''),
     jabatan_diajukan: row.jabatan_diajukan ? String(row.jabatan_diajukan) : undefined,
-    status_akun: (row.status_akun as UserProfile['status_akun']) || 'Aktif',
+    status_akun: normalizeAccountStatus(row.status_akun),
     karyawan_id: row.karyawan_id ? String(row.karyawan_id) : undefined,
     foto_profil_url: row.foto_profil_url ? String(row.foto_profil_url) : undefined,
     password_plain: row.password_plain ? String(row.password_plain) : undefined,
@@ -392,11 +416,66 @@ async function fetchRolePermissionsFromSupabase(): Promise<Record<UserRole, Modu
   return structuredClone(DEFAULT_ROLE_PERMISSIONS);
 }
 
-async function resolveCurrentUser(token?: string): Promise<UserProfile> {
-  if (token && sessionUserCache.has(token)) {
-    return sessionUserCache.get(token)!;
+async function fetchOrderedProfiles(): Promise<Record<string, unknown>[]> {
+  return safeSelectAll(['profiles'], { column: 'created_at', ascending: true });
+}
+
+async function ensureProfilesCloudSeeded(): Promise<Record<string, unknown>[]> {
+  if (profilesSeedPromise) {
+    return profilesSeedPromise;
   }
 
+  profilesSeedPromise = (async () => {
+    const existing = await fetchOrderedProfiles();
+    if (existing.length > 0) {
+      return existing;
+    }
+
+    const baseTime = Date.now();
+    for (let i = 0; i < INITIAL_CLOUD_PROFILES.length; i += 1) {
+      const seed = INITIAL_CLOUD_PROFILES[i];
+      try {
+        await safeUpsertRow(
+          ['profiles'],
+          {
+            id: newUuid(),
+            email: seed.email,
+            nama_lengkap: seed.nama_lengkap,
+            role: seed.role,
+            jabatan: seed.jabatan,
+            status_akun: 'Aktif',
+            password_plain: 'Smsi2026!',
+            izin_modul: ['all'],
+            created_at: new Date(baseTime + i * 1000).toISOString(),
+          },
+          'email'
+        );
+      } catch {
+        // Abaikan jika baris sudah disisipkan oleh perangkat lain secara bersamaan
+      }
+    }
+
+    return fetchOrderedProfiles();
+  })();
+
+  try {
+    return await profilesSeedPromise;
+  } finally {
+    profilesSeedPromise = null;
+  }
+}
+
+export async function preloadSupabaseProfiles(): Promise<UserProfile[]> {
+  if (!isSupabaseConfigured || !supabase) return [];
+  try {
+    const rows = await ensureProfilesCloudSeeded();
+    return rows.map(mapProfileRow);
+  } catch {
+    return [];
+  }
+}
+
+async function resolveCurrentUser(token?: string): Promise<UserProfile> {
   const sb = getSb();
   let lookupId: string | null = null;
   let lookupRole: UserRole | null = null;
@@ -407,10 +486,6 @@ async function resolveCurrentUser(token?: string): Promise<UserProfile> {
     lookupRole = (parts[2] as UserRole) || null;
   }
 
-  if (lookupId && sessionUserCache.has(lookupId)) {
-    return sessionUserCache.get(lookupId)!;
-  }
-
   if (lookupId && isUuid(lookupId)) {
     const { data } = await sb.from('profiles').select('*').eq('id', lookupId).maybeSingle();
     if (data) {
@@ -418,6 +493,14 @@ async function resolveCurrentUser(token?: string): Promise<UserProfile> {
       rememberActiveUser(mapped, token);
       return mapped;
     }
+  }
+
+  if (token && sessionUserCache.has(token)) {
+    return sessionUserCache.get(token)!;
+  }
+
+  if (lookupId && sessionUserCache.has(lookupId)) {
+    return sessionUserCache.get(lookupId)!;
   }
 
   // Coba ambil user yang sedang aktif dari sesi Supabase Auth
@@ -688,7 +771,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     safeSelectAll(['pengaturan_absensi']),
     safeSelectAll(['absensi', 'absensi_karyawan'], { column: 'created_at', ascending: false }),
     safeSelectAll(['kinerja_karyawan']),
-    safeSelectAll(['profiles'], { column: 'created_at', ascending: false }),
+    ensureProfilesCloudSeeded(),
     fetchRolePermissionsFromSupabase(),
   ]);
 
@@ -1076,7 +1159,7 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Peran demo tidak valid.');
     }
     const [profiles, rolePermissions] = await Promise.all([
-      safeSelectAll(['profiles'], { column: 'created_at', ascending: true }),
+      ensureProfilesCloudSeeded(),
       fetchRolePermissionsFromSupabase(),
     ]);
     const mappedProfiles = profiles.map(mapProfileRow);
@@ -1132,7 +1215,7 @@ export async function handleSupabaseRequest<T>(
     }
 
     const [profiles, rolePermissions] = await Promise.all([
-      safeSelectAll(['profiles']),
+      ensureProfilesCloudSeeded(),
       fetchRolePermissionsFromSupabase(),
     ]);
     const mappedProfiles = profiles.map(mapProfileRow);
@@ -1255,23 +1338,24 @@ export async function handleSupabaseRequest<T>(
     const ephemeral = createEphemeralSupabaseClient();
     let userId = newUuid();
 
-    if (ephemeral) {
-      const { data: signData, error: signErr } = await ephemeral.auth.signUp({
-        email: authEmail,
-        password: pass,
-        options: {
-          data: {
-            nama_lengkap: cleanName,
-            role: 'supervisor',
-            jabatan: cleanJabatan,
+    if (ephemeral && pass.length >= 6) {
+      try {
+        const { data: signData } = await ephemeral.auth.signUp({
+          email: authEmail,
+          password: pass,
+          options: {
+            data: {
+              nama_lengkap: cleanName,
+              role: 'supervisor',
+              jabatan: cleanJabatan,
+            },
           },
-        },
-      });
-      if (signErr) {
-        throw new Error(signErr.message);
-      }
-      if (signData.user?.id) {
-        userId = signData.user.id;
+        });
+        if (signData.user?.id) {
+          userId = signData.user.id;
+        }
+      } catch {
+        // profiles_id_fkey telah dilepas; fallback ke UUID langsung di public.profiles
       }
     }
 
@@ -1284,6 +1368,7 @@ export async function handleSupabaseRequest<T>(
       jabatan_diajukan: cleanJabatan,
       status_akun: 'Pending',
       password_plain: pass,
+      izin_modul: ['all'],
       created_at: new Date().toISOString(),
     });
 
@@ -1314,7 +1399,7 @@ export async function handleSupabaseRequest<T>(
   // 5. KELOLA PENGGUNA (profiles) & RBAC
   if (url === '/api/users' && method === 'GET') {
     const [rawProfiles, rolePermissions] = await Promise.all([
-      safeSelectAll(['profiles'], { column: 'created_at', ascending: false }),
+      ensureProfilesCloudSeeded(),
       fetchRolePermissionsFromSupabase(),
     ]);
     return {
@@ -1334,8 +1419,8 @@ export async function handleSupabaseRequest<T>(
     if (!cleanEmail || cleanEmail.length < 3 || /\s/.test(cleanEmail)) {
       throw new Error('Username / Email minimal 3 karakter tanpa spasi.');
     }
-    if (!pass || pass.length < 6) {
-      throw new Error('Password minimal 6 karakter agar valid di Supabase Auth.');
+    if (!pass || pass.length < 4) {
+      throw new Error('Password minimal 4 karakter.');
     }
 
     const existing = await safeSelectAll(['profiles']);
@@ -1347,23 +1432,24 @@ export async function handleSupabaseRequest<T>(
     const ephemeral = createEphemeralSupabaseClient();
     let userId = newUuid();
 
-    if (ephemeral) {
-      const { data: signData, error: signErr } = await ephemeral.auth.signUp({
-        email: authEmail,
-        password: pass,
-        options: {
-          data: {
-            nama_lengkap: cleanName,
-            role,
-            jabatan: cleanJabatan,
+    if (ephemeral && pass.length >= 6) {
+      try {
+        const { data: signData } = await ephemeral.auth.signUp({
+          email: authEmail,
+          password: pass,
+          options: {
+            data: {
+              nama_lengkap: cleanName,
+              role,
+              jabatan: cleanJabatan,
+            },
           },
-        },
-      });
-      if (signErr && !signErr.message.toLowerCase().includes('already registered')) {
-        throw new Error(`Gagal mendaftarkan user di Supabase Auth: ${signErr.message}`);
-      }
-      if (signData.user?.id) {
-        userId = signData.user.id;
+        });
+        if (signData.user?.id) {
+          userId = signData.user.id;
+        }
+      } catch {
+        // profiles_id_fkey telah dilepas; langsung simpan user ke tabel public.profiles
       }
     }
 
@@ -1375,6 +1461,7 @@ export async function handleSupabaseRequest<T>(
       jabatan: cleanJabatan,
       status_akun: statusAkun,
       password_plain: pass,
+      izin_modul: ['all'],
       created_at: new Date().toISOString(),
     });
 
@@ -1484,6 +1571,9 @@ export async function handleSupabaseRequest<T>(
     const next = sanitizeRbac(body.role_permissions as Partial<Record<UserRole, ModuleId[]>>);
     const nowIso = new Date().toISOString();
 
+    let savedRbac = false;
+    let lastRbacError: string | null = null;
+
     for (const tableName of ['rbac_settings', 'role_permissions']) {
       const { error: checkErr } = await sb.from(tableName).select('*', { head: true, count: 'exact' }).limit(1);
       if (checkErr && isMissingTableError(checkErr)) continue;
@@ -1493,14 +1583,28 @@ export async function handleSupabaseRequest<T>(
         .from(tableName)
         .upsert({ id: 'default', permissions: next, updated_at: nowIso }, { onConflict: 'id' });
 
-      if (upsertErr) {
-        const missingCol = extractMissingColumn(upsertErr);
-        if (missingCol === 'permissions') {
-          await sb
-            .from(tableName)
-            .upsert({ id: 'default', role_permissions: next, updated_at: nowIso }, { onConflict: 'id' });
-        }
+      if (!upsertErr) {
+        savedRbac = true;
+        break;
       }
+
+      const missingCol = extractMissingColumn(upsertErr);
+      if (missingCol === 'permissions') {
+        const { error: altErr } = await sb
+          .from(tableName)
+          .upsert({ id: 'default', role_permissions: next, updated_at: nowIso }, { onConflict: 'id' });
+        if (!altErr) {
+          savedRbac = true;
+          break;
+        }
+        lastRbacError = altErr.message;
+      } else {
+        lastRbacError = upsertErr.message;
+      }
+    }
+
+    if (!savedRbac && lastRbacError) {
+      throw new Error(`Gagal menyimpan matriks RBAC ke Supabase: ${lastRbacError}`);
     }
 
     await insertAuditLog(

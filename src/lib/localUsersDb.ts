@@ -15,6 +15,18 @@ export const USERS_DB_STORAGE_KEY = 'pt_smsi_users_db';
 export const RBAC_DB_STORAGE_KEY = 'pt_smsi_rbac_db';
 export const OPERATIONAL_DATA_STORAGE_KEY = 'pt_smsi_operational_data';
 
+let memoryUsers: UserProfile[] | null = null;
+let memoryRbac: Record<UserRole, ModuleId[]> = structuredClone(DEFAULT_ROLE_PERMISSIONS);
+
+if (typeof window !== 'undefined') {
+  try {
+    window.localStorage.removeItem(USERS_DB_STORAGE_KEY);
+    window.localStorage.removeItem(RBAC_DB_STORAGE_KEY);
+  } catch {
+    // Ignore storage cleanup errors
+  }
+}
+
 function getRelativeDate(offsetDays: number): string {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
@@ -100,63 +112,34 @@ function createSeedUsers(): UserProfile[] {
 }
 
 export function getLocalUsers(): UserProfile[] {
-  if (typeof window === 'undefined') return createSeedUsers();
-  try {
-    const raw = window.localStorage.getItem(USERS_DB_STORAGE_KEY);
-    if (!raw) {
-      const seed = createSeedUsers();
-      window.localStorage.setItem(USERS_DB_STORAGE_KEY, JSON.stringify(seed));
-      return seed;
-    }
-    const parsed = JSON.parse(raw) as UserProfile[];
-    if (!Array.isArray(parsed) || parsed.length === 0) {
-      const seed = createSeedUsers();
-      window.localStorage.setItem(USERS_DB_STORAGE_KEY, JSON.stringify(seed));
-      return seed;
-    }
-    return parsed;
-  } catch {
-    return createSeedUsers();
+  if (!memoryUsers || memoryUsers.length === 0) {
+    memoryUsers = createSeedUsers();
   }
+  return memoryUsers;
 }
 
 export function saveLocalUsers(users: UserProfile[]): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(USERS_DB_STORAGE_KEY, JSON.stringify(users));
-  } catch {
-    // Ignore storage quota errors
-  }
+  memoryUsers = Array.isArray(users) ? users : createSeedUsers();
 }
 
-export function syncLocalUsersFromServer(serverUsers: UserProfile[]): void {
-  if (!Array.isArray(serverUsers) || serverUsers.length === 0) return;
-  saveLocalUsers(serverUsers);
+export function syncLocalUsersFromServer(_serverUsers: UserProfile[]): void {
+  // Sengaja dinonaktifkan: daftar pengguna RBAC tidak lagi disimpan ke localStorage
 }
 
 export function getLocalRbac(): Record<UserRole, ModuleId[]> {
-  if (typeof window === 'undefined') return structuredClone(DEFAULT_ROLE_PERMISSIONS);
-  try {
-    const raw = window.localStorage.getItem(RBAC_DB_STORAGE_KEY);
-    if (!raw) return structuredClone(DEFAULT_ROLE_PERMISSIONS);
-    const parsed = JSON.parse(raw) as Record<UserRole, ModuleId[]>;
-    return {
-      ...structuredClone(DEFAULT_ROLE_PERMISSIONS),
-      ...parsed,
-      admin_aplikasi: [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi],
-    };
-  } catch {
-    return structuredClone(DEFAULT_ROLE_PERMISSIONS);
-  }
+  return {
+    ...structuredClone(DEFAULT_ROLE_PERMISSIONS),
+    ...memoryRbac,
+    admin_aplikasi: [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi],
+  };
 }
 
 export function saveLocalRbac(rbac: Record<UserRole, ModuleId[]>): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(RBAC_DB_STORAGE_KEY, JSON.stringify(rbac));
-  } catch {
-    // Ignore storage quota errors
-  }
+  memoryRbac = {
+    ...structuredClone(DEFAULT_ROLE_PERMISSIONS),
+    ...rbac,
+    admin_aplikasi: [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi],
+  };
 }
 
 function makeSpaToken(user: UserProfile): string {

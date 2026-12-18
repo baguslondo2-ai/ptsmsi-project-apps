@@ -16,8 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import { saveLocalRbac, syncLocalUsersFromServer } from '../../lib/localUsersDb';
-import { isSupabaseConfigured } from '../../lib/supabase';
+import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import {
   DEFAULT_ROLE_PERMISSIONS,
   OPERATIONAL_MODULES,
@@ -108,14 +107,8 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
         role_permissions: Record<UserRole, ModuleId[]>;
       }>('/api/users', { token });
       setUsers(res.users);
-      if (!isSupabaseConfigured) {
-        syncLocalUsersFromServer(res.users);
-      }
       if (res.role_permissions) {
         setRbacMatrix(res.role_permissions);
-        if (!isSupabaseConfigured) {
-          saveLocalRbac(res.role_permissions);
-        }
       }
     } catch (err) {
       setError((err as Error).message);
@@ -140,6 +133,31 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [fetchAll]);
+
+  // Sinkronisasi Real-Time antar perangkat untuk public.profiles & public.rbac_settings
+  useEffect(() => {
+    const client = supabase;
+    if (!isSupabaseConfigured || !client) return;
+    let debounceTimer: number | undefined;
+    const triggerRealtimeRefresh = () => {
+      window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        fetchAll();
+        onUsersChanged();
+      }, 250);
+    };
+
+    const channel = client
+      .channel('profiles-sync-users-panel')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, triggerRealtimeRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'rbac_settings' }, triggerRealtimeRefresh)
+      .subscribe();
+
+    return () => {
+      window.clearTimeout(debounceTimer);
+      client.removeChannel(channel);
+    };
+  }, [fetchAll, onUsersChanged]);
 
   const pendingUsers = useMemo(
     () => users.filter((u) => u.status_akun === 'Pending'),
@@ -314,9 +332,6 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
         body: { role_permissions: rbacMatrix },
       });
       setRbacMatrix(res.role_permissions);
-      if (!isSupabaseConfigured) {
-        saveLocalRbac(res.role_permissions);
-      }
       onRbacSaved(res.role_permissions);
       setFeedback('Konfigurasi matriks hak akses RBAC berhasil disimpan & diterapkan real-time.');
     } catch (err) {

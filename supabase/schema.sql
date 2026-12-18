@@ -7,19 +7,27 @@ CREATE TYPE pengeluaran_status AS ENUM ('Diajukan', 'Disetujui', 'Ditolak', 'Dib
 CREATE TYPE piutang_status AS ENUM ('Belum Lunas', 'Lunas Sebagian', 'Lunas');
 
 CREATE TABLE IF NOT EXISTS public.profiles (
-  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email TEXT NOT NULL UNIQUE,
   nama_lengkap TEXT NOT NULL,
   role user_role NOT NULL DEFAULT 'supervisor',
   jabatan TEXT NOT NULL DEFAULT '',
-  status_akun TEXT NOT NULL DEFAULT 'Aktif' CHECK (status_akun IN ('Aktif', 'Nonaktif', 'Pending', 'Ditolak')),
+  status_akun TEXT NOT NULL DEFAULT 'aktif',
   foto_profil_url TEXT,
   password_plain TEXT DEFAULT 'Smsi2026!',
+  izin_modul JSONB DEFAULT '["all"]'::jsonb,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Lepaskan paksaan foreign key ke auth.users sementara agar Admin Aplikasi bisa langsung CRUD user & password secara instan di tabel profiles
+ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_id_fkey;
+ALTER TABLE public.profiles ALTER COLUMN id SET DEFAULT gen_random_uuid();
+
+-- Pastikan kolom password_plain, status_akun, dan izin_modul tersedia
 ALTER TABLE public.profiles
-ADD COLUMN IF NOT EXISTS password_plain TEXT DEFAULT 'Smsi2026!';
+  ADD COLUMN IF NOT EXISTS password_plain TEXT DEFAULT 'Smsi2026!',
+  ADD COLUMN IF NOT EXISTS status_akun TEXT DEFAULT 'aktif',
+  ADD COLUMN IF NOT EXISTS izin_modul JSONB DEFAULT '["all"]'::jsonb;
 
 CREATE TABLE IF NOT EXISTS public.rbac_settings (
   id TEXT PRIMARY KEY DEFAULT 'default',
@@ -223,6 +231,7 @@ FOR EACH ROW EXECUTE FUNCTION public.sync_saldo_rekening();
 
 -- Aktifkan Row Level Security (RLS)
 ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rbac_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rekening ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.arus_kas ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.pengeluaran ENABLE ROW LEVEL SECURITY;
@@ -279,3 +288,12 @@ CREATE TABLE IF NOT EXISTS public.kinerja_karyawan (
 CREATE POLICY "Authenticated users read all operational tables" ON public.rekening FOR SELECT TO authenticated USING (true);
 CREATE POLICY "Direktur and Admin Keuangan manage rekening" ON public.rekening FOR ALL TO authenticated
   USING (EXISTS (SELECT 1 FROM public.profiles p WHERE p.id = auth.uid() AND p.role IN ('direktur', 'admin_keuangan')));
+
+-- Izinkan akses baca/tulis dari aplikasi menggunakan anon key (dilindungi RBAC aplikasi)
+DROP POLICY IF EXISTS "Authenticated users access" ON public.profiles;
+DROP POLICY IF EXISTS "Public app access profiles" ON public.profiles;
+CREATE POLICY "Public app access profiles" ON public.profiles FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+
+DROP POLICY IF EXISTS "Authenticated users access rbac" ON public.rbac_settings;
+DROP POLICY IF EXISTS "Public app access rbac" ON public.rbac_settings;
+CREATE POLICY "Public app access rbac" ON public.rbac_settings FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);

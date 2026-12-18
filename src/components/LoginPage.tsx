@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowRight,
@@ -23,6 +23,7 @@ import {
 import { apiFetch } from '../lib/api';
 import { getLocalRbac } from '../lib/localUsersDb';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { preloadSupabaseProfiles } from '../lib/supabaseData';
 import {
   ROLE_LABELS,
   type ModuleId,
@@ -123,6 +124,32 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
   const [demoLoadingRole, setDemoLoadingRole] = useState<UserRole | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [logoFailed, setLogoFailed] = useState(false);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!isSupabaseConfigured || !client) return;
+    preloadSupabaseProfiles();
+
+    const onVisible = () => {
+      if (document.visibilityState === 'hidden') return;
+      preloadSupabaseProfiles();
+    };
+    window.addEventListener('focus', onVisible);
+    document.addEventListener('visibilitychange', onVisible);
+
+    const channel = client
+      .channel('profiles-sync-login')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, () => {
+        preloadSupabaseProfiles();
+      })
+      .subscribe();
+
+    return () => {
+      window.removeEventListener('focus', onVisible);
+      document.removeEventListener('visibilitychange', onVisible);
+      client.removeChannel(channel);
+    };
+  }, []);
 
   const switchMode = (next: AuthViewMode) => {
     setAuthMode(next);
