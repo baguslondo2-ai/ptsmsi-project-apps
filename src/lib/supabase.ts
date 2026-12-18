@@ -34,43 +34,38 @@ function isValidAnonKey(value: string | undefined): value is string {
 const envSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
 const envSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
 
-const rawSupabaseUrl = isValidHttpUrl(envSupabaseUrl) ? envSupabaseUrl : FALLBACK_SUPABASE_URL;
-const rawSupabaseAnonKey = isValidAnonKey(envSupabaseAnonKey) ? envSupabaseAnonKey : FALLBACK_SUPABASE_ANON_KEY;
+const SUPABASE_URL = isValidHttpUrl(envSupabaseUrl) ? envSupabaseUrl : FALLBACK_SUPABASE_URL;
+const SUPABASE_ANON_KEY = isValidAnonKey(envSupabaseAnonKey) ? envSupabaseAnonKey : FALLBACK_SUPABASE_ANON_KEY;
 
-function createSafeSupabaseClient(): SupabaseClient | null {
-  if (!isValidHttpUrl(rawSupabaseUrl) || !isValidAnonKey(rawSupabaseAnonKey)) {
+const globalForSupabase = globalThis as unknown as {
+  __ptSmsiSupabaseSingleton?: SupabaseClient;
+};
+
+function getOrCreateSupabaseSingleton(): SupabaseClient | null {
+  if (globalForSupabase.__ptSmsiSupabaseSingleton) {
+    return globalForSupabase.__ptSmsiSupabaseSingleton;
+  }
+  if (!isValidHttpUrl(SUPABASE_URL) || !isValidAnonKey(SUPABASE_ANON_KEY)) {
     return null;
   }
   try {
-    return createClient(rawSupabaseUrl, rawSupabaseAnonKey, {
+    const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {
+        persistSession: true,
+        storageKey: 'pt-smsi-auth-singleton',
+      },
       realtime: {
         params: {
           eventsPerSecond: 10,
         },
       },
     });
+    globalForSupabase.__ptSmsiSupabaseSingleton = client;
+    return client;
   } catch {
     return null;
   }
 }
 
-export const supabase: SupabaseClient | null = createSafeSupabaseClient();
+export const supabase: SupabaseClient | null = getOrCreateSupabaseSingleton();
 export const isSupabaseConfigured = supabase !== null;
-
-export function createEphemeralSupabaseClient(): SupabaseClient | null {
-  if (!isValidHttpUrl(rawSupabaseUrl) || !isValidAnonKey(rawSupabaseAnonKey)) {
-    return null;
-  }
-  try {
-    return createClient(rawSupabaseUrl, rawSupabaseAnonKey, {
-      auth: {
-        persistSession: false,
-        autoRefreshToken: false,
-        detectSessionInUrl: false,
-      },
-    });
-  } catch {
-    return null;
-  }
-}
-

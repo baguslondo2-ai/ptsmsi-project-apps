@@ -27,7 +27,7 @@ import {
   type UserRole,
 } from '../types';
 import { calculateHaversineDistanceMeters } from '../utils/geofencing';
-import { createEphemeralSupabaseClient, isSupabaseConfigured, supabase } from './supabase';
+import { isSupabaseConfigured, supabase } from './supabase';
 
 const VALID_ROLES: UserRole[] = [
   'direktur',
@@ -1397,30 +1397,7 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Email / Username tersebut sudah terdaftar di sistem.');
     }
 
-    const authEmail = cleanEmail.includes('@') ? cleanEmail : `${cleanEmail}@ptsmsi.co.id`;
-    const ephemeral = createEphemeralSupabaseClient();
-    let userId = newUuid();
-
-    if (ephemeral && pass.length >= 6) {
-      try {
-        const { data: signData } = await ephemeral.auth.signUp({
-          email: authEmail,
-          password: pass,
-          options: {
-            data: {
-              nama_lengkap: cleanName,
-              role: 'supervisor',
-              jabatan: cleanJabatan,
-            },
-          },
-        });
-        if (signData.user?.id) {
-          userId = signData.user.id;
-        }
-      } catch {
-        // profiles_id_fkey telah dilepas; fallback ke UUID langsung di public.profiles
-      }
-    }
+    const userId = newUuid();
 
     await safeUpsertRow(['profiles'], {
       id: userId,
@@ -1491,30 +1468,7 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Username / Email sudah terdaftar.');
     }
 
-    const authEmail = cleanEmail.includes('@') ? cleanEmail : `${cleanEmail}@ptsmsi.co.id`;
-    const ephemeral = createEphemeralSupabaseClient();
-    let userId = newUuid();
-
-    if (ephemeral && pass.length >= 6) {
-      try {
-        const { data: signData } = await ephemeral.auth.signUp({
-          email: authEmail,
-          password: pass,
-          options: {
-            data: {
-              nama_lengkap: cleanName,
-              role,
-              jabatan: cleanJabatan,
-            },
-          },
-        });
-        if (signData.user?.id) {
-          userId = signData.user.id;
-        }
-      } catch {
-        // profiles_id_fkey telah dilepas; langsung simpan user ke tabel public.profiles
-      }
-    }
+    const userId = newUuid();
 
     const saved = await safeUpsertRow(['profiles'], {
       id: userId,
