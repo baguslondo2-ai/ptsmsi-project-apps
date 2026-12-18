@@ -139,12 +139,12 @@ const MapStatusOverlay: React.FC = () => {
 
   if (status === APILoadingStatus.FAILED || status === APILoadingStatus.AUTH_FAILURE) {
     return (
-      <div className="absolute inset-0 z-20 bg-[#ECEFF4]/95 dark:bg-[#12040A]/95 flex flex-col items-center justify-center p-5 text-center gap-2">
-        <AlertTriangle className="w-7 h-7 text-[#8B0000] dark:text-rose-400" />
-        <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+      <div className="absolute inset-0 z-20 bg-[#0A0B0F]/95 flex flex-col items-center justify-center p-5 text-center gap-2">
+        <AlertTriangle className="w-7 h-7 text-[#EF4444]" />
+        <p className="text-xs font-bold text-[#F8FAFC]">
           Google Maps gagal dimuat atau kuota API sedang terbatasi.
         </p>
-        <p className="text-[11px] text-slate-600 dark:text-slate-300 max-w-md">
+        <p className="text-[11px] text-[#94A3B8] max-w-md">
           Validasi jarak Haversine tetap berjalan normal menggunakan koordinat GPS perangkat.
         </p>
       </div>
@@ -153,8 +153,8 @@ const MapStatusOverlay: React.FC = () => {
 
   if (status === APILoadingStatus.LOADING) {
     return (
-      <div className="absolute inset-0 z-10 bg-[#ECEFF4]/80 dark:bg-[#12040A]/80 flex items-center justify-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300 pointer-events-none">
-        <Loader2 className="w-4 h-4 animate-spin text-[#8B0000] dark:text-rose-400" />
+      <div className="absolute inset-0 z-10 bg-[#0A0B0F]/85 flex items-center justify-center gap-2 text-xs font-semibold text-[#94A3B8] pointer-events-none">
+        <Loader2 className="w-4 h-4 animate-spin text-[#F8FAFC]" />
         <span>Memuat peta interaktif Google Maps...</span>
       </div>
     );
@@ -193,9 +193,9 @@ const InnerMapContent: React.FC<InnerMapContentProps> = ({
   const circleColor =
     employeeCoords && isWithinGeofence !== undefined
       ? isWithinGeofence
-        ? '#047857'
-        : '#B91C1C'
-      : '#8B0000';
+        ? '#16A34A'
+        : '#DC2626'
+      : '#0F172A';
 
   return (
     <>
@@ -247,13 +247,13 @@ const InnerMapContent: React.FC<InnerMapContentProps> = ({
             );
           }}
         >
-          <Pin background="#8B0000" borderColor="#5C0000" glyphColor="#FFFFFF" scale={1.15} />
+          <Pin background="#0F172A" borderColor="#CBD5E1" glyphColor="#FFFFFF" scale={1.15} />
         </AdvancedMarker>
 
         {openWindow === 'office' && officeMarker && (
           <InfoWindow anchor={officeMarker} maxWidth={240} onCloseClick={handleCloseWindow}>
             <div className="text-xs text-slate-800 space-y-1 p-0.5">
-              <p className="font-bold text-[#8B0000]">{officeName || 'Titik Lokasi Kantor'}</p>
+              <p className="font-bold text-[#090A0F]">{officeName || 'Titik Lokasi Kantor'}</p>
               <p className="font-mono text-[11px] text-slate-600">
                 {validOfficeLat.toFixed(6)}, {validOfficeLng.toFixed(6)}
               </p>
@@ -331,15 +331,15 @@ export const GeofenceGoogleMap: React.FC<GeofenceGoogleMapProps> = (props) => {
 
   if (!apiKey) {
     return (
-      <div className="neu-inset p-5 rounded-2xl space-y-2 text-xs text-slate-600 dark:text-slate-300">
-        <div className="flex items-center gap-2 font-bold text-[#8B0000] dark:text-rose-400">
+      <div className="neu-inset p-5 rounded-2xl space-y-2 text-xs text-[#94A3B8]">
+        <div className="flex items-center gap-2 font-bold text-[#F8FAFC]">
           <MapPin className="w-4 h-4 shrink-0" />
           <span>Peta Google Maps Siap Diaktifkan</span>
         </div>
         <p>
-          Tambahkan <code className="font-mono font-bold">VITE_GOOGLE_MAPS_API_KEY</code> pada Applet
+          Tambahkan <code className="font-mono font-bold text-[#F8FAFC]">VITE_GOOGLE_MAPS_API_KEY</code> pada Applet
           Secrets untuk menampilkan peta interaktif titik geofencing{' '}
-          <span className="font-semibold text-slate-800 dark:text-slate-100">{officeName}</span> (
+          <span className="font-semibold text-[#F8FAFC]">{officeName}</span> (
           <span className="font-mono-num">
             {officeLat.toFixed(6)}, {officeLng.toFixed(6)}
           </span>
@@ -352,24 +352,24 @@ export const GeofenceGoogleMap: React.FC<GeofenceGoogleMapProps> = (props) => {
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-3 text-slate-600 dark:text-slate-300 font-semibold">
+        <div className="flex flex-wrap items-center gap-3 text-[#94A3B8] font-semibold">
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#8B0000] dark:bg-[#C50337] inline-block" />
+            <span className="w-2.5 h-2.5 rounded-full bg-[#F8FAFC] inline-block" />
             <span>Titik Kantor &amp; Radius ({radiusMeter}m)</span>
           </span>
           {employeeCoords && (
             <span className="inline-flex items-center gap-1.5">
               <span
                 className={`w-2.5 h-2.5 rounded-full inline-block ${
-                  isWithinGeofence ? 'bg-emerald-600' : 'bg-amber-600'
+                  isWithinGeofence ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
                 }`}
               />
               <span>Posisi GPS Anda</span>
             </span>
           )}
           {editable && (
-            <span className="text-slate-500 dark:text-slate-400 font-normal">
-              Klik peta atau geser pin merah untuk memindahkan titik geofence
+            <span className="text-[#94A3B8] font-normal">
+              Klik peta atau geser pin untuk memindahkan titik geofence
             </span>
           )}
         </div>
@@ -379,13 +379,13 @@ export const GeofenceGoogleMap: React.FC<GeofenceGoogleMapProps> = (props) => {
           onClick={() => setRecenterSignal((s) => s + 1)}
           className="btn-neu px-2.5 py-1.5 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer"
         >
-          <Crosshair className="w-3.5 h-3.5 text-[#8B0000] dark:text-rose-400" />
+          <Crosshair className="w-3.5 h-3.5 text-[#F8FAFC]" />
           <span>Pusatkan Peta</span>
         </button>
       </div>
 
       <div
-        className={`relative w-full ${heightClassName} rounded-2xl overflow-hidden border border-slate-300/80 dark:border-rose-900/50 shadow-md bg-[#ECEFF4] dark:bg-[#12040A]`}
+        className={`relative w-full ${heightClassName} rounded-2xl overflow-hidden border border-slate-300/25 shadow-md bg-[#0A0B0F]`}
       >
         <APIProvider apiKey={apiKey} libraries={['marker']} language="id" region="ID">
           <InnerMapContent {...props} recenterSignal={recenterSignal} />

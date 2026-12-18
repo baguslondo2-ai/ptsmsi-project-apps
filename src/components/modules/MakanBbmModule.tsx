@@ -114,17 +114,17 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
       </BentoCard>
 
       {/* Toolbar Filter & Tombol Input */}
-      <BentoCard className="maroon-frame-3d">
+      <BentoCard className="silver-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
               Periode Rekap
             </span>
             <div className="neu-inset px-3.5 py-2 flex items-center gap-2">
               <select
                 value={bulan}
                 onChange={(e) => setBulan(Number(e.target.value))}
-                className="bg-transparent text-xs font-bold outline-none dark:text-slate-100"
+                className="bg-transparent text-xs font-bold text-[#F8FAFC] outline-none"
               >
                 {NAMA_BULAN.map((n, i) => (
                   <option key={n} value={i + 1}>
@@ -135,7 +135,7 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
               <select
                 value={tahun}
                 onChange={(e) => setTahun(Number(e.target.value))}
-                className="bg-transparent text-xs font-bold font-mono-num outline-none dark:text-slate-100"
+                className="bg-transparent text-xs font-bold font-mono-num text-[#F8FAFC] outline-none"
               >
                 {[tahun - 1, tahun, tahun + 1].map((y) => (
                   <option key={y} value={y}>
@@ -149,7 +149,7 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
           <button
             type="button"
             onClick={() => setShowForm((s) => !s)}
-            className="btn-maroon-3d min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            className="btn-silver-neu-3d min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4 shrink-0" />
             <span>Input Makan / BBM</span>
@@ -159,28 +159,28 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
 
       {/* Form Input Cepat Mobile-First */}
       {showForm && (
-        <BentoCard className="maroon-frame-3d">
+        <BentoCard className="silver-frame-3d">
           <form onSubmit={handleSubmit} className="neu-surface p-5 space-y-4">
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Catat Uang Makan &amp; BBM Lapangan</h3>
+            <h3 className="text-base font-bold text-[#F8FAFC]">Catat Uang Makan &amp; BBM Lapangan</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Tanggal</label>
+                <label className="text-xs font-semibold text-[#94A3B8]">Tanggal</label>
                 <input
                   type="date"
                   required
                   value={tanggal}
                   onChange={(e) => setTanggal(e.target.value)}
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] outline-none"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nama Karyawan</label>
+                <label className="text-xs font-semibold text-[#94A3B8]">Nama Karyawan</label>
                 <select
                   required
                   value={karyawanId}
                   onChange={(e) => setKaryawanId(e.target.value)}
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] outline-none"
                 >
                   {data.karyawan.map((k) => (
                     <option key={k.id} value={k.id}>
@@ -191,7 +191,7 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
               </div>
 
               <div className="space-y-1 sm:col-span-2">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Jenis Pengeluaran</label>
+                <label className="text-xs font-semibold text-[#94A3B8]">Jenis Pengeluaran</label>
                 <div className="grid grid-cols-3 gap-2.5">
                   {(['Uang Makan', 'BBM', 'Uang Makan & BBM'] as const).map((opt) => (
                     <button
@@ -199,7 +199,7 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
                       type="button"
                       onClick={() => setJenis(opt)}
                       className={`min-h-[46px] px-3 py-2 text-xs sm:text-sm font-bold rounded-xl flex items-center justify-center gap-1.5 cursor-pointer ${
-                        jenis === opt ? 'btn-maroon-3d' : 'btn-neu'
+                        jenis === opt ? 'btn-silver-neu-3d' : 'btn-neu'
                       }`}
                     >
                       {opt === 'BBM' ? (
@@ -214,7 +214,7 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Nominal (Rp)</label>
+                <label className="text-xs font-semibold text-[#94A3B8]">Nominal (Rp)</label>
                 <input
                   type="number"
                   min={1}
@@ -222,30 +222,30 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
                   value={nominal}
                   onChange={(e) => setNominal(e.target.value)}
                   placeholder="150000"
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm font-mono-num outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm font-mono-num text-[#F8FAFC] placeholder:text-slate-500 outline-none"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Lokasi Proyek PLN</label>
+                <label className="text-xs font-semibold text-[#94A3B8]">Lokasi Proyek PLN</label>
                 <input
                   type="text"
                   required
                   value={lokasiProyek}
                   onChange={(e) => setLokasiProyek(e.target.value)}
                   placeholder="Contoh: PLN ULP Serpong"
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-slate-500 outline-none"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                <label className="text-xs font-semibold text-[#94A3B8]">
                   Potong Rekening Langsung (Opsional)
                 </label>
                 <select
                   value={rekeningId}
                   onChange={(e) => setRekeningId(e.target.value)}
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] outline-none"
                 >
                   <option value="">Catat Saja (Belum Potong Kas)</option>
                   {data.rekening.map((r) => (
@@ -257,13 +257,13 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-slate-600 dark:text-slate-300">Keterangan</label>
+                <label className="text-xs font-semibold text-[#94A3B8]">Keterangan</label>
                 <input
                   type="text"
                   value={keterangan}
                   onChange={(e) => setKeterangan(e.target.value)}
                   placeholder="Pertalite Hilux / Uang makan 4 teknisi"
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm outline-none dark:text-slate-50 dark:placeholder:text-slate-500"
+                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-slate-500 outline-none"
                 />
               </div>
 
@@ -272,7 +272,7 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
               </div>
             </div>
 
-            {error && <p className="text-xs font-semibold text-red-700 dark:text-rose-400">{error}</p>}
+            {error && <p className="text-xs font-semibold text-[#EF4444]">{error}</p>}
 
             <div className="flex justify-end gap-2.5">
               <button
@@ -285,7 +285,7 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
               <button
                 type="submit"
                 disabled={submitting}
-                className="btn-maroon-3d min-h-[48px] px-6 py-2 text-sm font-bold flex items-center gap-2 cursor-pointer"
+                className="btn-silver-neu-3d min-h-[48px] px-6 py-2 text-sm font-bold flex items-center gap-2 cursor-pointer"
               >
                 {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>Simpan Catatan</span>
@@ -296,13 +296,13 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
       )}
 
       {/* Rekap Otomatis per Karyawan per Bulan */}
-      <BentoCard className="maroon-frame-3d">
+      <BentoCard className="silver-frame-3d">
         <div className="neu-surface p-5 space-y-4">
           <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+            <h3 className="text-base font-bold text-[#F8FAFC]">
               Rekap Otomatis per Karyawan · {NAMA_BULAN[bulan - 1]} {tahun}
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#94A3B8]">
               Akumulasi klaim uang makan &amp; BBM setiap personel lapangan
             </p>
           </div>
@@ -310,7 +310,7 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
+                <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
                   <th className="py-3.5 px-4">Nama Karyawan</th>
                   <th className="py-3.5 px-4 text-right">Uang Makan</th>
                   <th className="py-3.5 px-4 text-right">BBM</th>
@@ -318,24 +318,24 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
                   <th className="py-3.5 px-4 text-right">Total Bulan Ini</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
+              <tbody className="divide-y divide-slate-400/15 text-xs">
                 {rekapKaryawan.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-6 text-center text-slate-500 dark:text-slate-400">
+                    <td colSpan={5} className="py-6 text-center text-[#94A3B8]">
                       Belum ada klaim uang makan &amp; BBM pada {NAMA_BULAN[bulan - 1]} {tahun}.
                     </td>
                   </tr>
                 ) : (
                   rekapKaryawan.map((row) => (
-                    <tr key={row.nama} className="hover:bg-white/50 dark:hover:bg-rose-950/30 transition-colors">
-                      <td className="py-3.5 px-4 font-bold text-slate-900 dark:text-slate-100">
+                    <tr key={row.nama} className="hover:bg-white/[0.04] transition-colors">
+                      <td className="py-3.5 px-4 font-bold text-[#F8FAFC]">
                         {row.nama}{' '}
-                        <span className="font-normal text-slate-500 dark:text-slate-400">({row.count} entri)</span>
+                        <span className="font-normal text-[#94A3B8]">({row.count} entri)</span>
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono-num dark:text-slate-200">{formatRupiah(row.makan)}</td>
-                      <td className="py-3.5 px-4 text-right font-mono-num dark:text-slate-200">{formatRupiah(row.bbm)}</td>
-                      <td className="py-3.5 px-4 text-right font-mono-num dark:text-slate-200">{formatRupiah(row.keduanya)}</td>
-                      <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-[#8B0000] dark:text-rose-400">
+                      <td className="py-3.5 px-4 text-right font-mono-num text-[#F8FAFC]">{formatRupiah(row.makan)}</td>
+                      <td className="py-3.5 px-4 text-right font-mono-num text-[#F8FAFC]">{formatRupiah(row.bbm)}</td>
+                      <td className="py-3.5 px-4 text-right font-mono-num text-[#F8FAFC]">{formatRupiah(row.keduanya)}</td>
+                      <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-[#EF4444]">
                         {formatRupiah(row.total)}
                       </td>
                     </tr>
@@ -348,31 +348,31 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
       </BentoCard>
 
       {/* Riwayat Entri */}
-      <BentoCard className="maroon-frame-3d">
+      <BentoCard className="silver-frame-3d">
         <div className="neu-surface p-5 space-y-4">
-          <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Riwayat Pengisian Makan &amp; BBM</h3>
-          <div className="divide-y divide-slate-300/50 dark:divide-rose-900/35">
+          <h3 className="text-base font-bold text-[#F8FAFC]">Riwayat Pengisian Makan &amp; BBM</h3>
+          <div className="divide-y divide-slate-400/15">
             {entriesBulan.map((item) => (
               <div
                 key={item.id}
                 className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="space-y-0.5">
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#94A3B8]">
                     <span className="font-mono-num">{formatTanggal(item.tanggal)}</span>
                     <span>·</span>
-                    <span className="font-semibold text-slate-700 dark:text-slate-200">{item.jenis}</span>
+                    <span className="font-semibold text-[#F8FAFC]">{item.jenis}</span>
                     <span>·</span>
                     <StatusLabel status={item.status_bayar} />
                   </div>
-                  <p className="text-sm font-bold text-slate-900 dark:text-slate-50">
+                  <p className="text-sm font-bold text-[#F8FAFC]">
                     {item.nama_karyawan} — {item.lokasi_proyek}
                   </p>
-                  {item.keterangan && <p className="text-xs text-slate-600 dark:text-slate-300">{item.keterangan}</p>}
+                  {item.keterangan && <p className="text-xs text-[#94A3B8]">{item.keterangan}</p>}
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-base font-extrabold text-[#8B0000] dark:text-rose-400 font-mono-num">
+                  <span className="text-base font-extrabold text-[#EF4444] font-mono-num">
                     {formatRupiah(item.nominal)}
                   </span>
                   {item.foto_nota_url && (
@@ -394,17 +394,19 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
 
       {notaPreview && (
         <div
-          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setNotaPreview(null)}
         >
-          <div className="neu-surface p-4 max-w-lg w-full space-y-3" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-bold text-slate-900 dark:text-slate-50">Foto Nota BBM / Makan</h4>
-              <button type="button" onClick={() => setNotaPreview(null)} className="btn-neu p-2">
-                <X className="w-4 h-4" />
-              </button>
+          <div className="silver-frame-3d max-w-lg w-full" onClick={(e) => e.stopPropagation()}>
+            <div className="neu-surface p-4 w-full space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-bold text-[#F8FAFC]">Foto Nota BBM / Makan</h4>
+                <button type="button" onClick={() => setNotaPreview(null)} className="btn-neu p-2 cursor-pointer">
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <img src={notaPreview} alt="Nota Makan BBM" className="w-full max-h-[70vh] object-contain rounded-xl" />
             </div>
-            <img src={notaPreview} alt="Nota Makan BBM" className="w-full max-h-[70vh] object-contain rounded-xl" />
           </div>
         </div>
       )}

@@ -17,14 +17,14 @@ export const StatusLabel: React.FC<StatusLabelProps> = ({ status }) => {
     case 'Lunas':
     case 'Baik':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#22C55E] whitespace-nowrap">
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
           <span>{status}</span>
         </span>
       );
     case 'Disetujui':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-sky-400 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F8FAFC] whitespace-nowrap">
           <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
           <span>{status}</span>
         </span>
@@ -35,7 +35,7 @@ export const StatusLabel: React.FC<StatusLabelProps> = ({ status }) => {
     case 'Lunas Sebagian':
     case 'Perlu Servis':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#F59E0B] whitespace-nowrap">
           <Clock className="w-3.5 h-3.5 shrink-0" />
           <span>{status}</span>
         </span>
@@ -44,7 +44,7 @@ export const StatusLabel: React.FC<StatusLabelProps> = ({ status }) => {
     case 'Belum Lunas':
     case 'Dalam Perbaikan':
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-700 dark:text-rose-400 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#EF4444] whitespace-nowrap">
           {status === 'Ditolak' ? (
             <XCircle className="w-3.5 h-3.5 shrink-0" />
           ) : (
@@ -55,7 +55,7 @@ export const StatusLabel: React.FC<StatusLabelProps> = ({ status }) => {
       );
     default:
       return (
-        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#94A3B8] whitespace-nowrap">
           <span>{status}</span>
         </span>
       );

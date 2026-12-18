@@ -305,11 +305,11 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
       </BentoCard>
 
       {/* 1. Kartu Profil & Foto Karyawan */}
-      <BentoCard className="maroon-frame-3d">
+      <BentoCard className="silver-frame-3d">
         <div className="neu-surface p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="flex items-center gap-4 sm:gap-5">
           <div className="relative shrink-0">
-            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl neu-inset overflow-hidden flex items-center justify-center bg-[#8B0000]/10 dark:bg-rose-950/50">
+            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl neu-inset overflow-hidden flex items-center justify-center bg-[#0A0B0F] border border-slate-400/25">
               {avatarUrl ? (
                 <img
                   src={avatarUrl}
@@ -318,7 +318,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <span className="text-2xl font-extrabold text-[#8B0000] dark:text-rose-300 font-display">
+                <span className="text-2xl font-extrabold text-[#CBD5E1] font-display">
                   {initials || 'KR'}
                 </span>
               )}
@@ -334,7 +334,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploadingPhoto}
-              className="absolute -bottom-2 -right-2 w-9 h-9 btn-maroon-3d rounded-xl flex items-center justify-center cursor-pointer"
+              className="absolute -bottom-2 -right-2 w-9 h-9 btn-silver-neu-3d rounded-xl flex items-center justify-center cursor-pointer"
               title="Ganti Foto Profil"
               aria-label="Ganti Foto Profil"
             >
@@ -347,18 +347,18 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
           </div>
 
           <div className="space-y-1 min-w-0">
-            <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-slate-50 truncate">
+            <h2 className="text-xl sm:text-2xl font-extrabold text-[#F8FAFC] truncate">
               {myKaryawan?.nama || user.nama_lengkap}
             </h2>
-            <p className="text-xs sm:text-sm font-semibold text-[#8B0000] dark:text-rose-400">
+            <p className="text-xs sm:text-sm font-semibold text-[#CBD5E1]">
               {myKaryawan?.jabatan || user.jabatan}
             </p>
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[#94A3B8]">
               <span className="font-mono-num font-bold">NIK: {myKaryawan?.nik || '-'}</span>
               <span aria-hidden="true">·</span>
               <span>Divisi: {myKaryawan?.divisi || 'Operasional Jaringan PLN'}</span>
               <span aria-hidden="true">·</span>
-              <span className="font-bold text-emerald-700 dark:text-emerald-400">
+              <span className="font-bold text-[#22C55E]">
                 {myKaryawan?.status_aktif !== false ? 'Status Aktif' : 'Nonaktif'}
               </span>
             </div>
@@ -371,39 +371,39 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
             disabled={uploadingPhoto}
             className="btn-neu min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 self-start md:self-center cursor-pointer whitespace-nowrap"
           >
-            <Camera className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
+            <Camera className="w-4 h-4 text-[#CBD5E1] shrink-0" />
             <span>{uploadingPhoto ? 'Mengunggah...' : 'Upload / Ganti Foto'}</span>
           </button>
         </div>
       </BentoCard>
 
       {error && (
-        <div className="neu-surface p-4 border border-red-300 dark:border-rose-500/45 text-xs font-semibold text-red-700 dark:text-rose-300 flex items-start gap-2.5">
+        <div className="neu-surface p-4 border border-[#EF4444]/35 bg-[#EF4444]/10 text-xs font-semibold text-[#EF4444] flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       {feedback && (
-        <div className="neu-surface p-4 border border-emerald-300 dark:border-emerald-500/45 text-xs font-semibold text-emerald-800 dark:text-emerald-300 flex items-start gap-2.5">
+        <div className="neu-surface p-4 border border-[#22C55E]/35 bg-[#22C55E]/10 text-xs font-semibold text-[#22C55E] flex items-start gap-2.5">
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{feedback}</span>
         </div>
       )}
 
       {/* Grid Utama: Absensi GPS (Kiri/Atas) & Kinerja Pribadi (Kanan/Bawah) */}
-      <BentoFrameGroup className="maroon-frame-3d">
+      <BentoFrameGroup className="silver-frame-3d">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
           {/* 2. Tombol Absensi Berbasis GPS Geofencing (1-Klik) */}
           <BentoCard className="h-full">
             <div className="neu-surface h-full p-5 sm:p-6 space-y-5 flex flex-col justify-between">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-[#8B0000] dark:text-rose-400" />
+              <h3 className="text-base sm:text-lg font-bold text-[#F8FAFC] flex items-center gap-2">
+                <MapPin className="w-5 h-5 text-[#CBD5E1]" />
                 <span>Absensi GPS Geofencing (1-Klik)</span>
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[#94A3B8] mt-0.5">
                 {settings.nama_lokasi} · Radius maks. {settings.radius_meter} meter
               </p>
             </div>
@@ -421,23 +421,23 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
           {/* Jam Digital & Jadwal */}
           <div className="neu-inset p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5 text-[#8B0000] dark:text-rose-400" />
+              <p className="text-xs text-[#94A3B8] flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-[#CBD5E1]" />
                 <span>{formatTanggal(clock.dateStr)}</span>
               </p>
-              <p className="text-3xl font-extrabold text-slate-900 dark:text-slate-50 font-mono-num tracking-tight mt-0.5">
-                {clock.timeStr} <span className="text-sm font-bold text-slate-500 dark:text-slate-400">WIB</span>
+              <p className="text-3xl font-extrabold text-[#F8FAFC] font-mono-num tracking-tight mt-0.5">
+                {clock.timeStr} <span className="text-sm font-bold text-[#94A3B8]">WIB</span>
               </p>
             </div>
-            <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1 sm:text-right">
+            <div className="text-xs text-[#94A3B8] space-y-1 sm:text-right">
               <p>
                 Jadwal Masuk:{' '}
-                <span className="font-mono-num font-bold text-slate-900 dark:text-slate-50">{settings.jam_masuk}</span>{' '}
-                <span className="text-slate-500 dark:text-slate-400">(+{settings.toleransi_terlambat_menit} mnt)</span>
+                <span className="font-mono-num font-bold text-[#F8FAFC]">{settings.jam_masuk}</span>{' '}
+                <span className="text-[#94A3B8]">(+{settings.toleransi_terlambat_menit} mnt)</span>
               </p>
               <p>
                 Jadwal Pulang:{' '}
-                <span className="font-mono-num font-bold text-slate-900 dark:text-slate-50">{settings.jam_pulang}</span>
+                <span className="font-mono-num font-bold text-[#F8FAFC]">{settings.jam_pulang}</span>
               </p>
             </div>
           </div>
@@ -446,8 +446,8 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
           <div className="space-y-3">
             <div className="neu-surface-sm p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
               <div className="space-y-0.5">
-                <p className="font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
-                  <Navigation className="w-3.5 h-3.5 text-[#8B0000] dark:text-rose-400" />
+                <p className="font-bold text-[#F8FAFC] flex items-center gap-1.5">
+                  <Navigation className="w-3.5 h-3.5 text-[#CBD5E1]" />
                   <span>
                     {simulasiKantor
                       ? 'Mode Simulasi Lokasi Kantor Aktif'
@@ -459,11 +459,11 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                   </span>
                 </p>
                 {jarakAktualMeter !== null && (
-                  <p className="text-slate-600 dark:text-slate-300">
+                  <p className="text-[#94A3B8]">
                     Jarak aktual dari titik lokasi:{' '}
                     <span
                       className={`font-mono-num font-extrabold ${
-                        isWithinGeofence ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-rose-400'
+                        isWithinGeofence ? 'text-[#22C55E]' : 'text-[#EF4444]'
                       }`}
                     >
                       {jarakAktualMeter.toLocaleString('id-ID')} meter
@@ -472,24 +472,24 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                   </p>
                 )}
                 {gpsError && !simulasiKantor && (
-                  <p className="text-red-700 dark:text-rose-400 font-semibold">{gpsError}</p>
+                  <p className="text-[#EF4444] font-semibold">{gpsError}</p>
                 )}
               </div>
 
-              <label className="flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-200 cursor-pointer shrink-0">
+              <label className="flex items-center gap-2 font-semibold text-[#F8FAFC] cursor-pointer shrink-0">
                 <input
                   type="checkbox"
                   checked={simulasiKantor}
                   onChange={(e) => setSimulasiKantor(e.target.checked)}
-                  className="accent-[#8B0000] w-4 h-4"
+                  className="accent-white w-4 h-4"
                 />
                 <span>Mode Simulasi Lokasi Kantor</span>
               </label>
             </div>
 
             {!simulasiKantor && jarakAktualMeter !== null && jarakAktualMeter > settings.radius_meter && (
-              <div className="rounded-2xl bg-red-50/90 dark:bg-rose-950/60 border border-red-300 dark:border-rose-500/45 p-3.5 text-xs text-red-800 dark:text-rose-200 font-semibold flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-red-700 dark:text-rose-400 shrink-0 mt-0.5" />
+              <div className="rounded-2xl bg-[#EF4444]/10 border border-[#EF4444]/35 p-3.5 text-xs text-[#EF4444] font-semibold flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-[#EF4444] shrink-0 mt-0.5" />
                 <span>
                   Peringatan Geofencing: Posisi Anda saat ini berjarak{' '}
                   <span className="font-mono-num font-extrabold">
@@ -501,13 +501,13 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
             )}
           </div>
 
-          {/* 2 Tombol Besar Merah Maroon 3D */}
+          {/* 2 Tombol Besar White Neumorphism 3D */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <button
               type="button"
               disabled={absenBusy !== null || Boolean(todayRecord?.jam_masuk) || !isWithinGeofence}
               onClick={handleCheckIn}
-              className="btn-maroon-3d min-h-[54px] px-4 py-3 text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+              className="btn-silver-neu-3d min-h-[54px] px-4 py-3 text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
             >
               {absenBusy === 'IN' ? (
                 <Loader2 className="w-5 h-5 animate-spin shrink-0" />
@@ -528,7 +528,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                 !isWithinGeofence
               }
               onClick={handleCheckOut}
-              className="btn-maroon-3d min-h-[54px] px-4 py-3 text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
+              className="btn-silver-neu-3d min-h-[54px] px-4 py-3 text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
             >
               {absenBusy === 'OUT' ? (
                 <Loader2 className="w-5 h-5 animate-spin shrink-0" />
@@ -544,24 +544,24 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
           {/* Ringkasan Absensi Hari Ini */}
           <div className="neu-inset p-3.5 text-xs flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="text-slate-500 dark:text-slate-400">Status Hari Ini: </span>
+              <span className="text-[#94A3B8]">Status Hari Ini: </span>
               {todayRecord?.jam_masuk ? (
                 <span
                   className={`font-bold ${
                     todayRecord.status_masuk === 'Tepat Waktu'
-                      ? 'text-emerald-700 dark:text-emerald-400'
-                      : 'text-amber-700 dark:text-amber-400'
+                      ? 'text-[#22C55E]'
+                      : 'text-[#F59E0B]'
                   }`}
                 >
                   {todayRecord.status_masuk} · Masuk {todayRecord.jam_masuk}
                   {todayRecord.jam_pulang ? ` · Pulang ${todayRecord.jam_pulang}` : ' · Belum Pulang'}
                 </span>
               ) : (
-                <span className="font-semibold text-slate-700 dark:text-slate-200">Belum absen masuk hari ini</span>
+                <span className="font-semibold text-[#F8FAFC]">Belum absen masuk hari ini</span>
               )}
             </div>
             {todayRecord?.jarak_masuk_meter !== undefined && (
-              <span className="font-mono-num text-slate-500 dark:text-slate-400">
+              <span className="font-mono-num text-[#94A3B8]">
                 Jarak: {todayRecord.jarak_masuk_meter}m
               </span>
             )}
@@ -574,22 +574,22 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
             <div className="neu-surface h-full p-5 sm:p-6 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-                <Award className="w-5 h-5 text-[#8B0000] dark:text-rose-400" />
+              <h3 className="text-base sm:text-lg font-bold text-[#F8FAFC] flex items-center gap-2">
+                <Award className="w-5 h-5 text-[#CBD5E1]" />
                 <span>Ringkasan Kinerja Pribadi</span>
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-[#94A3B8] mt-0.5">
                 Tersinkronisasi otomatis dengan rekap absensi &amp; penilaian Admin Aplikasi
               </p>
             </div>
             {perfSummary && (
               <span
-                className={`px-3 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap ${
+                className={`px-3 py-1 rounded-xl text-xs font-extrabold whitespace-nowrap border ${
                   perfSummary.badge_variant === 'green'
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                    ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
                     : perfSummary.badge_variant === 'yellow'
-                      ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
-                      : 'bg-red-100 text-red-800 dark:bg-rose-950/70 dark:text-rose-300'
+                      ? 'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/35'
+                      : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/35'
                 }`}
               >
                 {perfSummary.kategori}
@@ -645,8 +645,8 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                 ].map((ind) => (
                   <div key={ind.label} className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <span className="font-bold text-slate-800 dark:text-slate-100">{ind.label}</span>
-                      <span className="font-mono-num font-extrabold text-[#8B0000] dark:text-rose-400">
+                      <span className="font-bold text-[#F8FAFC]">{ind.label}</span>
+                      <span className="font-mono-num font-extrabold text-[#CBD5E1]">
                         {ind.score.toFixed(1)}%
                       </span>
                     </div>
@@ -655,50 +655,51 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                         className="h-full rounded-full transition-all duration-300"
                         style={{
                           width: `${Math.min(100, Math.max(0, ind.score))}%`,
-                          background: 'linear-gradient(90deg, #8B0000, #B91C1C)',
+                          background: 'linear-gradient(90deg, #94A3B8, #FFFFFF)',
                         }}
                       />
                     </div>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{ind.desc}</p>
+                    <p className="text-[11px] text-[#94A3B8]">{ind.desc}</p>
                   </div>
                 ))}
               </div>
 
               {perfSummary.catatan_penilai && (
-                <div className="neu-inset p-3 text-xs text-slate-700 dark:text-slate-200">
-                  <span className="font-bold text-slate-900 dark:text-slate-50">Catatan Evaluasi: </span>
+                <div className="neu-inset p-3 text-xs text-[#94A3B8]">
+                  <span className="font-bold text-[#F8FAFC]">Catatan Evaluasi: </span>
                   {perfSummary.catatan_penilai}
                 </div>
               )}
             </>
           ) : (
-            <p className="text-xs text-slate-500 dark:text-slate-400">Data kinerja karyawan belum tersedia.</p>
+            <p className="text-xs text-[#94A3B8]">Data kinerja karyawan belum tersedia.</p>
           )}
             </div>
           </BentoCard>
         </div>
+      </BentoFrameGroup>
 
-        {/* Peta Live Geofencing Lokasi Kantor & Posisi GPS Karyawan */}
-        <BentoCard className="mt-5">
-          <div className="neu-surface p-5 sm:p-6 space-y-3">
+      {/* Peta Live Geofencing Lokasi Kantor & Posisi GPS Karyawan */}
+      <BentoCard className="silver-frame-3d">
+        <div className="neu-surface p-5 sm:p-6 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-[#8B0000] dark:text-rose-400 shrink-0" />
+              <MapPin className="w-5 h-5 text-[#CBD5E1] shrink-0" />
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                <h3 className="text-base font-bold text-[#F8FAFC]">
                   Peta Lokasi Geofencing &amp; Posisi GPS Anda (Google Maps)
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#94A3B8]">
                   Pantau posisi perangkat Anda terhadap zona radius absensi {settings.nama_lokasi}
                 </p>
               </div>
             </div>
             {jarakAktualMeter !== null && (
               <span
-                className={`px-3 py-1 rounded-xl text-xs font-extrabold font-mono-num self-start sm:self-center ${
+                className={`px-3 py-1 rounded-xl text-xs font-extrabold font-mono-num self-start sm:self-center border ${
                   isWithinGeofence
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
-                    : 'bg-red-100 text-red-800 dark:bg-rose-950/70 dark:text-rose-300'
+                    ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
+                    : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/35'
                 }`}
               >
                 {isWithinGeofence ? 'Dalam Zona Geofence' : 'Di Luar Zona'} ({jarakAktualMeter.toLocaleString('id-ID')}m)
@@ -726,21 +727,20 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
             isWithinGeofence={isWithinGeofence}
             heightClassName="h-[300px] sm:h-[340px]"
           />
-          </div>
-        </BentoCard>
-      </BentoFrameGroup>
+        </div>
+      </BentoCard>
 
       {/* 4. Riwayat Penerimaan Gaji & Uang Makan / BBM + Log Absensi Terakhir */}
-      <BentoFrameGroup className="maroon-frame-3d">
+      <BentoFrameGroup className="silver-frame-3d">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
           <BentoCard className="h-full lg:col-span-2">
             <div className="neu-surface h-full p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                <h3 className="text-base font-bold text-[#F8FAFC]">
                   Riwayat Penerimaan Gaji &amp; Uang Makan / BBM
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#94A3B8]">
                   Rincian penghasilan dan uang operasional lapangan khusus milik Anda
                 </p>
               </div>
@@ -749,7 +749,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                   type="button"
                   onClick={() => setHistoryTab('GAJI')}
                   className={`px-3.5 py-1.5 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer ${
-                    historyTab === 'GAJI' ? 'btn-maroon-3d' : 'text-slate-600 dark:text-slate-300'
+                    historyTab === 'GAJI' ? 'btn-silver-neu-3d' : 'text-[#94A3B8]'
                   }`}
                 >
                   <Wallet className="w-3.5 h-3.5 shrink-0" />
@@ -759,7 +759,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                   type="button"
                   onClick={() => setHistoryTab('MAKAN_BBM')}
                   className={`px-3.5 py-1.5 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer ${
-                    historyTab === 'MAKAN_BBM' ? 'btn-maroon-3d' : 'text-slate-600 dark:text-slate-300'
+                    historyTab === 'MAKAN_BBM' ? 'btn-silver-neu-3d' : 'text-[#94A3B8]'
                   }`}
                 >
                   <Fuel className="w-3.5 h-3.5 shrink-0" />
@@ -772,7 +772,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
+                    <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
                       <th className="py-3.5 pr-4">Periode</th>
                       <th className="py-3.5 px-4 text-right">Gaji Pokok</th>
                       <th className="py-3.5 px-4 text-right">Lembur + Tunj.</th>
@@ -781,29 +781,29 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                       <th className="py-3.5 pl-4 text-right">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
+                  <tbody className="divide-y divide-slate-400/15 text-xs">
                     {myPayroll.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                        <td colSpan={6} className="py-8 text-center text-[#94A3B8]">
                           Belum ada riwayat slip gaji untuk akun Anda.
                         </td>
                       </tr>
                     ) : (
                       myPayroll.map((p) => (
                         <tr key={p.id}>
-                          <td className="py-3.5 pr-4 font-bold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                          <td className="py-3.5 pr-4 font-bold text-[#F8FAFC] whitespace-nowrap">
                             {NAMA_BULAN[p.bulan - 1]} {p.tahun}
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num dark:text-slate-200">
+                          <td className="py-3.5 px-4 text-right font-mono-num text-[#F8FAFC]">
                             {formatRupiah(p.gaji_pokok)}
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num text-emerald-700 dark:text-emerald-400">
+                          <td className="py-3.5 px-4 text-right font-mono-num text-[#22C55E]">
                             +{formatRupiah(p.lembur + p.tunjangan)}
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num text-red-700 dark:text-rose-400">
+                          <td className="py-3.5 px-4 text-right font-mono-num text-[#EF4444]">
                             -{formatRupiah(p.potongan)}
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-slate-900 dark:text-slate-50">
+                          <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-[#F8FAFC]">
                             {formatRupiah(p.total_bersih)}
                           </td>
                           <td className="py-3.5 pl-4 text-right whitespace-nowrap">
@@ -819,34 +819,34 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
+                    <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
                       <th className="py-3.5 pr-4">Tanggal</th>
                       <th className="py-3.5 px-4">Jenis &amp; Proyek</th>
                       <th className="py-3.5 px-4 text-right">Nominal</th>
                       <th className="py-3.5 pl-4 text-right">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
+                  <tbody className="divide-y divide-slate-400/15 text-xs">
                     {myMakanBbm.length === 0 ? (
                       <tr>
-                        <td colSpan={4} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                        <td colSpan={4} className="py-8 text-center text-[#94A3B8]">
                           Belum ada catatan uang makan &amp; BBM untuk Anda.
                         </td>
                       </tr>
                     ) : (
                       myMakanBbm.map((m) => (
                         <tr key={m.id}>
-                          <td className="py-3.5 pr-4 font-mono-num text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          <td className="py-3.5 pr-4 font-mono-num text-[#94A3B8] whitespace-nowrap">
                             {formatTanggal(m.tanggal)}
                           </td>
                           <td className="py-3.5 px-4">
-                            <p className="font-bold text-slate-900 dark:text-slate-100">{m.jenis}</p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            <p className="font-bold text-[#F8FAFC]">{m.jenis}</p>
+                            <p className="text-[11px] text-[#94A3B8]">
                               {m.lokasi_proyek}
                               {m.keterangan ? ` · ${m.keterangan}` : ''}
                             </p>
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-[#8B0000] dark:text-rose-400">
+                          <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-[#EF4444]">
                             {formatRupiah(m.nominal)}
                           </td>
                           <td className="py-3.5 pl-4 text-right whitespace-nowrap">
@@ -866,18 +866,18 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
           <BentoCard className="h-full">
             <div className="neu-surface h-full p-5 space-y-4">
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">Riwayat Absensi Terakhir</h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Log kehadiran GPS Anda</p>
+              <h3 className="text-base font-bold text-[#F8FAFC]">Riwayat Absensi Terakhir</h3>
+              <p className="text-xs text-[#94A3B8]">Log kehadiran GPS Anda</p>
             </div>
-            <div className="divide-y divide-slate-300/60 dark:divide-rose-900/40 max-h-72 overflow-y-auto">
+            <div className="divide-y divide-slate-400/15 max-h-72 overflow-y-auto">
               {myAbsensi.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">Belum ada data absensi.</p>
+                <p className="text-xs text-[#94A3B8] py-6 text-center">Belum ada data absensi.</p>
               ) : (
                 myAbsensi.slice(0, 10).map((abs) => (
                   <div key={abs.id} className="py-3 flex items-center justify-between gap-2 text-xs">
                     <div>
-                      <p className="font-bold text-slate-800 dark:text-slate-100">{formatTanggal(abs.tanggal)}</p>
-                      <p className="font-mono-num text-[11px] text-slate-500 dark:text-slate-400">
+                      <p className="font-bold text-[#F8FAFC]">{formatTanggal(abs.tanggal)}</p>
+                      <p className="font-mono-num text-[11px] text-[#94A3B8]">
                         Masuk: {abs.jam_masuk || '-'} · Pulang: {abs.jam_pulang || '-'}
                       </p>
                     </div>
@@ -885,14 +885,14 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                       <span
                         className={`font-bold ${
                           abs.status_masuk === 'Tepat Waktu'
-                            ? 'text-emerald-700 dark:text-emerald-400'
-                            : 'text-amber-700 dark:text-amber-400'
+                            ? 'text-[#22C55E]'
+                            : 'text-[#F59E0B]'
                         }`}
                       >
                         {abs.status_masuk || '-'}
                       </span>
                       {abs.jarak_masuk_meter !== undefined && (
-                        <p className="font-mono-num text-[10px] text-slate-500 dark:text-slate-400">
+                        <p className="font-mono-num text-[10px] text-[#94A3B8]">
                           {abs.jarak_masuk_meter}m{abs.mode_simulasi ? ' (Simulasi)' : ''}
                         </p>
                       )}

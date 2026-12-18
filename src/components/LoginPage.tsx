@@ -31,7 +31,6 @@ import {
   type UserRole,
 } from '../types';
 import { COMPANY_FULL_NAME, COMPANY_LOGO_URL } from '../utils/format';
-import { ThemeToggleButton } from './ThemeToggleButton';
 
 interface LoginPageProps {
   onAuthenticated: (
@@ -271,39 +270,42 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
         : 'Masuk menggunakan akun operasional PT SMSI atau Demo Quick-Login';
 
   return (
-    <div className="min-h-screen bg-architectural-canvas text-[#0F172A] dark:text-[#F8FAFC] flex flex-col items-center justify-center p-3 sm:p-6 lg:p-8">
+    <div className="min-h-screen bg-architectural-canvas text-[#F8FAFC] flex flex-col items-center justify-center p-3 sm:p-6 lg:p-8">
       <motion.div
         initial={{ opacity: 0, y: 20, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-        className="w-full max-w-3xl maroon-frame-3d"
+        className="w-full max-w-3xl silver-frame-3d"
       >
-        <div className="rounded-[18px] overflow-hidden bg-white dark:bg-[#0B0308] shadow-[0_18px_40px_-10px_rgba(2,6,14,0.45)] transition-colors duration-300">
-          {/* 1. HEADER ATAS MELENGKUNG GRADASI CRIMSON NOIR (#C50337 -> #02060E) */}
+        <div className="rounded-[20.5px] overflow-hidden bg-[#090A0D] shadow-[0_24px_48px_-12px_rgba(0,0,0,0.92)]">
+          {/* 1. HEADER ATAS MELENGKUNG: OBSIDIAN METALIK + KILAU SILVER */}
           <div
             className="relative px-6 pt-6 pb-14 sm:px-9 sm:pt-8 sm:pb-16 text-white overflow-hidden"
             style={{
-              background: 'linear-gradient(135deg, #C50337 0%, #5B021B 48%, #02060E 100%)',
+              background: 'linear-gradient(135deg, #16181E 0%, #090A0D 55%, #050507 100%)',
             }}
           >
-            {/* Aksen Geometri Halus Latar Header */}
+            {/* Aksen Geometri Halus Silver Metalik */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute -top-24 -right-20 w-72 h-72 rounded-full opacity-25"
               style={{
-                background: 'radial-gradient(circle, rgba(255,255,255,0.22) 0%, transparent 70%)',
+                background: 'radial-gradient(circle, rgba(226,232,240,0.28) 0%, transparent 70%)',
               }}
             />
 
-            {/* Baris Atas: Logo Resmi & Identitas PT Sentosa Makmur Sejahtera Indonesia + Tombol Lampu */}
+            {/* Baris Atas: Logo Resmi & Identitas PT Sentosa Makmur Sejahtera Indonesia */}
             <div className="relative z-10 flex items-start justify-between gap-4">
               <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
                 <div
-                  className="bg-[#F8FAFC] p-2 rounded-2xl border border-white/40 shrink-0 flex items-center justify-center"
-                  style={{ boxShadow: '0 10px 22px -6px rgba(2, 6, 14, 0.55)' }}
+                  className="p-2 rounded-2xl border border-slate-200/45 shrink-0 flex items-center justify-center"
+                  style={{
+                    background: 'radial-gradient(circle at 50% 45%, #1E222D 0%, #090A0D 78%)',
+                    boxShadow: '0 12px 24px -6px rgba(0, 0, 0, 0.85), inset 0 1px 1px rgba(255,255,255,0.28)',
+                  }}
                 >
                   {logoFailed ? (
-                    <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-xl bg-[#8B0000] text-white font-display font-extrabold text-base flex items-center justify-center">
+                    <div className="h-12 w-12 sm:h-14 sm:w-14 rounded-xl bg-[#050507] text-white font-display font-extrabold text-base flex items-center justify-center">
                       SMSI
                     </div>
                   ) : (
@@ -312,7 +314,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                       alt={`Logo Resmi ${COMPANY_FULL_NAME}`}
                       referrerPolicy="no-referrer"
                       onError={() => setLogoFailed(true)}
-                      className="h-12 w-12 sm:h-14 sm:w-14 object-contain select-none"
+                      className="h-12 w-12 sm:h-14 sm:w-14 object-contain select-none drop-shadow-[0_6px_12px_rgba(0,0,0,0.75)]"
                     />
                   )}
                 </div>
@@ -326,14 +328,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                   <h1 className="font-display text-base sm:text-xl font-extrabold text-white tracking-tight leading-snug text-balance">
                     {COMPANY_FULL_NAME}
                   </h1>
-                  <p className="text-[11px] sm:text-xs text-rose-100/90 font-medium leading-snug">
+                  <p className="text-[11px] sm:text-xs text-slate-300 font-medium leading-snug">
                     Sistem Manajemen Keuangan &amp; Operasional Vendor Jaringan PLN
                   </p>
                 </motion.div>
-              </div>
-
-              <div className="shrink-0">
-                <ThemeToggleButton />
               </div>
             </div>
 
@@ -351,7 +349,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                   <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
                     {headerGreeting}
                   </h2>
-                  <p className="text-xs sm:text-sm text-rose-100/85 font-medium">
+                  <p className="text-xs sm:text-sm text-slate-300 font-medium">
                     {headerSubGreeting}
                   </p>
                 </motion.div>
@@ -359,8 +357,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
 
               {/* Tab Switcher 3 Tampilan */}
               <div
-                className="inline-flex items-center gap-1 p-1 rounded-full border border-white/15 self-start sm:self-end shrink-0"
-                style={{ background: 'rgba(2, 6, 14, 0.45)' }}
+                className="inline-flex items-center gap-1 p-1 rounded-full border border-slate-400/35 self-start sm:self-end shrink-0"
+                style={{ background: 'rgba(8, 8, 10, 0.72)' }}
                 role="tablist"
                 aria-label="Mode Halaman Autentikasi"
               >
@@ -381,8 +379,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                       onClick={() => switchMode(item.id)}
                       className={`px-3.5 py-1.5 rounded-full text-[11px] font-bold whitespace-nowrap transition-all cursor-pointer ${
                         active
-                          ? 'bg-white text-[#1F020B] shadow-md'
-                          : 'text-rose-100/85 hover:text-white'
+                          ? 'bg-gradient-to-br from-[#FFFFFF] to-[#CBD5E1] text-[#050507] shadow-md'
+                          : 'text-slate-300 hover:text-white'
                       }`}
                     >
                       {item.label}
@@ -393,8 +391,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
             </div>
           </div>
 
-          {/* 2. BADAN FORM MELENGKUNG KE ATAS (rounded-t-[36px]) */}
-          <div className="relative z-10 -mt-8 rounded-t-[36px] bg-gradient-to-b from-[#FFFFFF] to-[#F4F7FB] dark:from-[#12040B] dark:to-[#080206] px-6 pt-7 pb-7 sm:px-9 sm:pt-8 sm:pb-8 border-t border-white/80 dark:border-rose-500/25 transition-colors duration-300 space-y-6">
+          {/* 2. BADAN FORM MELENGKUNG KE ATAS: OBSIDIAN GELAP + BINGKAI SILVER */}
+          <div className="relative z-10 -mt-8 rounded-t-[36px] bg-gradient-to-b from-[#16181E] via-[#090A0D] to-[#12141A] px-6 pt-7 pb-7 sm:px-9 sm:pt-8 sm:pb-8 border-t border-slate-200/25 shadow-[0_-10px_28px_rgba(0,0,0,0.65)] space-y-6">
             <AnimatePresence mode="wait">
               {authMode === 'welcome' && (
                 <motion.div
@@ -406,13 +404,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                   className="space-y-6"
                 >
                   <div className="neu-inset p-5 sm:p-6 space-y-3">
-                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#8B0000] dark:text-rose-400">
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-[#94A3B8]">
                       Portal Korporat PT SMSI
                     </p>
-                    <h3 className="font-display text-lg sm:text-xl font-extrabold text-slate-900 dark:text-slate-50 leading-snug text-balance">
+                    <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#F8FAFC] leading-snug text-balance">
                       Kendali Arus Kas, Proyek PLN, Gudang Material, Armada &amp; Absensi GPS dalam Satu Ruang Kerja
                     </h3>
-                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                    <p className="text-xs sm:text-sm text-[#94A3B8] leading-relaxed">
                       Silakan masuk dengan akun terdaftar untuk mengakses modul sesuai hak akses RBAC 7 peran Anda, atau ajukan pendaftaran akun staf baru untuk diverifikasi oleh Admin Aplikasi.
                     </p>
                   </div>
@@ -424,10 +422,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                       whileHover={prefersReducedMotion ? undefined : { scale: 1.01, y: -1 }}
                       whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }}
                       transition={{ duration: 0.16 }}
-                      className="btn-maroon-3d !rounded-full min-h-[50px] px-6 font-display font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 cursor-pointer"
+                      className="btn-silver-neu-3d !rounded-full min-h-[50px] px-6 font-display font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <span>SIGN IN</span>
-                      <ArrowRight className="w-4 h-4 shrink-0" />
+                      <ArrowRight className="w-4 h-4 shrink-0 text-[#050507]" />
                     </motion.button>
 
                     <motion.button
@@ -438,7 +436,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                       transition={{ duration: 0.16 }}
                       className="btn-neu !rounded-full min-h-[50px] px-6 font-display font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 cursor-pointer"
                     >
-                      <UserPlus className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
+                      <UserPlus className="w-4 h-4 text-[#F8FAFC] shrink-0" />
                       <span>CREATE ACCOUNT</span>
                     </motion.button>
                   </div>
@@ -460,12 +458,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                     <div className="space-y-1.5">
                       <label
                         htmlFor="login-email"
-                        className="block text-xs font-extrabold uppercase tracking-wider text-[#8B0000] dark:text-rose-400"
+                        className="block text-xs font-extrabold uppercase tracking-wider text-[#F8FAFC]"
                       >
                         Email / Username
                       </label>
-                      <div className="flex items-center gap-2.5 border-b-2 border-slate-300 dark:border-rose-900/60 focus-within:border-[#C50337] dark:focus-within:border-rose-400 pb-2 pt-1 transition-colors">
-                        <Mail className="w-4 h-4 text-slate-400 dark:text-rose-300/70 shrink-0" />
+                      <div className="flex items-center gap-2.5 border-b-2 border-slate-500/40 focus-within:border-slate-200 pb-2 pt-1 transition-colors">
+                        <Mail className="w-4 h-4 text-[#94A3B8] shrink-0" />
                         <input
                           id="login-email"
                           type="text"
@@ -473,7 +471,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                           value={email}
                           onChange={(e) => setEmail(e.target.value)}
                           placeholder="username atau nama@ptsmsi.co.id"
-                          className="w-full bg-transparent text-sm font-medium text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
+                          className="w-full bg-transparent text-sm font-medium text-[#F8FAFC] placeholder:text-slate-500 outline-none"
                         />
                       </div>
                     </div>
@@ -482,12 +480,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                     <div className="space-y-1.5">
                       <label
                         htmlFor="login-password"
-                        className="block text-xs font-extrabold uppercase tracking-wider text-[#8B0000] dark:text-rose-400"
+                        className="block text-xs font-extrabold uppercase tracking-wider text-[#F8FAFC]"
                       >
                         Password
                       </label>
-                      <div className="flex items-center gap-2.5 border-b-2 border-slate-300 dark:border-rose-900/60 focus-within:border-[#C50337] dark:focus-within:border-rose-400 pb-2 pt-1 transition-colors">
-                        <Lock className="w-4 h-4 text-slate-400 dark:text-rose-300/70 shrink-0" />
+                      <div className="flex items-center gap-2.5 border-b-2 border-slate-500/40 focus-within:border-slate-200 pb-2 pt-1 transition-colors">
+                        <Lock className="w-4 h-4 text-[#94A3B8] shrink-0" />
                         <input
                           id="login-password"
                           type={showPassword ? 'text' : 'password'}
@@ -495,12 +493,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                           value={password}
                           onChange={(e) => setPassword(e.target.value)}
                           placeholder="Masukkan password"
-                          className="w-full bg-transparent text-sm font-medium text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
+                          className="w-full bg-transparent text-sm font-medium text-[#F8FAFC] placeholder:text-slate-500 outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => setShowPassword((s) => !s)}
-                          className="text-slate-400 dark:text-slate-400 hover:text-[#8B0000] dark:hover:text-rose-300 p-1 cursor-pointer transition-colors"
+                          className="text-[#94A3B8] hover:text-white p-1 cursor-pointer transition-colors"
                           aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
                         >
                           {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -510,7 +508,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                   </div>
 
                   {error && (
-                    <div className="text-xs font-semibold text-red-800 dark:text-rose-200 bg-red-50 dark:bg-rose-950/60 rounded-xl px-4 py-3 border border-red-200 dark:border-rose-500/40">
+                    <div className="text-xs font-semibold text-[#EF4444] bg-[#EF4444]/15 rounded-xl px-4 py-3 border border-[#EF4444]/35">
                       {error}
                     </div>
                   )}
@@ -522,12 +520,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                       whileHover={prefersReducedMotion ? undefined : { scale: 1.01, y: -1 }}
                       whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }}
                       transition={{ duration: 0.16 }}
-                      className="w-full min-h-[50px] px-6 btn-maroon-3d !rounded-full font-display font-extrabold text-sm tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[50px] px-6 btn-silver-neu-3d !rounded-full font-display font-extrabold text-sm tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {loading ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin text-[#050507]" />
                       ) : (
-                        <KeyRound className="w-4 h-4" />
+                        <KeyRound className="w-4 h-4 text-[#050507]" />
                       )}
                       <span>{loading ? 'Memverifikasi...' : 'SIGN IN'}</span>
                     </motion.button>
@@ -536,10 +534,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                       <button
                         type="button"
                         onClick={() => switchMode('register')}
-                        className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-[#8B0000] dark:hover:text-rose-300 cursor-pointer transition-colors"
+                        className="text-xs font-bold text-[#94A3B8] hover:text-white cursor-pointer transition-colors"
                       >
                         Belum punya akun?{' '}
-                        <span className="text-[#8B0000] dark:text-rose-400 underline underline-offset-4">
+                        <span className="text-white underline underline-offset-4">
                           Daftar Mandiri
                         </span>
                       </button>
@@ -558,69 +556,69 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                   transition={VIEW_CONTENT_TRANSITION}
                   className="space-y-5"
                 >
-                  <div className="neu-inset p-3.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  <div className="neu-inset p-3.5 text-xs text-[#94A3B8] leading-relaxed">
                     Pendaftaran mandiri akan dikirim ke antrean persetujuan{' '}
-                    <span className="font-bold text-[#8B0000] dark:text-rose-400">Admin Aplikasi</span>. Akun langsung dapat digunakan setelah diaktifkan.
+                    <span className="font-bold text-[#F8FAFC]">Admin Aplikasi</span>. Akun langsung dapat digunakan setelah diaktifkan.
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-extrabold uppercase tracking-wider text-[#8B0000] dark:text-rose-400">
+                      <label className="block text-xs font-extrabold uppercase tracking-wider text-[#F8FAFC]">
                         Nama Lengkap
                       </label>
-                      <div className="flex items-center gap-2.5 border-b-2 border-slate-300 dark:border-rose-900/60 focus-within:border-[#C50337] dark:focus-within:border-rose-400 pb-2 pt-1 transition-colors">
-                        <User className="w-4 h-4 text-slate-400 dark:text-rose-300/70 shrink-0" />
+                      <div className="flex items-center gap-2.5 border-b-2 border-slate-500/40 focus-within:border-slate-200 pb-2 pt-1 transition-colors">
+                        <User className="w-4 h-4 text-[#94A3B8] shrink-0" />
                         <input
                           type="text"
                           required
                           value={regNama}
                           onChange={(e) => setRegNama(e.target.value)}
                           placeholder="Nama lengkap staf"
-                          className="w-full bg-transparent text-sm font-medium text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
+                          className="w-full bg-transparent text-sm font-medium text-[#F8FAFC] placeholder:text-slate-500 outline-none"
                         />
                       </div>
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-extrabold uppercase tracking-wider text-[#8B0000] dark:text-rose-400">
+                      <label className="block text-xs font-extrabold uppercase tracking-wider text-[#F8FAFC]">
                         Jabatan yang Diajukan
                       </label>
-                      <div className="flex items-center gap-2.5 border-b-2 border-slate-300 dark:border-rose-900/60 focus-within:border-[#C50337] dark:focus-within:border-rose-400 pb-2 pt-1 transition-colors">
-                        <Briefcase className="w-4 h-4 text-slate-400 dark:text-rose-300/70 shrink-0" />
+                      <div className="flex items-center gap-2.5 border-b-2 border-slate-500/40 focus-within:border-slate-200 pb-2 pt-1 transition-colors">
+                        <Briefcase className="w-4 h-4 text-[#94A3B8] shrink-0" />
                         <input
                           type="text"
                           required
                           value={regJabatan}
                           onChange={(e) => setRegJabatan(e.target.value)}
                           placeholder="Contoh: Supervisor Area Serpong"
-                          className="w-full bg-transparent text-sm font-medium text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
+                          className="w-full bg-transparent text-sm font-medium text-[#F8FAFC] placeholder:text-slate-500 outline-none"
                         />
                       </div>
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-extrabold uppercase tracking-wider text-[#8B0000] dark:text-rose-400">
+                      <label className="block text-xs font-extrabold uppercase tracking-wider text-[#F8FAFC]">
                         Email
                       </label>
-                      <div className="flex items-center gap-2.5 border-b-2 border-slate-300 dark:border-rose-900/60 focus-within:border-[#C50337] dark:focus-within:border-rose-400 pb-2 pt-1 transition-colors">
-                        <Mail className="w-4 h-4 text-slate-400 dark:text-rose-300/70 shrink-0" />
+                      <div className="flex items-center gap-2.5 border-b-2 border-slate-500/40 focus-within:border-slate-200 pb-2 pt-1 transition-colors">
+                        <Mail className="w-4 h-4 text-[#94A3B8] shrink-0" />
                         <input
                           type="email"
                           required
                           value={regEmail}
                           onChange={(e) => setRegEmail(e.target.value)}
                           placeholder="staf@ptsmsi.co.id"
-                          className="w-full bg-transparent text-sm font-medium text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
+                          className="w-full bg-transparent text-sm font-medium text-[#F8FAFC] placeholder:text-slate-500 outline-none"
                         />
                       </div>
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block text-xs font-extrabold uppercase tracking-wider text-[#8B0000] dark:text-rose-400">
+                      <label className="block text-xs font-extrabold uppercase tracking-wider text-[#F8FAFC]">
                         Password (min. 6 karakter)
                       </label>
-                      <div className="flex items-center gap-2.5 border-b-2 border-slate-300 dark:border-rose-900/60 focus-within:border-[#C50337] dark:focus-within:border-rose-400 pb-2 pt-1 transition-colors">
-                        <Lock className="w-4 h-4 text-slate-400 dark:text-rose-300/70 shrink-0" />
+                      <div className="flex items-center gap-2.5 border-b-2 border-slate-500/40 focus-within:border-slate-200 pb-2 pt-1 transition-colors">
+                        <Lock className="w-4 h-4 text-[#94A3B8] shrink-0" />
                         <input
                           type={showRegPassword ? 'text' : 'password'}
                           required
@@ -628,12 +626,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                           value={regPassword}
                           onChange={(e) => setRegPassword(e.target.value)}
                           placeholder="Minimal 6 karakter"
-                          className="w-full bg-transparent text-sm font-medium text-slate-900 dark:text-slate-50 placeholder:text-slate-400 dark:placeholder:text-slate-500 outline-none"
+                          className="w-full bg-transparent text-sm font-medium text-[#F8FAFC] placeholder:text-slate-500 outline-none"
                         />
                         <button
                           type="button"
                           onClick={() => setShowRegPassword((s) => !s)}
-                          className="text-slate-400 dark:text-slate-400 hover:text-[#8B0000] dark:hover:text-rose-300 p-1 cursor-pointer transition-colors"
+                          className="text-[#94A3B8] hover:text-white p-1 cursor-pointer transition-colors"
                           aria-label={showRegPassword ? 'Sembunyikan password' : 'Tampilkan password'}
                         >
                           {showRegPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -643,13 +641,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                   </div>
 
                   {error && (
-                    <div className="text-xs font-semibold text-red-800 dark:text-rose-200 bg-red-50 dark:bg-rose-950/60 rounded-xl px-4 py-3 border border-red-200 dark:border-rose-500/40">
+                    <div className="text-xs font-semibold text-[#EF4444] bg-[#EF4444]/15 rounded-xl px-4 py-3 border border-[#EF4444]/35">
                       {error}
                     </div>
                   )}
 
                   {regSuccess && (
-                    <div className="text-xs font-semibold text-emerald-800 dark:text-emerald-200 bg-emerald-50 dark:bg-emerald-950/60 rounded-xl px-4 py-3 border border-emerald-200 dark:border-emerald-500/40 flex items-start gap-2">
+                    <div className="text-xs font-semibold text-[#22C55E] bg-[#22C55E]/15 rounded-xl px-4 py-3 border border-[#22C55E]/35 flex items-start gap-2">
                       <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                       <span>{regSuccess}</span>
                     </div>
@@ -662,12 +660,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                       whileHover={prefersReducedMotion ? undefined : { scale: 1.01, y: -1 }}
                       whileTap={prefersReducedMotion ? undefined : { scale: 0.99 }}
                       transition={{ duration: 0.16 }}
-                      className="w-full min-h-[50px] btn-maroon-3d !rounded-full font-display font-extrabold text-sm tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[50px] btn-silver-neu-3d !rounded-full font-display font-extrabold text-sm tracking-wider uppercase flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {loading ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Loader2 className="w-4 h-4 animate-spin text-[#050507]" />
                       ) : (
-                        <UserPlus className="w-4 h-4" />
+                        <UserPlus className="w-4 h-4 text-[#050507]" />
                       )}
                       <span>{loading ? 'Mengirim Pendaftaran...' : 'CREATE ACCOUNT'}</span>
                     </motion.button>
@@ -676,10 +674,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                       <button
                         type="button"
                         onClick={() => switchMode('login')}
-                        className="text-xs font-bold text-slate-600 dark:text-slate-300 hover:text-[#8B0000] dark:hover:text-rose-300 cursor-pointer transition-colors"
+                        className="text-xs font-bold text-[#94A3B8] hover:text-white cursor-pointer transition-colors"
                       >
                         Sudah memiliki akun?{' '}
-                        <span className="text-[#8B0000] dark:text-rose-400 underline underline-offset-4">
+                        <span className="text-white underline underline-offset-4">
                           Kembali ke Sign In
                         </span>
                       </button>
@@ -690,13 +688,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
             </AnimatePresence>
 
             {/* Pilihan Demo Quick-Login (1-Klik Masuk) Tertata Rapi */}
-            <div className="pt-5 border-t border-slate-200 dark:border-rose-900/40 space-y-3">
+            <div className="pt-5 border-t border-slate-400/20 space-y-3">
               <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                  <Briefcase className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
+                <div className="flex items-center gap-2 text-xs font-extrabold text-[#F8FAFC]">
+                  <Briefcase className="w-4 h-4 text-[#94A3B8] shrink-0" />
                   <span>Demo Quick-Login (1-Klik Masuk)</span>
                 </div>
-                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">7 Peran RBAC</span>
+                <span className="text-[11px] font-bold text-[#94A3B8]">7 Peran RBAC</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -718,10 +716,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                       className="btn-neu min-h-[54px] px-3.5 py-2.5 text-left flex items-center gap-3 cursor-pointer disabled:opacity-50"
                     >
                       <div
-                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white"
+                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white border border-slate-400/35"
                         style={{
-                          background: 'linear-gradient(145deg, #C50337 0%, #6E0220 100%)',
-                          boxShadow: '0 4px 10px -3px rgba(15, 23, 42, 0.45)',
+                          background: 'linear-gradient(145deg, #1E222D 0%, #050507 100%)',
+                          boxShadow: '0 4px 10px -3px rgba(0, 0, 0, 0.7)',
                         }}
                       >
                         {isBusy ? (
@@ -731,8 +729,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onAuthenticated }) => {
                         )}
                       </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-slate-900 dark:text-slate-50 truncate">{item.title}</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-300 truncate">{item.subtitle}</p>
+                        <p className="text-xs font-extrabold text-[#F8FAFC] truncate">{item.title}</p>
+                        <p className="text-[11px] text-[#94A3B8] truncate">{item.subtitle}</p>
                       </div>
                     </motion.button>
                   );

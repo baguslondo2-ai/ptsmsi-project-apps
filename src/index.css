@@ -3,45 +3,31 @@
 
 @layer base {
   :root {
-    --bg-canvas: #EAEFF5;
-    --bg-card-top: #FFFFFF;
-    --bg-card-bot: #F1F5F9;
-    --bg-inset: #EAEFF5;
-    --border-card: #CBD5E1;
-    --maroon-light: #8B0000;
-    --maroon-mid: #7A0000;
-    --maroon-dark: #4A0000;
-    --text-primary: #0F172A;
-    --text-secondary: #334155;
-  }
-
-  html.dark {
-    --bg-canvas: #02060E;
-    --bg-card-top: #0D050A;
-    --bg-card-bot: #1C040E;
-    --bg-inset: #080307;
-    --border-card: rgba(197, 3, 55, 0.28);
-    --maroon-light: #C50337;
-    --maroon-mid: #6E0220;
-    --maroon-dark: #3A0212;
+    color-scheme: dark;
+    --bg-canvas: #050507;
+    --bg-card-top: #16181E;
+    --bg-card-mid: #090A0D;
+    --bg-card-bot: #12141A;
+    --bg-inset: #0A0B0F;
+    --border-silver: rgba(226, 232, 240, 0.28);
+    --silver-mid: #94A3B8;
+    --silver-dark: #334155;
     --text-primary: #F8FAFC;
-    --text-secondary: #CBD5E1;
+    --text-secondary: #94A3B8;
   }
 
   html,
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    background-color: #EAEFF5;
-    color: #0F172A;
-    -webkit-font-smoothing: antialiased;
-    transition: background-color 300ms ease, color 300ms ease;
-  }
-
-  html.dark,
-  html.dark body {
-    background: linear-gradient(160deg, #02060E 0%, #1F020B 48%, #6E0220 82%, #C50337 100%) fixed;
-    background-color: #02060E;
+    background-color: #050507;
+    background-image:
+      radial-gradient(circle at 50% 0%, rgba(226, 232, 240, 0.075), transparent 60%),
+      linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    background-size: 100% 100%, 32px 32px, 32px 32px;
+    background-attachment: fixed;
     color: #F8FAFC;
+    -webkit-font-smoothing: antialiased;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -53,327 +39,217 @@
     font-variant-numeric: tabular-nums;
   }
 
-  html.dark select option {
-    background-color: #16040C;
+  select option {
+    background-color: #0D0F14;
     color: #F8FAFC;
   }
 }
 
-/* Latar Belakang Utama Dual-Theme: Abu-abu Mutiara (#EAEFF5) vs Crimson Noir (#02060E -> #C50337) */
+/* Latar Belakang Utama: Obsidian Gelap (#050507) + Motif Kotak Samar (32px x 32px) + Silver Radial Glow */
 .bg-architectural-canvas {
-  background-color: #EAEFF5;
+  background-color: #050507;
   background-image:
-    radial-gradient(ellipse 56% 42% at 8% 4%, rgba(122, 0, 0, 0.05), transparent 70%),
-    radial-gradient(ellipse 52% 40% at 94% 94%, rgba(74, 0, 0, 0.04), transparent 72%);
-  transition: background-color 300ms ease, color 300ms ease;
-}
-
-.dark .bg-architectural-canvas {
-  background: linear-gradient(160deg, #02060E 0%, #1F020B 48%, #6E0220 82%, #C50337 100%) fixed;
+    radial-gradient(circle at 50% 0%, rgba(226, 232, 240, 0.075), transparent 60%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+  background-attachment: fixed;
   color: #F8FAFC;
 }
 
-/* Permukaan Kartu Dalam: Putih Neumorphism 3D (Terang) & Semi-Transparan Crimson Noir (Gelap) */
+/* Tipografi Saldo & Angka Besar: Gradien Silver Metalik Vertikal */
+.text-balance-silver {
+  background: linear-gradient(180deg, #FFFFFF 0%, #94A3B8 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Bingkai Luar Obsidian Silver Rim (Specular Silver Frame) */
+.silver-frame-3d,
+.maroon-frame-3d {
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.48) 0%,
+    rgba(148, 163, 184, 0.25) 35%,
+    rgba(51, 65, 85, 0.22) 55%,
+    rgba(226, 232, 240, 0.42) 100%
+  );
+  padding: 1.5px;
+  border-radius: 25.5px;
+  box-shadow:
+    0 20px 40px -10px rgba(0, 0, 0, 0.9),
+    0 0 22px rgba(226, 232, 240, 0.09);
+}
+
+/* Sasis Obsidian Saat Frame Membungkus Grup Grid / Daftar Kartu */
+.silver-frame-3d > .grid,
+.maroon-frame-3d > .grid,
+.silver-frame-3d > .space-y-3\.5,
+.maroon-frame-3d > .space-y-3\.5 {
+  background: linear-gradient(160deg, #0B0C10 0%, #050507 100%);
+  border-radius: 24px;
+  padding: 14px;
+}
+
+/* Banner Header Fitur: Obsidian Metalik Berbingkai Specular Silver Rim */
+.fanta-banner-3d,
+.maroon-banner-3d {
+  background: linear-gradient(160deg, #16181E 0%, #090A0D 55%, #12141A 100%);
+  color: #F8FAFC;
+  border-radius: 24px;
+  border: 1.5px solid rgba(226, 232, 240, 0.28);
+  box-shadow:
+    0 20px 40px -10px rgba(0, 0, 0, 0.9),
+    inset 0 1px 1px rgba(255, 255, 255, 0.35),
+    inset 0 -1px 1px rgba(148, 163, 184, 0.2);
+}
+
+/* Permukaan Kartu, Form & Tabel: Gelap Obsidian Metalik + Specular Silver Rim Light */
 .neu-surface {
-  background: linear-gradient(145deg, #FFFFFF 0%, #F1F5F9 100%);
-  border-radius: 16px;
-  border: 1px solid #CBD5E1;
-  box-shadow:
-    0 8px 20px -4px rgba(15, 23, 42, 0.14),
-    inset 0 -2px 4px rgba(15, 23, 42, 0.06);
-  transition: background-color 300ms ease, border-color 300ms ease, color 300ms ease;
-}
-
-.dark .neu-surface {
-  background: linear-gradient(145deg, rgba(13, 5, 10, 0.92) 0%, rgba(28, 4, 14, 0.92) 100%);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(197, 3, 55, 0.28);
+  background: linear-gradient(160deg, #16181E 0%, #090A0D 55%, #12141A 100%);
   color: #F8FAFC;
+  border-radius: 24px;
+  border: 1.5px solid rgba(226, 232, 240, 0.28);
   box-shadow:
-    0 14px 30px -6px rgba(0, 0, 0, 0.65),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    0 20px 40px -10px rgba(0, 0, 0, 0.9),
+    inset 0 1px 1px rgba(255, 255, 255, 0.35),
+    inset 0 -1px 1px rgba(148, 163, 184, 0.2);
 }
 
 .neu-surface-sm {
-  background: linear-gradient(145deg, #FFFFFF 0%, #F1F5F9 100%);
-  border-radius: 14px;
-  border: 1px solid #CBD5E1;
-  box-shadow:
-    0 8px 18px -4px rgba(15, 23, 42, 0.13),
-    inset 0 -2px 4px rgba(15, 23, 42, 0.06);
-  transition: background-color 300ms ease, border-color 300ms ease, color 300ms ease;
-}
-
-.dark .neu-surface-sm {
-  background: linear-gradient(145deg, rgba(13, 5, 10, 0.9) 0%, rgba(28, 4, 14, 0.9) 100%);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(197, 3, 55, 0.28);
+  background: linear-gradient(160deg, #16181E 0%, #090A0D 55%, #12141A 100%);
   color: #F8FAFC;
+  border-radius: 18px;
+  border: 1.5px solid rgba(226, 232, 240, 0.26);
   box-shadow:
-    0 12px 24px -6px rgba(0, 0, 0, 0.62),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    0 16px 32px -8px rgba(0, 0, 0, 0.85),
+    inset 0 1px 1px rgba(255, 255, 255, 0.3),
+    inset 0 -1px 1px rgba(148, 163, 184, 0.18);
 }
 
-/* Banner Merah Maroon 3D PT SMSI */
-.maroon-banner-3d {
-  background: linear-gradient(145deg, #7A0000 0%, #4A0000 100%);
-  color: #FFFFFF;
-  border-radius: 22px;
-  border: 1px solid rgba(74, 0, 0, 0.45);
-  box-shadow:
-    0 12px 24px -6px rgba(15, 23, 42, 0.25),
-    inset 0 -3px 6px rgba(15, 23, 42, 0.35);
-  transition: background-color 300ms ease, border-color 300ms ease;
-}
-
-.dark .maroon-banner-3d {
-  background: linear-gradient(145deg, #C50337 0%, #3A0212 55%, #02060E 100%);
-  border: 1px solid rgba(197, 3, 55, 0.45);
-  box-shadow:
-    0 18px 36px -8px rgba(0, 0, 0, 0.75),
-    inset 0 -3px 8px rgba(0, 0, 0, 0.45);
-}
-
-/* Bingkai Luar Merah Maroon 3D (radius 22px, padding 14px) */
-.maroon-frame-3d {
-  background: linear-gradient(145deg, #7A0000 0%, #4A0000 100%);
-  padding: 14px;
-  border-radius: 22px;
-  border: 1px solid rgba(74, 0, 0, 0.45);
-  box-shadow:
-    0 12px 24px -6px rgba(15, 23, 42, 0.25),
-    inset 0 -3px 8px rgba(15, 23, 42, 0.38);
-  transition: background-color 300ms ease, border-color 300ms ease;
-}
-
-.dark .maroon-frame-3d {
-  background: linear-gradient(145deg, #C50337 0%, #3A0212 55%, #02060E 100%);
-  border: 1px solid rgba(197, 3, 55, 0.45);
-  box-shadow:
-    0 18px 36px -8px rgba(0, 0, 0, 0.75),
-    inset 0 -3px 8px rgba(0, 0, 0, 0.52);
-}
-
-/* Input & Inset Kontras Tinggi */
+/* Input & Inset Gelap Obsidian */
 .neu-inset {
-  background: #EAEFF5;
-  border-radius: 12px;
-  border: 1px solid #CBD5E1;
-  box-shadow:
-    inset 0 2px 5px rgba(15, 23, 42, 0.11),
-    inset 0 1px 2px rgba(15, 23, 42, 0.07);
-  transition: background-color 250ms ease, border-color 250ms ease, color 250ms ease;
-}
-
-.dark .neu-inset {
-  background: rgba(2, 6, 14, 0.72);
-  border: 1px solid rgba(197, 3, 55, 0.28);
+  background: #0A0B0F;
   color: #F8FAFC;
+  border-radius: 14px;
+  border: 1px solid rgba(148, 163, 184, 0.22);
   box-shadow:
-    inset 0 2px 6px rgba(0, 0, 0, 0.65),
-    inset 0 1px 2px rgba(0, 0, 0, 0.45);
+    inset 0 2px 6px rgba(0, 0, 0, 0.72),
+    inset 0 1px 2px rgba(0, 0, 0, 0.5);
+  transition: background-color 200ms ease, border-color 200ms ease, box-shadow 200ms ease;
 }
 
 .neu-inset:focus-within {
-  background: #FFFFFF;
-  border-color: #8B0000;
+  background: #0E1016;
+  border-color: rgba(226, 232, 240, 0.55);
   box-shadow:
-    inset 0 2px 4px rgba(15, 23, 42, 0.08),
-    0 0 0 3px rgba(139, 0, 0, 0.14);
+    inset 0 2px 4px rgba(0, 0, 0, 0.65),
+    0 0 0 3px rgba(226, 232, 240, 0.14);
 }
 
-.dark .neu-inset:focus-within {
-  background: rgba(13, 5, 10, 0.92);
-  border-color: #C50337;
-  box-shadow:
-    inset 0 2px 5px rgba(0, 0, 0, 0.65),
-    0 0 0 3px rgba(197, 3, 55, 0.25);
-}
-
-/* Tombol Aksi Utama Otomatis Berdasarkan Tema:
-   - Mode Terang: Merah Crimson gradasi Hitam (#C50337 -> #3A0212 -> #02060E) teks Putih Bersih
-   - Mode Gelap: Putih Neumorphism 3D (#FFFFFF -> #E2E8F0) teks Merah Gelap/Hitam (#1F020B) */
+/* Tombol Aksi Utama: Putih Neumorphism 3D berteks Hitam Pekat (#050507) */
+.btn-silver-neu-3d,
 .btn-maroon-3d {
-  background: linear-gradient(135deg, #C50337 0%, #3A0212 55%, #02060E 100%);
-  color: #FFFFFF;
-  border: 1px solid rgba(58, 2, 18, 0.65);
-  border-radius: 12px;
+  background: linear-gradient(145deg, #FFFFFF 0%, #CBD5E1 100%);
+  color: #050507;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  border-radius: 14px;
   box-shadow:
-    0 10px 22px -6px rgba(2, 6, 14, 0.45),
-    0 4px 10px -2px rgba(197, 3, 55, 0.28),
-    inset 0 -2px 5px rgba(2, 6, 14, 0.45);
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease;
+    0 10px 22px -5px rgba(0, 0, 0, 0.78),
+    0 0 14px rgba(226, 232, 240, 0.18),
+    inset 0 -2px 5px rgba(100, 116, 139, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 1);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease, border-color 150ms ease;
 }
 
-.dark .btn-maroon-3d {
-  background: linear-gradient(145deg, #FFFFFF 0%, #E2E8F0 100%);
-  color: #1F020B;
-  border: 1px solid rgba(255, 255, 255, 0.78);
-  box-shadow:
-    0 12px 24px -6px rgba(0, 0, 0, 0.78),
-    0 4px 12px -2px rgba(255, 255, 255, 0.18),
-    inset 0 -2px 5px rgba(15, 23, 42, 0.18);
-}
-
+.btn-silver-neu-3d:hover:not(:disabled),
 .btn-maroon-3d:hover:not(:disabled) {
-  filter: brightness(1.06);
+  filter: brightness(1.03);
+  border-color: #FFFFFF;
+  box-shadow:
+    0 12px 26px -5px rgba(0, 0, 0, 0.85),
+    0 0 18px rgba(255, 255, 255, 0.28),
+    inset 0 -2px 5px rgba(100, 116, 139, 0.3);
 }
 
+.btn-silver-neu-3d:active:not(:disabled),
 .btn-maroon-3d:active:not(:disabled) {
   transform: translateY(1px);
   box-shadow:
-    inset 0 4px 8px rgba(15, 23, 42, 0.58),
-    inset 0 1px 2px rgba(15, 23, 42, 0.38);
+    inset 0 3px 6px rgba(15, 23, 42, 0.28),
+    inset 0 1px 2px rgba(15, 23, 42, 0.2);
 }
 
-.dark .btn-maroon-3d:active:not(:disabled) {
-  box-shadow:
-    inset 0 3px 6px rgba(15, 23, 42, 0.26),
-    inset 0 1px 2px rgba(15, 23, 42, 0.16);
-}
-
+.btn-silver-neu-3d:disabled,
 .btn-maroon-3d:disabled {
-  opacity: 0.55;
+  opacity: 0.48;
   cursor: not-allowed;
 }
 
-/* Tombol Sekunder: Putih Neumorphism 3D (Terang) & Dark Crimson Slate (Gelap) */
+/* Tombol Sekunder: Obsidian Metalik Berbingkai Silver Tipis */
 .btn-neu {
-  background: linear-gradient(145deg, #FFFFFF 0%, #F1F5F9 100%);
-  color: #0F172A;
+  background: linear-gradient(160deg, #16181E 0%, #0D0F14 100%);
+  color: #FFFFFF;
   border-radius: 12px;
-  border: 1px solid #CBD5E1;
+  border: 1px solid rgba(148, 163, 184, 0.3);
   box-shadow:
-    0 8px 16px -4px rgba(15, 23, 42, 0.14),
-    inset 0 -2px 4px rgba(15, 23, 42, 0.06);
-  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1), color 150ms ease, border-color 150ms ease, background-color 250ms ease;
-}
-
-.dark .btn-neu {
-  background: linear-gradient(145deg, rgba(28, 4, 14, 0.94) 0%, rgba(13, 5, 10, 0.96) 100%);
-  color: #F8FAFC;
-  border: 1px solid rgba(197, 3, 55, 0.32);
-  box-shadow:
-    0 8px 18px -4px rgba(0, 0, 0, 0.62),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    0 8px 18px -4px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1), color 150ms ease, border-color 150ms ease, background-color 200ms ease;
 }
 
 .btn-neu:hover:not(:disabled) {
-  color: #8B0000;
-  border-color: rgba(139, 0, 0, 0.35);
-}
-
-.dark .btn-neu:hover:not(:disabled) {
-  color: #FDA4AF;
-  border-color: rgba(244, 63, 94, 0.55);
+  color: #FFFFFF;
+  border-color: rgba(255, 255, 255, 0.6);
+  box-shadow:
+    0 10px 22px -4px rgba(0, 0, 0, 0.85),
+    0 0 12px rgba(226, 232, 240, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
 }
 
 .btn-neu:active:not(:disabled),
 .btn-neu-active {
-  background: #E2E8F0;
-  color: #8B0000;
+  background: #090A0D;
+  color: #FFFFFF;
+  border-color: rgba(226, 232, 240, 0.45);
   box-shadow:
-    inset 0 3px 6px rgba(15, 23, 42, 0.16),
-    inset 0 1px 2px rgba(15, 23, 42, 0.1);
+    inset 0 3px 6px rgba(0, 0, 0, 0.78),
+    inset 0 1px 2px rgba(0, 0, 0, 0.5);
 }
 
-.dark .btn-neu:active:not(:disabled),
-.dark .btn-neu-active {
-  background: rgba(197, 3, 55, 0.22);
-  color: #FFE4E6;
-  border-color: rgba(244, 63, 94, 0.5);
-  box-shadow:
-    inset 0 3px 6px rgba(0, 0, 0, 0.65),
-    inset 0 1px 2px rgba(0, 0, 0, 0.45);
-}
-
-/* Navigasi Floating Pill (Desktop) & Capsule Dock (Mobile) dalam Palet Dual-Theme Konsisten */
+/* Navigasi Floating Pill (Desktop): Kapsul Obsidian #0D0F14 Berbingkai Silver Menyala */
 .pill-nav-3d {
-  background: linear-gradient(180deg, #7A0000 0%, #4A0000 100%);
-  border: 1px solid rgba(74, 0, 0, 0.5);
+  background: linear-gradient(180deg, #16181E 0%, #0D0F14 55%, #050507 100%);
+  border: 1.5px solid rgba(226, 232, 240, 0.34);
   box-shadow:
-    0 14px 28px -8px rgba(15, 23, 42, 0.36),
-    0 4px 10px -2px rgba(15, 23, 42, 0.22),
-    inset 0 -3px 8px rgba(15, 23, 42, 0.38);
+    0 20px 40px -10px rgba(0, 0, 0, 0.9),
+    0 0 20px rgba(226, 232, 240, 0.12),
+    inset 0 1px 1px rgba(255, 255, 255, 0.32),
+    inset 0 -1px 1px rgba(148, 163, 184, 0.18);
 }
 
-.dark .pill-nav-3d {
-  background: linear-gradient(180deg, #6E0220 0%, #24030D 55%, #070409 100%);
-  border: 1px solid rgba(197, 3, 55, 0.45);
-  box-shadow:
-    0 18px 36px -8px rgba(0, 0, 0, 0.78),
-    0 4px 14px -2px rgba(197, 3, 55, 0.25),
-    inset 0 -3px 8px rgba(0, 0, 0, 0.55);
-}
-
+/* Kapsul Aktif Navigasi Desktop: Putih Neumorphism 3D berteks Hitam Pekat */
 .pill-item-active {
-  background: linear-gradient(145deg, #A31616, #7A0000);
-  color: #FFFFFF;
-  border: 1px solid rgba(92, 0, 0, 0.5);
+  background: linear-gradient(145deg, #FFFFFF 0%, #CBD5E1 100%);
+  color: #050507;
+  border: 1px solid rgba(255, 255, 255, 0.95);
   box-shadow:
-    0 6px 14px -4px rgba(15, 23, 42, 0.4),
-    inset 0 -2px 4px rgba(15, 23, 42, 0.32);
-}
-
-.dark .pill-item-active {
-  background: linear-gradient(145deg, #C50337, #7A0122);
-  border: 1px solid rgba(244, 63, 94, 0.45);
-  box-shadow:
-    0 8px 16px -4px rgba(0, 0, 0, 0.65),
-    inset 0 -2px 4px rgba(0, 0, 0, 0.38);
-}
-
-.bottom-dock-3d {
-  background: linear-gradient(145deg, #7A0000 0%, #4A0000 100%);
-  border: 1px solid rgba(74, 0, 0, 0.5);
-  box-shadow:
-    0 14px 28px -8px rgba(15, 23, 42, 0.36),
-    0 4px 10px -2px rgba(15, 23, 42, 0.22),
-    inset 0 -3px 8px rgba(15, 23, 42, 0.36);
-}
-
-.dark .bottom-dock-3d {
-  background: linear-gradient(145deg, #C50337 0%, #3A0212 58%, #02060E 100%);
-  border: 1px solid rgba(197, 3, 55, 0.45);
-}
-
-.bottom-dock-center-3d {
-  background: linear-gradient(145deg, #8B0000, #5C0000);
-  color: #FFFFFF;
-  border: 2px solid #4A0000;
-  box-shadow:
-    0 10px 20px -4px rgba(15, 23, 42, 0.42),
-    0 4px 8px -2px rgba(15, 23, 42, 0.28),
-    inset 0 -2px 5px rgba(15, 23, 42, 0.35);
-}
-
-.dark .bottom-dock-center-3d {
-  background: linear-gradient(145deg, #C50337, #7A0122);
-  border: 2px solid #24030D;
-}
-
-.maroon-sheet-3d {
-  background: linear-gradient(180deg, #7A0000 0%, #4A0000 100%);
-  border-top: 1px solid rgba(74, 0, 0, 0.5);
-  box-shadow:
-    0 -14px 28px -8px rgba(15, 23, 42, 0.36),
-    inset 0 2px 6px rgba(15, 23, 42, 0.28);
-}
-
-.dark .maroon-sheet-3d {
-  background: linear-gradient(180deg, #6E0220 0%, #16040C 100%);
-  border-top: 1px solid rgba(197, 3, 55, 0.45);
+    0 8px 18px -4px rgba(0, 0, 0, 0.7),
+    0 0 12px rgba(255, 255, 255, 0.2),
+    inset 0 -2px 4px rgba(100, 116, 139, 0.28);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .btn-silver-neu-3d,
   .btn-maroon-3d,
   .btn-neu,
   .neu-surface,
   .neu-surface-sm,
   .neu-inset,
+  .silver-frame-3d,
   .maroon-frame-3d,
+  .fanta-banner-3d,
   .maroon-banner-3d,
   .bg-architectural-canvas {
     transition: none;
@@ -388,11 +264,11 @@
   }
 
   html,
-  body,
-  html.dark,
-  html.dark body {
+  body {
     background: #FFFFFF !important;
-    color: #0F172A !important;
+    background-image: none !important;
+    color: #090A0F !important;
+    color-scheme: light !important;
   }
 
   .no-print {
@@ -403,17 +279,23 @@
     display: block !important;
   }
 
-  .maroon-frame-3d,
-  .dark .maroon-frame-3d {
+  .silver-frame-3d,
+  .maroon-frame-3d {
     background: transparent !important;
     padding: 0 !important;
     box-shadow: none !important;
     border: none !important;
   }
 
-  .maroon-banner-3d,
-  .dark .maroon-banner-3d {
-    background: #7A0000 !important;
+  .silver-frame-3d > .grid,
+  .maroon-frame-3d > .grid {
+    background: transparent !important;
+    padding: 0 !important;
+  }
+
+  .fanta-banner-3d,
+  .maroon-banner-3d {
+    background: #0F172A !important;
     color: #FFFFFF !important;
     box-shadow: none !important;
     -webkit-print-color-adjust: exact;
@@ -421,14 +303,19 @@
   }
 
   .neu-surface,
-  .neu-surface-sm,
-  .dark .neu-surface,
-  .dark .neu-surface-sm {
+  .neu-surface-sm {
     background: #FFFFFF !important;
-    color: #0F172A !important;
+    color: #090A0F !important;
     box-shadow: none !important;
     border: 1px solid #CBD5E1 !important;
     border-radius: 8px !important;
+  }
+
+  .text-balance-silver {
+    background: none !important;
+    -webkit-background-clip: border-box !important;
+    background-clip: border-box !important;
+    color: #090A0F !important;
   }
 }
 

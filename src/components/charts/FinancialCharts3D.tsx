@@ -8,7 +8,6 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import type { AppDataset } from '../../types';
-import { useTheme } from '../../context/ThemeContext';
 import { formatRupiah, formatTanggal, NAMA_BULAN } from '../../utils/format';
 
 export interface CategorySlice {
@@ -17,14 +16,14 @@ export interface CategorySlice {
 }
 
 const SLICE_PALETTE = [
-  { top: '#8B0000', topEnd: '#A31616', side: '#4A0000' }, // Merah Maroon Korporat
-  { top: '#D97706', topEnd: '#F59E0B', side: '#92400E' }, // Emas Korporat
+  { top: '#CBD5E1', topEnd: '#FFFFFF', side: '#64748B' }, // Silver White
+  { top: '#64748B', topEnd: '#94A3B8', side: '#334155' }, // Silver Metalik
   { top: '#16A34A', topEnd: '#22C55E', side: '#14532D' }, // Hijau Surplus
-  { top: '#334155', topEnd: '#475569', side: '#1E293B' }, // Abu-abu Slate
-  { top: '#5C0000', topEnd: '#8B0000', side: '#380000' }, // Maroon Gelap
-  { top: '#B45309', topEnd: '#D97706', side: '#78350F' }, // Emas Gelap
+  { top: '#DC2626', topEnd: '#EF4444', side: '#991B1B' }, // Merah Defisit
+  { top: '#334155', topEnd: '#475569', side: '#0F172A' }, // Slate Steel
+  { top: '#94A3B8', topEnd: '#E2E8F0', side: '#475569' }, // Platinum
   { top: '#15803D', topEnd: '#16A34A', side: '#064E3B' }, // Hijau Dalam
-  { top: '#64748B', topEnd: '#94A3B8', side: '#334155' }, // Slate Muted
+  { top: '#B91C1C', topEnd: '#DC2626', side: '#7F1D1D' }, // Merah Tua
 ];
 
 function formatCompactRp(value: number): string {
@@ -66,7 +65,6 @@ export const CandlestickCashChart: React.FC<{
   bulan: number;
   tahun: number;
 }> = ({ data, bulan, tahun }) => {
-  const { isDark } = useTheme();
   const [scope, setScope] = useState<'ALL' | 'MONTH'>('ALL');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [cursorSvg, setCursorSvg] = useState<{ x: number; y: number } | null>(null);
@@ -218,18 +216,18 @@ export const CandlestickCashChart: React.FC<{
     : valToY(currentSaldo);
 
   return (
-    <div className="maroon-frame-3d">
+    <div className="silver-frame-3d">
       <div className="neu-surface p-5 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-[#8B0000] text-white flex items-center justify-center shrink-0 shadow-[0_6px_14px_-3px_rgba(15,23,42,0.3)]">
+            <div className="w-10 h-10 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_6px_14px_-3px_rgba(0,0,0,0.65)]">
               <CandlestickChart className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+              <h3 className="text-base font-bold text-[#F8FAFC]">
                 Candlestick Pergerakan Saldo Kas Perusahaan (MT5 Terminal)
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[#94A3B8]">
                 Real-time OHLC saldo kas dari transaksi masuk &amp; keluar · Hijau = Surplus (Close &ge; Open) · Merah = Defisit (Close &lt; Open)
               </p>
             </div>
@@ -240,7 +238,7 @@ export const CandlestickCashChart: React.FC<{
               type="button"
               onClick={() => setScope('ALL')}
               className={`px-3 py-1.5 text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap ${
-                scope === 'ALL' ? 'btn-maroon-3d' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                scope === 'ALL' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
               }`}
             >
               Semua Periode ({allCandles.length})
@@ -249,7 +247,7 @@ export const CandlestickCashChart: React.FC<{
               type="button"
               onClick={() => setScope('MONTH')}
               className={`px-3 py-1.5 text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap ${
-                scope === 'MONTH' ? 'btn-maroon-3d' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                scope === 'MONTH' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
               }`}
             >
               {NAMA_BULAN[bulan - 1]} {tahun}
@@ -261,32 +259,32 @@ export const CandlestickCashChart: React.FC<{
         {activeCandle && (
           <div className="neu-inset px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-xs">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span className="font-bold text-slate-900 dark:text-slate-50">
+              <span className="font-bold text-[#F8FAFC]">
                 {formatTanggal(activeCandle.date)}
               </span>
-              <span className="text-slate-600 dark:text-slate-300">
+              <span className="text-[#94A3B8]">
                 O:{' '}
-                <strong className="font-mono-num text-slate-900 dark:text-slate-50">
+                <strong className="font-mono-num text-[#F8FAFC]">
                   {formatRupiah(activeCandle.open)}
                 </strong>
               </span>
-              <span className="text-slate-600 dark:text-slate-300">
+              <span className="text-[#94A3B8]">
                 H:{' '}
-                <strong className="font-mono-num text-emerald-700 dark:text-emerald-400">
+                <strong className="font-mono-num text-[#22C55E]">
                   {formatRupiah(activeCandle.high)}
                 </strong>
               </span>
-              <span className="text-slate-600 dark:text-slate-300">
+              <span className="text-[#94A3B8]">
                 L:{' '}
-                <strong className="font-mono-num text-[#8B0000] dark:text-rose-400">
+                <strong className="font-mono-num text-[#EF4444]">
                   {formatRupiah(activeCandle.low)}
                 </strong>
               </span>
-              <span className="text-slate-600 dark:text-slate-300">
+              <span className="text-[#94A3B8]">
                 C:{' '}
                 <strong
                   className={`font-mono-num ${
-                    activeCandle.isBullish ? 'text-[#16A34A] dark:text-emerald-400' : 'text-[#8B0000] dark:text-rose-400'
+                    activeCandle.isBullish ? 'text-[#22C55E]' : 'text-[#EF4444]'
                   }`}
                 >
                   {formatRupiah(activeCandle.close)}
@@ -297,7 +295,7 @@ export const CandlestickCashChart: React.FC<{
             <div className="flex items-center gap-3">
               <span
                 className={`inline-flex items-center gap-1 font-mono-num font-extrabold ${
-                  activeCandle.net >= 0 ? 'text-[#16A34A] dark:text-emerald-400' : 'text-[#8B0000] dark:text-rose-400'
+                  activeCandle.net >= 0 ? 'text-[#22C55E]' : 'text-[#EF4444]'
                 }`}
               >
                 {activeCandle.net >= 0 ? (
@@ -310,7 +308,7 @@ export const CandlestickCashChart: React.FC<{
                   {formatRupiah(activeCandle.net)}
                 </span>
               </span>
-              <span className="text-slate-500 dark:text-slate-400 font-mono-num">
+              <span className="text-[#94A3B8] font-mono-num">
                 ({activeCandle.trxCount} trx)
               </span>
             </div>
@@ -318,11 +316,11 @@ export const CandlestickCashChart: React.FC<{
         )}
 
         {candles.length === 0 ? (
-          <div className="h-64 neu-inset flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 text-center px-4">
+          <div className="h-64 neu-inset flex items-center justify-center text-xs text-[#94A3B8] text-center px-4">
             Belum ada mutasi transaksi kas pada periode {NAMA_BULAN[bulan - 1]} {tahun}.
           </div>
         ) : (
-          <div className="rounded-2xl border border-slate-300 dark:border-rose-900/45 bg-[#F8FAFC] dark:bg-[#0B0408] p-2 shadow-[inset_0_2px_6px_rgba(15,23,42,0.1)]">
+          <div className="rounded-2xl border border-slate-300/20 bg-[#090A0D] p-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
             <svg
               viewBox={`0 0 ${svgW} ${svgH}`}
               className="w-full h-auto select-none cursor-crosshair"
@@ -340,8 +338,8 @@ export const CandlestickCashChart: React.FC<{
                 y={padT}
                 width={plotW}
                 height={plotH}
-                fill={isDark ? '#080307' : '#FFFFFF'}
-                stroke={isDark ? 'rgba(197, 3, 55, 0.35)' : '#CBD5E1'}
+                fill="#090A0D"
+                stroke="rgba(226, 232, 240, 0.18)"
                 strokeWidth="1"
               />
 
@@ -355,7 +353,7 @@ export const CandlestickCashChart: React.FC<{
                       y1={y}
                       x2={svgW - padR}
                       y2={y}
-                      stroke={isDark ? 'rgba(197, 3, 55, 0.18)' : '#E2E8F0'}
+                      stroke="rgba(255, 255, 255, 0.08)"
                       strokeDasharray="3 3"
                       strokeWidth="1"
                     />
@@ -363,9 +361,9 @@ export const CandlestickCashChart: React.FC<{
                       x={svgW - padR + 8}
                       y={y + 3.5}
                       fontSize="10"
-                      fontFamily="'JetBrains Mono', monospace"
+                      fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
                       fontWeight="600"
-                      fill={isDark ? '#CBD5E1' : '#475569'}
+                      fill="#94A3B8"
                     >
                       {formatCompactRp(val)}
                     </text>
@@ -389,7 +387,7 @@ export const CandlestickCashChart: React.FC<{
                       y1={padT}
                       x2={cx}
                       y2={padT + plotH}
-                      stroke={isDark ? 'rgba(197, 3, 55, 0.1)' : '#F1F5F9'}
+                      stroke="rgba(255, 255, 255, 0.04)"
                       strokeWidth="1"
                     />
                     {showLabel && (
@@ -398,9 +396,9 @@ export const CandlestickCashChart: React.FC<{
                         y={svgH - 12}
                         textAnchor="middle"
                         fontSize="10"
-                        fontFamily="'JetBrains Mono', monospace"
+                        fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
                         fontWeight="600"
-                        fill={isDark ? '#CBD5E1' : '#475569'}
+                        fill="#94A3B8"
                       >
                         {c.label}
                       </text>
@@ -409,13 +407,13 @@ export const CandlestickCashChart: React.FC<{
                 );
               })}
 
-              {/* Current Close Horizontal Price Line (MT4 Style - Emas Korporat) */}
+              {/* Current Close Horizontal Price Line (MT4/MT5 Style - Silver White) */}
               <line
                 x1={padL}
                 y1={latestCloseY}
                 x2={svgW - padR}
                 y2={latestCloseY}
-                stroke="#D97706"
+                stroke="#F8FAFC"
                 strokeWidth="1.2"
                 strokeDasharray="5 3"
               />
@@ -425,15 +423,15 @@ export const CandlestickCashChart: React.FC<{
                 width={padR - 8}
                 height={20}
                 rx="4"
-                fill="#D97706"
+                fill="#F8FAFC"
               />
               <text
                 x={svgW - padR + 9}
                 y={latestCloseY + 3.5}
                 fontSize="9.5"
-                fontFamily="'JetBrains Mono', monospace"
+                fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
                 fontWeight="700"
-                fill="#FFFFFF"
+                fill="#050507"
               >
                 {formatCompactRp(candles[candles.length - 1]?.close ?? currentSaldo)}
               </text>
@@ -449,20 +447,8 @@ export const CandlestickCashChart: React.FC<{
                 const yClose = valToY(c.close);
                 const bodyTop = Math.min(yOpen, yClose);
                 const bodyH = Math.max(4, Math.abs(yClose - yOpen));
-                const fill = c.isBullish
-                  ? isDark
-                    ? '#22C55E'
-                    : '#16A34A'
-                  : isDark
-                    ? '#E11D48'
-                    : '#8B0000';
-                const stroke = c.isBullish
-                  ? isDark
-                    ? '#15803D'
-                    : '#14532D'
-                  : isDark
-                    ? '#FB7185'
-                    : '#4A0000';
+                const fill = c.isBullish ? '#22C55E' : '#EF4444';
+                const stroke = c.isBullish ? '#4ADE80' : '#F87171';
                 const isHovered = hoverIdx === idx;
 
                 return (
@@ -473,7 +459,7 @@ export const CandlestickCashChart: React.FC<{
                         y={padT}
                         width={slotW}
                         height={plotH}
-                        fill={isDark ? 'rgba(244, 63, 94, 0.08)' : 'rgba(15, 23, 42, 0.05)'}
+                        fill="rgba(255, 255, 255, 0.06)"
                       />
                     )}
                     {/* Upper & Lower Shadow Wick */}
@@ -508,7 +494,7 @@ export const CandlestickCashChart: React.FC<{
                     y1={cursorSvg.y}
                     x2={svgW - padR}
                     y2={cursorSvg.y}
-                    stroke={isDark ? '#CBD5E1' : '#334155'}
+                    stroke="#94A3B8"
                     strokeDasharray="3 3"
                     strokeWidth="1"
                   />
@@ -525,7 +511,7 @@ export const CandlestickCashChart: React.FC<{
                       plotW / candles.length / 2
                     }
                     y2={padT + plotH}
-                    stroke={isDark ? '#CBD5E1' : '#334155'}
+                    stroke="#64748B"
                     strokeDasharray="3 3"
                     strokeWidth="1"
                   />
@@ -536,13 +522,13 @@ export const CandlestickCashChart: React.FC<{
                     width={padR - 8}
                     height={18}
                     rx="4"
-                    fill={isDark ? '#C50337' : '#334155'}
+                    fill="#64748B"
                   />
                   <text
                     x={svgW - padR + 9}
                     y={cursorSvg.y + 3}
                     fontSize="9"
-                    fontFamily="'JetBrains Mono', monospace"
+                    fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
                     fontWeight="700"
                     fill="#FFFFFF"
                   >
@@ -566,7 +552,6 @@ export const CashFlowLine3DChart: React.FC<{
   bulan: number;
   tahun: number;
 }> = ({ data, bulan, tahun }) => {
-  const { isDark } = useTheme();
   const [scope, setScope] = useState<'ALL' | 'MONTH'>('ALL');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const monthPrefix = `${tahun}-${String(bulan).padStart(2, '0')}`;
@@ -637,18 +622,18 @@ export const CashFlowLine3DChart: React.FC<{
     hoverIdx !== null && points[hoverIdx] ? points[hoverIdx] : points[points.length - 1] || null;
 
   return (
-    <div className="maroon-frame-3d h-full">
+    <div className="silver-frame-3d h-full">
       <div className="neu-surface h-full p-5 sm:p-6 flex flex-col justify-between gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#8B0000] text-white flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(15,23,42,0.3)]">
+            <div className="w-9 h-9 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(0,0,0,0.6)]">
               <Activity className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+              <h3 className="text-base font-bold text-[#F8FAFC]">
                 Line Chart 3D: Tren Kas Masuk vs Keluar
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[#94A3B8]">
                 Kedalaman kurva 3D perbandingan pemasukan &amp; pengeluaran
               </p>
             </div>
@@ -659,7 +644,7 @@ export const CashFlowLine3DChart: React.FC<{
               type="button"
               onClick={() => setScope('ALL')}
               className={`px-2.5 py-1 text-[11px] font-bold rounded-lg cursor-pointer ${
-                scope === 'ALL' ? 'btn-maroon-3d' : 'text-slate-600 dark:text-slate-300'
+                scope === 'ALL' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
               }`}
             >
               Semua
@@ -668,7 +653,7 @@ export const CashFlowLine3DChart: React.FC<{
               type="button"
               onClick={() => setScope('MONTH')}
               className={`px-2.5 py-1 text-[11px] font-bold rounded-lg cursor-pointer ${
-                scope === 'MONTH' ? 'btn-maroon-3d' : 'text-slate-600 dark:text-slate-300'
+                scope === 'MONTH' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
               }`}
             >
               Bulan Ini
@@ -679,14 +664,14 @@ export const CashFlowLine3DChart: React.FC<{
         {/* Live Legend / Active Tooltip Strip */}
         {activePoint && (
           <div className="neu-inset px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-slate-800 dark:text-slate-50">{formatTanggal(activePoint.date)}</span>
+            <span className="font-bold text-[#F8FAFC]">{formatTanggal(activePoint.date)}</span>
             <div className="flex flex-wrap items-center gap-4">
-              <span className="flex items-center gap-1.5 font-mono-num font-bold text-[#16A34A] dark:text-emerald-400">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#16A34A] dark:bg-emerald-400" />
+              <span className="flex items-center gap-1.5 font-mono-num font-bold text-[#22C55E]">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#22C55E]" />
                 Masuk: {formatRupiah(activePoint.masuk)}
               </span>
-              <span className="flex items-center gap-1.5 font-mono-num font-bold text-[#8B0000] dark:text-rose-400">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#8B0000] dark:bg-rose-400" />
+              <span className="flex items-center gap-1.5 font-mono-num font-bold text-[#EF4444]">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444]" />
                 Keluar: {formatRupiah(activePoint.keluar)}
               </span>
             </div>
@@ -694,33 +679,33 @@ export const CashFlowLine3DChart: React.FC<{
         )}
 
         {points.length === 0 ? (
-          <div className="h-60 neu-inset flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 text-center px-4">
+          <div className="h-60 neu-inset flex items-center justify-center text-xs text-[#94A3B8] text-center px-4">
             Belum ada data tren arus kas pada periode ini.
           </div>
         ) : (
-          <div className="w-full rounded-2xl border border-[#CBD5E1] dark:border-rose-900/45 bg-[#FFFFFF] dark:bg-[#080307] p-2 shadow-[inset_0_2px_6px_rgba(15,23,42,0.06)]">
+          <div className="w-full rounded-2xl border border-slate-300/20 bg-[#090A0D] p-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
             <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto select-none">
               <defs>
                 <linearGradient id="gradMasukArea" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#16A34A" stopOpacity={isDark ? '0.3' : '0.24'} />
-                  <stop offset="100%" stopColor="#16A34A" stopOpacity="0.02" />
+                  <stop offset="0%" stopColor="#22C55E" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#22C55E" stopOpacity="0.02" />
                 </linearGradient>
                 <linearGradient id="gradKeluarArea" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={isDark ? '#E11D48' : '#8B0000'} stopOpacity={isDark ? '0.28' : '0.22'} />
-                  <stop offset="100%" stopColor={isDark ? '#E11D48' : '#8B0000'} stopOpacity="0.02" />
+                  <stop offset="0%" stopColor="#EF4444" stopOpacity="0.24" />
+                  <stop offset="100%" stopColor="#EF4444" stopOpacity="0.02" />
                 </linearGradient>
                 <radialGradient id="sphereMasuk" cx="35%" cy="30%" r="65%">
                   <stop offset="0%" stopColor="#4ADE80" />
-                  <stop offset="55%" stopColor="#16A34A" />
+                  <stop offset="55%" stopColor="#22C55E" />
                   <stop offset="100%" stopColor="#14532D" />
                 </radialGradient>
                 <radialGradient id="sphereKeluar" cx="35%" cy="30%" r="65%">
-                  <stop offset="0%" stopColor="#B91C1C" />
-                  <stop offset="55%" stopColor="#8B0000" />
-                  <stop offset="100%" stopColor="#4A0000" />
+                  <stop offset="0%" stopColor="#F87171" />
+                  <stop offset="55%" stopColor="#EF4444" />
+                  <stop offset="100%" stopColor="#991B1B" />
                 </radialGradient>
                 <filter id="lineExtrudeShadow" x="-10%" y="-10%" width="120%" height="140%">
-                  <feDropShadow dx="0" dy="5" stdDeviation="2.5" floodColor="#334155" floodOpacity="0.24" />
+                  <feDropShadow dx="0" dy="5" stdDeviation="3" floodColor="#000000" floodOpacity="0.65" />
                 </filter>
               </defs>
 
@@ -735,7 +720,7 @@ export const CashFlowLine3DChart: React.FC<{
                       y1={y}
                       x2={svgW - padR}
                       y2={y}
-                      stroke={isDark ? 'rgba(197, 3, 55, 0.2)' : '#CBD5E1'}
+                      stroke="rgba(255, 255, 255, 0.08)"
                       strokeDasharray="3 3"
                       strokeWidth="1"
                     />
@@ -744,9 +729,9 @@ export const CashFlowLine3DChart: React.FC<{
                       y={y + 3.5}
                       textAnchor="end"
                       fontSize="10"
-                      fontFamily="'JetBrains Mono', monospace"
+                      fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
                       fontWeight="600"
-                      fill={isDark ? '#CBD5E1' : '#475569'}
+                      fill="#94A3B8"
                     >
                       {formatCompactRp(v)}
                     </text>
@@ -770,7 +755,7 @@ export const CashFlowLine3DChart: React.FC<{
                         y1={padT}
                         x2={x}
                         y2={padT + plotH}
-                        stroke={isDark ? '#CBD5E1' : '#475569'}
+                        stroke="#94A3B8"
                         strokeDasharray="3 3"
                         strokeWidth="1.2"
                       />
@@ -781,9 +766,9 @@ export const CashFlowLine3DChart: React.FC<{
                         y={svgH - 12}
                         textAnchor="middle"
                         fontSize="10"
-                        fontFamily="'JetBrains Mono', monospace"
+                        fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
                         fontWeight="600"
-                        fill={isDark ? '#CBD5E1' : '#475569'}
+                        fill="#94A3B8"
                       >
                         {shortDateLabel(p.date)}
                       </text>
@@ -806,17 +791,17 @@ export const CashFlowLine3DChart: React.FC<{
                   <path
                     d={masukPath}
                     fill="none"
-                    stroke="#14532D"
-                    strokeWidth="4.2"
+                    stroke="#050507"
+                    strokeWidth="4.4"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     transform="translate(0, 2)"
-                    opacity="0.35"
+                    opacity="0.6"
                   />
                   <path
                     d={masukPath}
                     fill="none"
-                    stroke="#16A34A"
+                    stroke="#22C55E"
                     strokeWidth="3.2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -824,17 +809,17 @@ export const CashFlowLine3DChart: React.FC<{
                   <path
                     d={keluarPath}
                     fill="none"
-                    stroke="#4A0000"
-                    strokeWidth="4.2"
+                    stroke="#050507"
+                    strokeWidth="4.4"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     transform="translate(0, 2)"
-                    opacity="0.35"
+                    opacity="0.6"
                   />
                   <path
                     d={keluarPath}
                     fill="none"
-                    stroke={isDark ? '#E11D48' : '#8B0000'}
+                    stroke="#EF4444"
                     strokeWidth="3.2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -867,7 +852,7 @@ export const CashFlowLine3DChart: React.FC<{
                       cx={x}
                       cy={ym + 2.5}
                       r={isActive ? 6.5 : 5}
-                      fill="rgba(15, 23, 42, 0.28)"
+                      fill="rgba(0, 0, 0, 0.55)"
                     />
                     <circle
                       cx={x}
@@ -879,7 +864,7 @@ export const CashFlowLine3DChart: React.FC<{
                       cx={x}
                       cy={yk + 2.5}
                       r={isActive ? 6.5 : 5}
-                      fill="rgba(15, 23, 42, 0.28)"
+                      fill="rgba(0, 0, 0, 0.55)"
                     />
                     <circle
                       cx={x}
@@ -1057,24 +1042,24 @@ export const ExpensePie3DChart: React.FC<{
   const hoveredSlice = geomSlices.find((s) => s.name === hoverName) || geomSlices[0] || null;
 
   return (
-    <div className="maroon-frame-3d h-full">
+    <div className="silver-frame-3d h-full">
       <div className="neu-surface h-full p-5 sm:p-6 flex flex-col justify-between gap-4">
         <div className="flex items-start gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#8B0000] text-white flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(15,23,42,0.3)]">
+          <div className="w-9 h-9 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(0,0,0,0.6)]">
             <PieChartIcon className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+            <h3 className="text-base font-bold text-[#F8FAFC]">
               Pie Chart 3D: Proporsi Pengeluaran per Kategori
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[#94A3B8]">
               Distribusi pengeluaran {NAMA_BULAN[bulan - 1]} {tahun} · Total {formatRupiah(totalSum)}
             </p>
           </div>
         </div>
 
         {geomSlices.length === 0 ? (
-          <div className="h-60 neu-inset flex items-center justify-center text-xs text-slate-500 dark:text-slate-400 text-center px-4">
+          <div className="h-60 neu-inset flex items-center justify-center text-xs text-[#94A3B8] text-center px-4">
             Belum ada pengeluaran tercatat pada periode {NAMA_BULAN[bulan - 1]} {tahun}.
           </div>
         ) : (
@@ -1096,7 +1081,7 @@ export const ExpensePie3DChart: React.FC<{
                     </linearGradient>
                   ))}
                   <filter id="pieFloorShadow" x="-15%" y="-15%" width="130%" height="145%">
-                    <feDropShadow dx="0" dy="8" stdDeviation="6" floodColor="#0F172A" floodOpacity="0.3" />
+                    <feDropShadow dx="0" dy="8" stdDeviation="6" floodColor="#000000" floodOpacity="0.65" />
                   </filter>
                 </defs>
 
@@ -1106,7 +1091,7 @@ export const ExpensePie3DChart: React.FC<{
                   cy={cy + depth + 6}
                   rx={rx + 4}
                   ry={ry + 2}
-                  fill="rgba(15, 23, 42, 0.2)"
+                  fill="rgba(0, 0, 0, 0.55)"
                 />
 
                 {/* 3D Extruded Side Walls */}
@@ -1124,7 +1109,7 @@ export const ExpensePie3DChart: React.FC<{
                         seg.a2
                       )}
                       fill={seg.slice.palette.side}
-                      stroke="rgba(15, 23, 42, 0.3)"
+                      stroke="rgba(255, 255, 255, 0.14)"
                       strokeWidth="0.8"
                     />
                   ))}
@@ -1140,7 +1125,7 @@ export const ExpensePie3DChart: React.FC<{
                       key={s.name}
                       d={buildTopSlicePath(ox, oy, rx, ry, s.startAngle, s.endAngle)}
                       fill={`url(#pieTop-${idx})`}
-                      stroke="rgba(15, 23, 42, 0.28)"
+                      stroke="rgba(255, 255, 255, 0.35)"
                       strokeWidth="1"
                       onMouseEnter={() => setHoverName(s.name)}
                       onMouseLeave={() => setHoverName(null)}
@@ -1152,8 +1137,8 @@ export const ExpensePie3DChart: React.FC<{
 
               {hoveredSlice && (
                 <div className="neu-inset px-3.5 py-2 text-xs flex items-center justify-between gap-4 w-full max-w-[300px]">
-                  <span className="font-bold text-slate-800 dark:text-slate-50 truncate">{hoveredSlice.name}</span>
-                  <span className="font-mono-num font-extrabold text-[#8B0000] dark:text-rose-400 whitespace-nowrap">
+                  <span className="font-bold text-[#F8FAFC] truncate">{hoveredSlice.name}</span>
+                  <span className="font-mono-num font-extrabold text-[#CBD5E1] whitespace-nowrap">
                     {hoveredSlice.pct.toFixed(1)}% · {formatCompactRp(hoveredSlice.total)}
                   </span>
                 </div>
@@ -1171,22 +1156,22 @@ export const ExpensePie3DChart: React.FC<{
                     onMouseLeave={() => setHoverName(null)}
                     className={`px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors border ${
                       isActive
-                        ? 'bg-[#EAEFF5] border-[#CBD5E1] dark:bg-rose-950/40 dark:border-rose-800/50'
-                        : 'border-transparent hover:bg-[#EAEFF5]/70 dark:hover:bg-rose-950/25'
+                        ? 'bg-white/10 border-slate-300/35'
+                        : 'border-transparent hover:bg-white/[0.05]'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="w-3 h-3 rounded-sm shrink-0 shadow-[0_2px_4px_rgba(15,23,42,0.3)]"
+                        className="w-3 h-3 rounded-sm shrink-0 shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
                         style={{ backgroundColor: s.palette.top }}
                       />
-                      <span className="font-semibold text-slate-800 dark:text-slate-100 truncate">{s.name}</span>
+                      <span className="font-semibold text-[#F8FAFC] truncate">{s.name}</span>
                     </div>
                     <div className="text-right shrink-0">
-                      <span className="font-mono-num font-bold text-slate-900 dark:text-slate-50 block">
+                      <span className="font-mono-num font-bold text-[#F8FAFC] block">
                         {formatRupiah(s.total)}
                       </span>
-                      <span className="font-mono-num text-[10px] text-slate-500 dark:text-slate-400">
+                      <span className="font-mono-num text-[10px] text-[#94A3B8]">
                         {s.pct.toFixed(1)}%
                       </span>
                     </div>
@@ -1214,7 +1199,6 @@ interface ComparisonGroup {
 export const ModuleComparisonBar3DChart: React.FC<{
   data: AppDataset;
 }> = ({ data }) => {
-  const { isDark } = useTheme();
   const [mode, setMode] = useState<'REKENING' | 'MODUL'>('MODUL');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
@@ -1400,19 +1384,21 @@ export const ModuleComparisonBar3DChart: React.FC<{
   const labelPrimary = mode === 'REKENING' ? 'Pemasukan' : 'Anggaran / Tagihan / Masuk';
   const labelSecondary = mode === 'REKENING' ? 'Pengeluaran' : 'Realisasi / Dibayar';
 
+  const isRekening = mode === 'REKENING';
+
   return (
-    <div className="maroon-frame-3d">
+    <div className="silver-frame-3d">
       <div className="neu-surface p-5 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#8B0000] text-white flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(15,23,42,0.3)]">
+            <div className="w-9 h-9 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(0,0,0,0.6)]">
               <BarChart3 className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+              <h3 className="text-base font-bold text-[#F8FAFC]">
                 Diagram Batang 3D: Perbandingan Anggaran &amp; Realisasi Keuangan
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[#94A3B8]">
                 Kolom isometrik 3D real-time per modul operasional maupun per rekening bank
               </p>
             </div>
@@ -1423,7 +1409,7 @@ export const ModuleComparisonBar3DChart: React.FC<{
               type="button"
               onClick={() => setMode('MODUL')}
               className={`px-3 py-1.5 text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap ${
-                mode === 'MODUL' ? 'btn-maroon-3d' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                mode === 'MODUL' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
               }`}
             >
               Per Modul Operasional
@@ -1432,7 +1418,7 @@ export const ModuleComparisonBar3DChart: React.FC<{
               type="button"
               onClick={() => setMode('REKENING')}
               className={`px-3 py-1.5 text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap ${
-                mode === 'REKENING' ? 'btn-maroon-3d' : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                mode === 'REKENING' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
               }`}
             >
               Per Rekening Bank
@@ -1444,32 +1430,56 @@ export const ModuleComparisonBar3DChart: React.FC<{
         {activeGroup && (
           <div className="neu-inset px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs">
             <div>
-              <span className="font-bold text-slate-900 dark:text-slate-50">{activeGroup.label}</span>{' '}
-              <span className="text-slate-500 dark:text-slate-400">({activeGroup.sublabel})</span>
+              <span className="font-bold text-[#F8FAFC]">{activeGroup.label}</span>{' '}
+              <span className="text-[#94A3B8]">({activeGroup.sublabel})</span>
             </div>
             <div className="flex flex-wrap items-center gap-4">
-              <span className="flex items-center gap-1.5 font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#16A34A] dark:bg-emerald-400" />
+              <span
+                className={`flex items-center gap-1.5 font-mono-num font-bold ${
+                  isRekening ? 'text-[#22C55E]' : 'text-[#F8FAFC]'
+                }`}
+              >
+                <span
+                  className={`w-2.5 h-2.5 rounded-sm ${
+                    isRekening ? 'bg-[#22C55E]' : 'bg-[#F8FAFC]'
+                  }`}
+                />
                 {labelPrimary}: {formatRupiah(activeGroup.masukAtauAnggaran)}
               </span>
-              <span className="flex items-center gap-1.5 font-mono-num font-bold text-[#8B0000] dark:text-rose-400">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#8B0000] dark:bg-rose-400" />
+              <span
+                className={`flex items-center gap-1.5 font-mono-num font-bold ${
+                  isRekening ? 'text-[#EF4444]' : 'text-[#94A3B8]'
+                }`}
+              >
+                <span
+                  className={`w-2.5 h-2.5 rounded-sm ${
+                    isRekening ? 'bg-[#EF4444]' : 'bg-[#64748B]'
+                  }`}
+                />
                 {labelSecondary}: {formatRupiah(activeGroup.keluarAtauRealisasi)}
               </span>
             </div>
           </div>
         )}
 
-        <div className="w-full overflow-x-auto rounded-2xl border border-[#CBD5E1] dark:border-rose-900/45 bg-[#FFFFFF] dark:bg-[#080307] p-2 shadow-[inset_0_2px_6px_rgba(15,23,42,0.06)]">
+        <div className="w-full overflow-x-auto rounded-2xl border border-slate-300/20 bg-[#090A0D] p-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
           <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[540px] h-auto select-none">
             <defs>
               <linearGradient id="isoGreenFront" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={isDark ? '#22C55E' : '#16A34A'} />
-                <stop offset="100%" stopColor="#15803D" />
+                <stop offset="0%" stopColor="#22C55E" />
+                <stop offset="100%" stopColor="#16A34A" />
               </linearGradient>
-              <linearGradient id="isoMaroonFront" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={isDark ? '#E11D48' : '#8B0000'} />
-                <stop offset="100%" stopColor={isDark ? '#881337' : '#5C0000'} />
+              <linearGradient id="isoRedFront" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#EF4444" />
+                <stop offset="100%" stopColor="#DC2626" />
+              </linearGradient>
+              <linearGradient id="isoObsidianFront" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#FFFFFF" />
+                <stop offset="100%" stopColor="#CBD5E1" />
+              </linearGradient>
+              <linearGradient id="isoSilverFront" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#64748B" />
+                <stop offset="100%" stopColor="#334155" />
               </linearGradient>
             </defs>
 
@@ -1484,7 +1494,7 @@ export const ModuleComparisonBar3DChart: React.FC<{
                     y1={y}
                     x2={svgW - padR}
                     y2={y}
-                    stroke={isDark ? 'rgba(197, 3, 55, 0.2)' : '#CBD5E1'}
+                    stroke="rgba(255, 255, 255, 0.08)"
                     strokeDasharray="3 3"
                     strokeWidth="1"
                   />
@@ -1493,9 +1503,9 @@ export const ModuleComparisonBar3DChart: React.FC<{
                     y={y + 3.5}
                     textAnchor="end"
                     fontSize="10"
-                    fontFamily="'JetBrains Mono', monospace"
+                    fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
                     fontWeight="600"
-                    fill={isDark ? '#CBD5E1' : '#475569'}
+                    fill="#94A3B8"
                   >
                     {formatCompactRp(v)}
                   </text>
@@ -1506,7 +1516,7 @@ export const ModuleComparisonBar3DChart: React.FC<{
             {/* Base 3D Floor Plane */}
             <polygon
               points={`${padL},${baseY} ${padL + 10},${baseY - 6} ${svgW - padR + 10},${baseY - 6} ${svgW - padR},${baseY}`}
-              fill={isDark ? 'rgba(197, 3, 55, 0.14)' : 'rgba(15, 23, 42, 0.08)'}
+              fill="rgba(255, 255, 255, 0.05)"
             />
 
             {/* Grouped 3D Isometric Columns */}
@@ -1533,39 +1543,46 @@ export const ModuleComparisonBar3DChart: React.FC<{
                       width={groupSlot - 8}
                       height={plotH}
                       rx="8"
-                      fill={isDark ? 'rgba(244, 63, 94, 0.1)' : 'rgba(217, 119, 6, 0.08)'}
+                      fill="rgba(255, 255, 255, 0.06)"
                     />
                   )}
                   {drawIsoColumn(
                     x1,
                     colW,
                     g.masukAtauAnggaran,
-                    {
-                      frontTop: '#16A34A',
-                      frontBot: '#15803D',
-                      side: '#14532D',
-                      top: '#22C55E',
-                    },
-                    'isoGreenFront'
+                    isRekening
+                      ? {
+                          frontTop: '#22C55E',
+                          frontBot: '#16A34A',
+                          side: '#14532D',
+                          top: '#4ADE80',
+                        }
+                      : {
+                          frontTop: '#FFFFFF',
+                          frontBot: '#CBD5E1',
+                          side: '#64748B',
+                          top: '#FFFFFF',
+                        },
+                    isRekening ? 'isoGreenFront' : 'isoObsidianFront'
                   )}
                   {drawIsoColumn(
                     x2,
                     colW,
                     g.keluarAtauRealisasi,
-                    isDark
+                    isRekening
                       ? {
-                          frontTop: '#E11D48',
-                          frontBot: '#881337',
-                          side: '#4C0519',
-                          top: '#FB7185',
+                          frontTop: '#EF4444',
+                          frontBot: '#DC2626',
+                          side: '#7F1D1D',
+                          top: '#F87171',
                         }
                       : {
-                          frontTop: '#8B0000',
-                          frontBot: '#5C0000',
-                          side: '#3D0000',
-                          top: '#B91C1C',
+                          frontTop: '#64748B',
+                          frontBot: '#334155',
+                          side: '#1E222D',
+                          top: '#94A3B8',
                         },
-                    'isoMaroonFront'
+                    isRekening ? 'isoRedFront' : 'isoSilverFront'
                   )}
                   <text
                     x={groupCenter}
@@ -1573,7 +1590,7 @@ export const ModuleComparisonBar3DChart: React.FC<{
                     textAnchor="middle"
                     fontSize="11"
                     fontWeight={isHover ? '800' : '700'}
-                    fill={isHover ? (isDark ? '#FB7185' : '#8B0000') : isDark ? '#E2E8F0' : '#334155'}
+                    fill={isHover ? '#F8FAFC' : '#94A3B8'}
                   >
                     {g.label}
                   </text>

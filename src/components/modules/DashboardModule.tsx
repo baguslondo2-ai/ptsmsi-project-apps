@@ -213,30 +213,30 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   return (
     <BentoContainer className="space-y-6">
       {/* Kop Laporan Resmi PT SMSI (khusus cetak/PDF) */}
-      <div className="print-only pb-4 mb-4 border-b-2 border-[#8B0000]">
+      <div className="print-only pb-4 mb-4 border-b-2 border-[#0F172A]">
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <CompanyLogo size="lg" />
             <div>
-              <h1 className="text-xl font-extrabold text-slate-900 uppercase tracking-tight">
+              <h1 className="text-xl font-extrabold text-[#090A0F] uppercase tracking-tight">
                 PT Sentosa Makmur Sejahtera Indonesia (PT SMSI)
               </h1>
-              <p className="text-xs text-slate-600">
+              <p className="text-xs text-[#475569]">
                 Vendor &amp; Kontraktor Konstruksi Jaringan Distribusi PLN
               </p>
-              <p className="text-xs font-semibold text-[#8B0000] mt-1">
+              <p className="text-xs font-semibold text-[#0F172A] mt-1">
                 Laporan Eksekutif Keuangan Bulanan · Periode {NAMA_BULAN[bulan - 1]} {tahun}
               </p>
             </div>
           </div>
-          <div className="text-right text-xs text-slate-500">
+          <div className="text-right text-xs text-[#475569]">
             <p>Dicetak oleh: {user.nama_lengkap}</p>
             <p>Tanggal Cetak: {formatTanggal(new Date().toISOString())}</p>
           </div>
         </div>
       </div>
 
-      {/* Maroon 3D Feature Header Banner + Logo PT SMSI */}
+      {/* Fanta Black & Silver 3D Feature Header Banner + Logo PT SMSI */}
       <BentoCard className="no-print">
         <FeatureHeader
           icon={LayoutDashboard}
@@ -246,11 +246,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         />
       </BentoCard>
 
-      {/* Toolbar Filter Periode & Export Laporan dalam Frame 3D Maroon */}
-      <BentoCard className="maroon-frame-3d no-print">
+      {/* Toolbar Filter Periode & Export Laporan dalam Frame 3D Silver */}
+      <BentoCard className="silver-frame-3d no-print">
         <div className="neu-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div className="flex flex-wrap items-center gap-3">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-300 transition-colors duration-300">
+            <span className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
               Periode Laporan
             </span>
             <div className="neu-inset px-3.5 py-2 flex items-center gap-2">
@@ -258,7 +258,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 value={bulan}
                 onChange={(e) => setBulan(Number(e.target.value))}
                 aria-label="Filter Bulan"
-                className="bg-transparent text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 outline-none cursor-pointer"
+                className="bg-transparent text-xs sm:text-sm font-bold text-[#F8FAFC] outline-none cursor-pointer"
               >
                 {NAMA_BULAN.map((nama, idx) => (
                   <option key={nama} value={idx + 1}>
@@ -266,12 +266,12 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                   </option>
                 ))}
               </select>
-              <span className="text-slate-400 dark:text-slate-500">/</span>
+              <span className="text-slate-500">/</span>
               <select
                 value={tahun}
                 onChange={(e) => setTahun(Number(e.target.value))}
                 aria-label="Filter Tahun"
-                className="bg-transparent text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 outline-none cursor-pointer font-mono-num"
+                className="bg-transparent text-xs sm:text-sm font-bold text-[#F8FAFC] outline-none cursor-pointer font-mono-num"
               >
                 {[tahun - 1, tahun, tahun + 1].map((yr) => (
                   <option key={yr} value={yr}>
@@ -286,7 +286,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             <button
               type="button"
               onClick={() => exportLaporanBulananExcel(data, bulan, tahun, 'xlsx')}
-              className="btn-maroon-3d min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+              className="btn-silver-neu-3d min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
             >
               <FileSpreadsheet className="w-4 h-4 shrink-0" />
               <span>Export Excel (.xlsx)</span>
@@ -297,7 +297,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               onClick={() => exportLaporanBulananExcel(data, bulan, tahun, 'csv')}
               className="btn-neu min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Download className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
+              <Download className="w-4 h-4 text-[#F8FAFC] shrink-0" />
               <span>Export CSV</span>
             </button>
 
@@ -306,14 +306,14 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               onClick={() => exportLaporanBulananPdf(data, bulan, tahun)}
               className="btn-neu min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
             >
-              <Download className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
+              <Download className="w-4 h-4 text-[#F8FAFC] shrink-0" />
               <span>Unduh PDF</span>
             </button>
 
             <button
               type="button"
               onClick={() => window.print()}
-              className="btn-maroon-3d min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+              className="btn-silver-neu-3d min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Printer className="w-4 h-4 shrink-0" />
               <span>Cetak Laporan PDF</span>
@@ -324,17 +324,17 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
       {/* Peringatan Jatuh Tempo Piutang */}
       {urgentPiutang.length > 0 && (
-        <BentoCard className="maroon-frame-3d">
-          <div className="neu-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <BentoCard className="silver-frame-3d">
+          <div className="neu-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-[#EF4444]/35">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#8B0000] text-white flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-xl bg-[#EF4444]/20 text-[#EF4444] border border-[#EF4444]/40 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-sm font-bold text-[#8B0000] dark:text-rose-300">
+                <p className="text-sm font-bold text-[#EF4444]">
                   Peringatan Jatuh Tempo Piutang ({urgentPiutang.length} Tagihan)
                 </p>
-                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                <p className="text-xs text-[#94A3B8] mt-0.5">
                   {urgentPiutang
                     .map((p) => {
                       const days = getDaysUntil(p.jatuh_tempo);
@@ -349,7 +349,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('piutang')}
-              className="btn-maroon-3d px-4 py-2.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer no-print"
+              className="btn-silver-neu-3d px-4 py-2.5 text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer no-print"
             >
               Tindak Lanjuti Piutang
             </button>
@@ -358,7 +358,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       )}
 
       {/* 4 Kartu Ringkasan Keuangan 3D — Tata Letak 2 Kolom x 2 Baris dengan TiltCard3D & Rolling Counter */}
-      <BentoFrameGroup className="maroon-frame-3d">
+      <BentoFrameGroup className="silver-frame-3d">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-stretch">
           <BentoCard className="h-full" hoverLift={false}>
             <TiltCard3D className="h-full" maxTilt={6}>
@@ -369,25 +369,25 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                   transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
                   className="flex items-start justify-between gap-2"
                 >
-                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    <Wallet className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
+                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#94A3B8]">
+                    <Wallet className="w-4 h-4 text-[#CBD5E1] shrink-0" />
                     <span>Total Saldo Seluruh Rekening</span>
                   </div>
                   <span
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-mono-num font-extrabold whitespace-nowrap shrink-0 border ${
                       kpiMetrics.liquidityDeltaPct >= 0
-                        ? 'bg-emerald-50 text-[#16A34A] border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-500/40'
-                        : 'bg-[#8B0000]/10 text-[#8B0000] border-[#8B0000]/25 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-500/40'
+                        ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
+                        : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/35'
                     }`}
                   >
                     {kpiMetrics.liquidityDeltaPct >= 0 ? '+' : ''}
                     {kpiMetrics.liquidityDeltaPct.toFixed(1)}% Arus
                   </span>
                 </motion.div>
-                <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-slate-900 dark:text-slate-50 tracking-tight leading-tight">
+                <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-balance-silver tracking-tight leading-tight">
                   <AnimatedRupiahCounter value={totalSaldo} duration={2.0} />
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                <p className="text-xs text-[#94A3B8] truncate">
                   {data.rekening.map((r) => `${r.nama_bank}`).join(' · ')}
                 </p>
               </div>
@@ -403,25 +403,25 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                   transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1], delay: 0.08 }}
                   className="flex items-start justify-between gap-2"
                 >
-                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    <ArrowUpRight className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#94A3B8]">
+                    <ArrowUpRight className="w-4 h-4 text-[#22C55E] shrink-0" />
                     <span>Pemasukan Bulan Ini</span>
                   </div>
                   <span
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-mono-num font-extrabold whitespace-nowrap shrink-0 border ${
                       kpiMetrics.netFlowMarginPct >= 0
-                        ? 'bg-emerald-50 text-[#16A34A] border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-500/40'
-                        : 'bg-amber-50 text-[#D97706] border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-500/40'
+                        ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
+                        : 'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/35'
                     }`}
                   >
                     {kpiMetrics.netFlowMarginPct >= 0 ? '+' : ''}
                     {kpiMetrics.netFlowMarginPct.toFixed(1)}% Margin
                   </span>
                 </motion.div>
-                <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-[#16A34A] dark:text-emerald-400 tracking-tight leading-tight">
+                <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-[#22C55E] tracking-tight leading-tight">
                   <AnimatedRupiahCounter value={pemasukanBulan} duration={2.0} />
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#94A3B8]">
                   Periode {NAMA_BULAN[bulan - 1]} {tahun}
                 </p>
               </div>
@@ -437,26 +437,26 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                   transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1], delay: 0.14 }}
                   className="flex items-start justify-between gap-2"
                 >
-                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    <ArrowDownRight className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
+                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#94A3B8]">
+                    <ArrowDownRight className="w-4 h-4 text-[#EF4444] shrink-0" />
                     <span>Pengeluaran Bulan Ini</span>
                   </div>
                   <span
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-mono-num font-extrabold whitespace-nowrap shrink-0 border ${
                       kpiMetrics.expenseBurnPct <= 85
-                        ? 'bg-[#8B0000]/10 text-[#8B0000] border-[#8B0000]/25 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-500/40'
-                        : 'bg-[#8B0000]/15 text-[#7A0000] border-[#8B0000]/35 dark:bg-rose-950/75 dark:text-rose-200 dark:border-rose-500/50'
+                        ? 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/35'
+                        : 'bg-[#EF4444]/25 text-[#F87171] border-[#EF4444]/50'
                     }`}
                   >
                     {kpiMetrics.expenseBurnPct.toFixed(1)}% Serapan
                   </span>
                 </motion.div>
-                <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-[#8B0000] dark:text-rose-400 tracking-tight leading-tight">
+                <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-[#EF4444] tracking-tight leading-tight">
                   <AnimatedRupiahCounter value={pengeluaranBulan} duration={2.0} />
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#94A3B8]">
                   Selisih Kas:{' '}
-                  <span className="font-mono-num tabular-nums font-bold text-slate-800 dark:text-slate-100">
+                  <span className="font-mono-num tabular-nums font-bold text-[#F8FAFC]">
                     {formatRupiah(kpiMetrics.netCashflow)}
                   </span>
                 </p>
@@ -473,18 +473,18 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                   transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
                   className="flex items-start justify-between gap-2"
                 >
-                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                    <Receipt className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
+                  <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-[#94A3B8]">
+                    <Receipt className="w-4 h-4 text-[#F59E0B] shrink-0" />
                     <span>Total Piutang Aktif</span>
                   </div>
-                  <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono-num font-extrabold whitespace-nowrap shrink-0 border bg-amber-50 text-[#D97706] border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-500/40">
+                  <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono-num font-extrabold whitespace-nowrap shrink-0 border bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/35">
                     {kpiMetrics.activePiutangPct.toFixed(1)}% Tertunggak
                   </span>
                 </motion.div>
-                <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-slate-900 dark:text-slate-50 tracking-tight leading-tight">
+                <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-[#F8FAFC] tracking-tight leading-tight">
                   <AnimatedRupiahCounter value={totalPiutangBelumLunas} duration={2.0} />
                 </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#94A3B8]">
                   {data.piutang.filter((p) => p.status !== 'Lunas').length} tagihan aktif
                 </p>
               </div>
@@ -494,7 +494,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       </BentoFrameGroup>
 
       {/* 3D Donut Ring Charts — Indikator Kinerja Tim & Efisiensi Anggaran Proyek PLN */}
-      <BentoFrameGroup className="maroon-frame-3d">
+      <BentoFrameGroup className="silver-frame-3d">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
           <BentoCard className="h-full" hoverLift={false}>
             <TiltCard3D className="h-full" maxTilt={5}>
@@ -602,46 +602,46 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </TiltCard3D>
       </BentoCard>
 
-      {/* Antrean Persetujuan & Jejak Audit dalam Maroon Outer Frame */}
-      <BentoFrameGroup className="maroon-frame-3d">
+      {/* Antrean Persetujuan & Jejak Audit dalam Metallic Silver Outer Frame */}
+      <BentoFrameGroup className="silver-frame-3d">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch">
           {/* Antrean Approval Pengeluaran */}
           <BentoCard className="h-full no-print">
             <div className="neu-surface h-full p-5 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-50">
+                <h3 className="text-base font-bold text-[#F8FAFC]">
                   Menunggu Persetujuan ({pendingApprovals.length})
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[#94A3B8]">
                   Pengajuan pengeluaran lapangan yang perlu ditindaklanjuti
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => onNavigate('pengeluaran')}
-                className="btn-maroon-3d px-3.5 py-2 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
+                className="btn-silver-neu-3d px-3.5 py-2 text-xs font-bold cursor-pointer whitespace-nowrap shrink-0"
               >
                 Kelola Semua
               </button>
             </div>
 
             {pendingApprovals.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400 py-6 text-center">
+              <p className="text-xs text-[#94A3B8] py-6 text-center">
                 Semua pengajuan pengeluaran sudah diproses.
               </p>
             ) : (
-              <div className="divide-y divide-slate-300/60 dark:divide-rose-900/40">
+              <div className="divide-y divide-slate-400/15">
                 {pendingApprovals.slice(0, 5).map((item) => (
                   <div key={item.id} className="py-3.5 flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{item.uraian}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      <p className="text-sm font-semibold text-[#F8FAFC] truncate">{item.uraian}</p>
+                      <p className="text-xs text-[#94A3B8] truncate">
                         {item.kategori} · {item.lokasi_proyek} · {item.created_by_name}
                       </p>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-sm font-bold text-[#8B0000] dark:text-rose-400 font-mono-num">
+                      <p className="text-sm font-bold text-[#EF4444] font-mono-num">
                         {formatRupiah(item.nominal)}
                       </p>
                       <StatusLabel status={item.status} />
@@ -657,11 +657,11 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           <BentoCard className="h-full">
             <div className="neu-surface h-full p-5 space-y-4">
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-                <History className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
+              <h3 className="text-base font-bold text-[#F8FAFC] flex items-center gap-2">
+                <History className="w-4 h-4 text-[#CBD5E1] shrink-0" />
                 <span>Tabel Jejak Audit (Audit Trail)</span>
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[#94A3B8]">
                 Rekam otomatis setiap aksi penginputan, persetujuan, penolakan, dan jam kejadian
               </p>
             </div>
@@ -669,30 +669,30 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             <div className="max-h-72 overflow-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
+                  <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
                     <th className="py-3.5 pr-4">Waktu</th>
                     <th className="py-3.5 px-4">Pengguna</th>
                     <th className="py-3.5 px-4">Aksi</th>
                     <th className="py-3.5 pl-4">Ringkasan Aktivitas</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
+                <tbody className="divide-y divide-slate-400/15 text-xs">
                   {data.audit_logs.slice(0, 15).map((log) => (
-                    <tr key={log.id} className="hover:bg-[#EAEFF5]/80 dark:hover:bg-rose-950/30 transition-colors">
-                      <td className="py-3.5 pr-4 font-mono-num text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    <tr key={log.id} className="hover:bg-white/[0.04] transition-colors">
+                      <td className="py-3.5 pr-4 font-mono-num text-[11px] text-[#94A3B8] whitespace-nowrap">
                         {formatWaktu(log.waktu)}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="font-bold text-slate-800 dark:text-slate-100">{log.user_name}</span>
-                        <span className="block text-[10px] text-slate-500 dark:text-slate-400">
+                        <span className="font-bold text-[#F8FAFC]">{log.user_name}</span>
+                        <span className="block text-[10px] text-[#94A3B8]">
                           {ROLE_LABELS[log.user_role] || log.user_role}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 font-bold text-[#8B0000] dark:text-rose-400 whitespace-nowrap">
+                      <td className="py-3.5 px-4 font-bold text-[#CBD5E1] whitespace-nowrap">
                         {log.aksi}
                       </td>
-                      <td className="py-3.5 pl-4 text-slate-600 dark:text-slate-300">
-                        <span className="font-semibold text-slate-800 dark:text-slate-100">{log.modul}:</span> {log.ringkasan}
+                      <td className="py-3.5 pl-4 text-[#94A3B8]">
+                        <span className="font-semibold text-[#F8FAFC]">{log.modul}:</span> {log.ringkasan}
                       </td>
                     </tr>
                   ))}
@@ -704,32 +704,32 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </div>
       </BentoFrameGroup>
 
-      {/* Monitoring Kinerja & Kedisiplinan Karyawan dalam Maroon Outer Frame */}
+      {/* Monitoring Kinerja & Kedisiplinan Karyawan dalam Metallic Silver Outer Frame */}
       {kinerjaStats.list.length > 0 && (
-        <BentoCard className="maroon-frame-3d">
+        <BentoCard className="silver-frame-3d">
           <div className="neu-surface p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-                  <Award className="w-5 h-5 text-[#8B0000] dark:text-rose-400 shrink-0" />
+                <h3 className="text-base font-bold text-[#F8FAFC] flex items-center gap-2">
+                  <Award className="w-5 h-5 text-[#CBD5E1] shrink-0" />
                   <span>Monitoring Kinerja &amp; Kedisiplinan Karyawan</span>
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                <p className="text-xs text-[#94A3B8] mt-0.5">
                   Rekap real-time absensi GPS (40%), produktivitas lapangan (35%), dan kepatuhan K3 / nota (25%)
                 </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-3">
                 <div className="neu-inset px-4 py-2 text-xs">
-                  <span className="text-slate-500 dark:text-slate-400">Rata-rata Kinerja Tim: </span>
-                  <span className="font-mono-num font-extrabold text-sm text-[#8B0000] dark:text-rose-400">
+                  <span className="text-[#94A3B8]">Rata-rata Kinerja Tim: </span>
+                  <span className="font-mono-num font-extrabold text-sm text-[#F8FAFC]">
                     {kinerjaStats.avgSkor.toFixed(1)}%
                   </span>
                 </div>
                 <div className="neu-inset px-4 py-2 text-xs flex items-center gap-1.5">
-                  <UserCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                  <span className="text-slate-500 dark:text-slate-400">Hadir Tepat Waktu Hari Ini: </span>
-                  <span className="font-mono-num font-extrabold text-sm text-emerald-700 dark:text-emerald-400">
+                  <UserCheck className="w-4 h-4 text-[#22C55E] shrink-0" />
+                  <span className="text-[#94A3B8]">Hadir Tepat Waktu Hari Ini: </span>
+                  <span className="font-mono-num font-extrabold text-sm text-[#22C55E]">
                     {kinerjaStats.tepatWaktuHariIni} / {kinerjaStats.list.length}
                   </span>
                 </div>
@@ -739,7 +739,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-300/70 dark:border-rose-900/45 text-[11px] font-bold text-slate-500 dark:text-slate-300">
+                  <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
                     <th className="py-3.5 pr-4">Peringkat &amp; Karyawan</th>
                     <th className="py-3.5 px-4 text-right">Disiplin (40%)</th>
                     <th className="py-3.5 px-4 text-right">Produktivitas (35%)</th>
@@ -748,7 +748,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                     <th className="py-3.5 pl-4 text-right">Kategori</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-300/50 dark:divide-rose-900/35 text-xs">
+                <tbody className="divide-y divide-slate-400/15 text-xs">
                   {kinerjaStats.list.map((item, idx) => {
                     const initials = item.karyawan.nama
                       .split(' ')
@@ -756,13 +756,13 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                       .map((p) => p[0]?.toUpperCase() || '')
                       .join('');
                     return (
-                      <tr key={item.karyawan.id} className="hover:bg-[#EAEFF5]/80 dark:hover:bg-rose-950/30 transition-colors">
+                      <tr key={item.karyawan.id} className="hover:bg-white/[0.04] transition-colors">
                         <td className="py-3.5 pr-4">
                           <div className="flex items-center gap-3">
-                            <span className="font-mono-num font-extrabold text-slate-400 dark:text-slate-500 w-5">
+                            <span className="font-mono-num font-extrabold text-[#94A3B8] w-5">
                               #{idx + 1}
                             </span>
-                            <div className="w-9 h-9 rounded-xl neu-inset overflow-hidden flex items-center justify-center bg-[#8B0000]/10 dark:bg-rose-950/50 shrink-0">
+                            <div className="w-9 h-9 rounded-xl neu-inset overflow-hidden flex items-center justify-center bg-[#0A0B0F] shrink-0">
                               {item.karyawan.foto_profil_url ? (
                                 <img
                                   src={item.karyawan.foto_profil_url}
@@ -771,37 +771,37 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                                   className="w-full h-full object-cover"
                                 />
                               ) : (
-                                <span className="text-xs font-bold text-[#8B0000] dark:text-rose-300">{initials}</span>
+                                <span className="text-xs font-bold text-[#F8FAFC]">{initials}</span>
                               )}
                             </div>
                             <div className="min-w-0">
-                              <p className="font-bold text-slate-900 dark:text-slate-100 truncate">{item.karyawan.nama}</p>
-                              <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                              <p className="font-bold text-[#F8FAFC] truncate">{item.karyawan.nama}</p>
+                              <p className="text-[11px] text-[#94A3B8] truncate">
                                 {item.karyawan.nik} · {item.karyawan.jabatan}
                               </p>
                             </div>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-[#F8FAFC] whitespace-nowrap">
                           {item.kedisiplinan.toFixed(1)}%
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-[#F8FAFC] whitespace-nowrap">
                           {item.produktivitas.toFixed(1)}%
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-slate-700 dark:text-slate-200 whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-[#F8FAFC] whitespace-nowrap">
                           {item.k3_nota.toFixed(1)}%
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-slate-900 dark:text-slate-50 whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-[#F8FAFC] whitespace-nowrap">
                           {item.total_skor.toFixed(1)}%
                         </td>
                         <td className="py-3.5 pl-4 text-right whitespace-nowrap">
                           <span
-                            className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-extrabold ${
+                            className={`inline-block px-2.5 py-1 rounded-lg text-[11px] font-extrabold border ${
                               item.badge_variant === 'green'
-                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300'
+                                ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
                                 : item.badge_variant === 'yellow'
-                                  ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300'
-                                  : 'bg-red-100 text-red-800 dark:bg-rose-950/70 dark:text-rose-300'
+                                  ? 'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/35'
+                                  : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/35'
                             }`}
                           >
                             {item.kategori} ({item.total_skor >= 85 ? 'Hijau' : item.total_skor >= 70 ? 'Kuning' : 'Merah'})

@@ -6,40 +6,40 @@ export const bentoContainerVariants: Variants = {
   visible: {
     opacity: 1,
     transition: {
-      staggerChildren: 0.08,
-      delayChildren: 0.1,
+      staggerChildren: 0.04,
+      delayChildren: 0.04,
     },
   },
 };
 
 export const bentoItemVariants: Variants = {
-  hidden: { opacity: 0, y: 24, scale: 0.94 },
+  hidden: { opacity: 0, y: 18, scale: 0.96 },
   visible: {
     opacity: 1,
     y: 0,
     scale: 1,
     transition: {
       type: 'spring',
-      stiffness: 260,
-      damping: 24,
-      mass: 0.9,
+      stiffness: 360,
+      damping: 28,
+      mass: 0.75,
     },
   },
 };
 
 export const bentoFrameGroupVariants: Variants = {
-  hidden: { opacity: 0, y: 24, scale: 0.94 },
+  hidden: { opacity: 0, y: 18, scale: 0.96 },
   visible: {
     opacity: 1,
     y: 0,
     scale: 1,
     transition: {
       type: 'spring',
-      stiffness: 260,
-      damping: 24,
-      mass: 0.9,
-      staggerChildren: 0.08,
-      delayChildren: 0.04,
+      stiffness: 360,
+      damping: 28,
+      mass: 0.75,
+      staggerChildren: 0.04,
+      delayChildren: 0.02,
     },
   },
 };
@@ -84,12 +84,12 @@ interface BentoFrameGroupProps {
 }
 
 /**
- * Pembungkus frame Maroon 3D yang berisi beberapa BentoCard grid
+ * Pembungkus frame Metallic Silver 3D yang berisi beberapa BentoCard grid
  * agar frame dan setiap kartu di dalamnya ikut berurutan dengan kurva spring.
  */
 export const BentoFrameGroup: React.FC<BentoFrameGroupProps> = ({
   children,
-  className = 'maroon-frame-3d',
+  className = 'silver-frame-3d',
 }) => {
   return (
     <motion.div

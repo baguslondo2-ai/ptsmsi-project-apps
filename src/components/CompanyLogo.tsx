@@ -19,10 +19,10 @@ export const CompanyLogo: React.FC<CompanyLogoProps> = ({ size = 'md', className
   if (failed) {
     return (
       <div
-        className={`${dims} ${className} rounded-2xl flex items-center justify-center font-display font-extrabold text-white tracking-tight shrink-0`}
+        className={`${dims} ${className} rounded-2xl flex items-center justify-center font-display font-extrabold text-white tracking-tight shrink-0 border border-slate-300/60`}
         style={{
-          background: 'linear-gradient(145deg, #8B0000, #5C0000)',
-          boxShadow: '0 4px 12px rgba(92,0,0,0.3)',
+          background: 'linear-gradient(145deg, #181B24, #08080A)',
+          boxShadow: '0 4px 12px rgba(0,0,0,0.45)',
         }}
         aria-label="Logo PT SMSI"
       >
