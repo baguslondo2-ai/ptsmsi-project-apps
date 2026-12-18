@@ -88,10 +88,10 @@ const LoginSplitVisual: React.FC = () => (
           </div>
           <div className="space-y-1">
             <p className="text-lg sm:text-xl font-bold text-white tracking-tight">
-              PT SMSI — Sistem Manajemen Keuangan &amp; Operasional
+              PT Sentosa Makmur Sejahtera Indonesia (PT SMSI)
             </p>
             <p className="text-xs sm:text-sm text-red-100/90 font-medium">
-              Vendor Jaringan PLN · Portal Terintegrasi &amp; Kontrol Akses RBAC
+              Sistem Manajemen Keuangan &amp; Operasional Vendor Jaringan PLN
             </p>
           </div>
         </div>
@@ -99,7 +99,7 @@ const LoginSplitVisual: React.FC = () => (
         <div className="space-y-3">
           <div className="h-11 rounded-xl neu-inset" />
           <div className="h-11 rounded-xl neu-inset" />
-          <div className="h-12 rounded-xl btn-maroon-3d flex items-center justify-center text-sm font-bold text-white">
+          <div className="h-12 rounded-xl btn-maroon-3d flex items-center justify-center text-sm font-bold">
             Membuka Ruang Kerja...
           </div>
         </div>

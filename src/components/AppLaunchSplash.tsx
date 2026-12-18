@@ -186,16 +186,16 @@ export const AppLaunchSplash: React.FC<AppLaunchSplashProps> = ({
 
       {/* Identitas Perusahaan */}
       <motion.div
-        initial={{ opacity: 0, y: 8 }}
+        initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5, delay: 0.15 }}
-        className="mt-6 text-center space-y-1.5"
+        transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1], delay: 0.12 }}
+        className="mt-6 text-center space-y-1.5 max-w-md px-4"
       >
-        <p className="font-display font-extrabold text-lg sm:text-xl tracking-wide text-[#7A0000] dark:text-white">
-          PT SMSI
+        <p className="font-display font-extrabold text-base sm:text-xl tracking-tight text-[#7A0000] dark:text-white text-balance">
+          PT Sentosa Makmur Sejahtera Indonesia
         </p>
         <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-semibold">
-          Sistem Manajemen Keuangan &amp; Operasional Jaringan PLN
+          PT SMSI · Sistem Manajemen Keuangan &amp; Operasional Vendor Jaringan PLN
         </p>
       </motion.div>
 

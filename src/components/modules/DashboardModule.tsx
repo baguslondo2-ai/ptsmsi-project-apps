@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -218,7 +219,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             <CompanyLogo size="lg" />
             <div>
               <h1 className="text-xl font-extrabold text-slate-900 uppercase tracking-tight">
-                PT SMSI (Sarana Mandiri Solusi Indonesia)
+                PT Sentosa Makmur Sejahtera Indonesia (PT SMSI)
               </h1>
               <p className="text-xs text-slate-600">
                 Vendor &amp; Kontraktor Konstruksi Jaringan Distribusi PLN
@@ -362,7 +363,12 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           <BentoCard className="h-full" hoverLift={false}>
             <TiltCard3D className="h-full" maxTilt={6}>
               <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-4">
-                <div className="flex items-start justify-between gap-2">
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+                  className="flex items-start justify-between gap-2"
+                >
                   <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                     <Wallet className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
                     <span>Total Saldo Seluruh Rekening</span>
@@ -377,9 +383,9 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                     {kpiMetrics.liquidityDeltaPct >= 0 ? '+' : ''}
                     {kpiMetrics.liquidityDeltaPct.toFixed(1)}% Arus
                   </span>
-                </div>
+                </motion.div>
                 <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-slate-900 dark:text-slate-50 tracking-tight leading-tight">
-                  <AnimatedRupiahCounter value={totalSaldo} />
+                  <AnimatedRupiahCounter value={totalSaldo} duration={2.0} />
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                   {data.rekening.map((r) => `${r.nama_bank}`).join(' · ')}
@@ -391,7 +397,12 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           <BentoCard className="h-full" hoverLift={false}>
             <TiltCard3D className="h-full" maxTilt={6}>
               <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-4">
-                <div className="flex items-start justify-between gap-2">
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1], delay: 0.08 }}
+                  className="flex items-start justify-between gap-2"
+                >
                   <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                     <ArrowUpRight className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span>Pemasukan Bulan Ini</span>
@@ -406,9 +417,9 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                     {kpiMetrics.netFlowMarginPct >= 0 ? '+' : ''}
                     {kpiMetrics.netFlowMarginPct.toFixed(1)}% Margin
                   </span>
-                </div>
+                </motion.div>
                 <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-[#16A34A] dark:text-emerald-400 tracking-tight leading-tight">
-                  <AnimatedRupiahCounter value={pemasukanBulan} />
+                  <AnimatedRupiahCounter value={pemasukanBulan} duration={2.0} />
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Periode {NAMA_BULAN[bulan - 1]} {tahun}
@@ -420,7 +431,12 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           <BentoCard className="h-full" hoverLift={false}>
             <TiltCard3D className="h-full" maxTilt={6}>
               <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-4">
-                <div className="flex items-start justify-between gap-2">
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1], delay: 0.14 }}
+                  className="flex items-start justify-between gap-2"
+                >
                   <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                     <ArrowDownRight className="w-4 h-4 text-[#8B0000] dark:text-rose-400 shrink-0" />
                     <span>Pengeluaran Bulan Ini</span>
@@ -434,9 +450,9 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                   >
                     {kpiMetrics.expenseBurnPct.toFixed(1)}% Serapan
                   </span>
-                </div>
+                </motion.div>
                 <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-[#8B0000] dark:text-rose-400 tracking-tight leading-tight">
-                  <AnimatedRupiahCounter value={pengeluaranBulan} />
+                  <AnimatedRupiahCounter value={pengeluaranBulan} duration={2.0} />
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Selisih Kas:{' '}
@@ -451,7 +467,12 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           <BentoCard className="h-full" hoverLift={false}>
             <TiltCard3D className="h-full" maxTilt={6}>
               <div className="neu-surface h-full p-6 sm:p-7 flex flex-col justify-between gap-4">
-                <div className="flex items-start justify-between gap-2">
+                <motion.div
+                  initial={{ opacity: 0, y: 14 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
+                  className="flex items-start justify-between gap-2"
+                >
                   <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                     <Receipt className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
                     <span>Total Piutang Aktif</span>
@@ -459,9 +480,9 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                   <span className="px-2.5 py-1 rounded-lg text-[11px] font-mono-num font-extrabold whitespace-nowrap shrink-0 border bg-amber-50 text-[#D97706] border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-500/40">
                     {kpiMetrics.activePiutangPct.toFixed(1)}% Tertunggak
                   </span>
-                </div>
+                </motion.div>
                 <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-slate-900 dark:text-slate-50 tracking-tight leading-tight">
-                  <AnimatedRupiahCounter value={totalPiutangBelumLunas} />
+                  <AnimatedRupiahCounter value={totalPiutangBelumLunas} duration={2.0} />
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {data.piutang.filter((p) => p.status !== 'Lunas').length} tagihan aktif
@@ -799,9 +820,9 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       {/* Blok Tanda Tangan Resmi Direktur PT SMSI (khusus cetak/PDF) */}
       <div className="print-only pt-10">
         <div className="flex justify-end">
-          <div className="text-center w-64 text-xs text-slate-800">
+          <div className="text-center w-72 text-xs text-slate-800">
             <p>Mengetahui / Menyetujui,</p>
-            <p className="font-semibold">Direktur / Owner PT SMSI</p>
+            <p className="font-semibold">Direktur / Owner PT Sentosa Makmur Sejahtera Indonesia</p>
             <div className="h-16" />
             <p className="font-bold underline uppercase tracking-wide">Adib Setiawan</p>
           </div>

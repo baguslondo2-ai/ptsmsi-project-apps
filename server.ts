@@ -2,6 +2,7 @@ import 'dotenv/config';
 import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
+import http from 'http';
 import path from 'path';
 import {
   DEFAULT_ROLE_PERMISSIONS,
@@ -1199,7 +1200,7 @@ async function startServer() {
 
   // --- MODUL 5: MATERIAL (MASTER, PEMBELIAN, PEMAKAIAN, PENJUALAN SISA) ---
   app.post('/api/material', requireAuth(['direktur', 'admin_keuangan', 'staff_gudang', 'admin_aplikasi']), (req: AuthedRequest, res) => {
-    const { kode_material, nama_material, satuan, stok_saat_ini, stok_minimum, harga_satuan_terakhir, lokasi_gudang } = req.body as {
+    const { kode_material, nama_material, satuan, stok_saat_ini, stok_minimum, harga_satuan_terakhir, lokasi_gudang, foto_url } = req.body as {
       kode_material?: string;
       nama_material?: string;
       satuan?: string;
@@ -1207,6 +1208,7 @@ async function startServer() {
       stok_minimum?: number;
       harga_satuan_terakhir?: number;
       lokasi_gudang?: string;
+      foto_url?: string;
     };
     if (!kode_material || !nama_material || !satuan) {
       res.status(400).json({ error: 'Kode, nama material, dan satuan wajib diisi.' });
@@ -1222,6 +1224,7 @@ async function startServer() {
       stok_minimum: Math.max(0, Number(stok_minimum || 0)),
       harga_satuan_terakhir: Math.max(0, Number(harga_satuan_terakhir || 0)),
       lokasi_gudang: String(lokasi_gudang || 'Gudang Utama PT SMSI').trim(),
+      foto_url: foto_url ? String(foto_url).trim() : undefined,
       updated_at: new Date().toISOString(),
     };
     db.material.push(mat);
@@ -1348,13 +1351,14 @@ async function startServer() {
 
   // --- MODUL 6: PERAWATAN ARMADA & ALAT KERJA ---
   app.post('/api/armada', requireAuth(['direktur', 'admin_keuangan', 'staff_gudang', 'admin_aplikasi']), (req: AuthedRequest, res) => {
-    const { kode_unit, nama_unit, jenis, plat_nomor, pemegang, kondisi } = req.body as {
+    const { kode_unit, nama_unit, jenis, plat_nomor, pemegang, kondisi, foto_url } = req.body as {
       kode_unit?: string;
       nama_unit?: string;
       jenis?: 'Kendaraan Operasional' | 'Alat Kerja Jaringan';
       plat_nomor?: string;
       pemegang?: string;
       kondisi?: 'Baik' | 'Perlu Servis' | 'Dalam Perbaikan';
+      foto_url?: string;
     };
     if (!kode_unit || !nama_unit || !jenis) {
       res.status(400).json({ error: 'Kode unit, nama unit, dan jenis wajib diisi.' });
@@ -1369,6 +1373,7 @@ async function startServer() {
       plat_nomor: String(plat_nomor || '-').trim(),
       pemegang: String(pemegang || '-').trim(),
       kondisi: kondisi || 'Baik',
+      foto_url: foto_url ? String(foto_url).trim() : undefined,
       created_at: new Date().toISOString(),
     };
     db.armada.push(item);
@@ -1997,18 +2002,31 @@ async function startServer() {
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Server PT SMSI berjalan di http://localhost:${PORT}`);
+    });
   } else {
+    const httpServer = http.createServer(app);
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr:
+          process.env.DISABLE_HMR === 'true'
+            ? false
+            : {
+                server: httpServer,
+                clientPort: 443,
+              },
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
-  }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server PT SMSI berjalan di http://localhost:${PORT}`);
-  });
+    httpServer.listen(PORT, '0.0.0.0', () => {
+      console.log(`Server PT SMSI berjalan di http://localhost:${PORT}`);
+    });
+  }
 }
 
 startServer().catch((err) => {

@@ -124,12 +124,12 @@ export function exportLaporanBulananPdf(data: AppDataset, bulan: number, tahun: 
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
   doc.setFillColor(122, 0, 0);
-  doc.rect(14, 14, 182, 22, 'F');
+  doc.rect(14, 14, 182, 24, 'F');
   doc.setTextColor(255, 255, 255);
-  doc.setFontSize(15);
-  doc.text('PT SMSI - Laporan Keuangan & Operasional PLN', 20, 24);
-  doc.setFontSize(10);
-  doc.text(`Periode: ${NAMA_BULAN[bulan - 1]} ${tahun}`, 20, 31);
+  doc.setFontSize(13.5);
+  doc.text('PT Sentosa Makmur Sejahtera Indonesia (PT SMSI)', 20, 23);
+  doc.setFontSize(9.5);
+  doc.text(`Laporan Keuangan & Operasional Vendor PLN · Periode: ${NAMA_BULAN[bulan - 1]} ${tahun}`, 20, 31);
 
   doc.setTextColor(30, 41, 59);
   doc.setFontSize(11);
@@ -169,7 +169,7 @@ export function exportLaporanBulananPdf(data: AppDataset, bulan: number, tahun: 
   });
 
   doc.setFontSize(9);
-  doc.text('Disahkan Oleh: Adib Setiawan (Direktur / Owner PT SMSI)', 14, 280);
+  doc.text('Disahkan Oleh: Adib Setiawan (Direktur / Owner PT Sentosa Makmur Sejahtera Indonesia)', 14, 280);
 
   doc.save(`Laporan-Keuangan-PT-SMSI-${NAMA_BULAN[bulan - 1]}-${tahun}.pdf`);
 }

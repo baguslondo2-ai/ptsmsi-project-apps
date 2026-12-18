@@ -1,5 +1,5 @@
-import React, { useId, useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { animate, motion, useReducedMotion } from 'framer-motion';
 import { PieChart } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
@@ -30,10 +30,33 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
   variant = 'surface',
 }) => {
   const uid = useId().replace(/:/g, '');
+  const prefersReducedMotion = useReducedMotion();
   const [inspectExpanded, setInspectExpanded] = useState(false);
   const { isDark } = useTheme();
 
   const clampedValue = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
+  const [displayPct, setDisplayPct] = useState<number>(prefersReducedMotion ? clampedValue : 0);
+  const prevPctRef = useRef<number>(prefersReducedMotion ? clampedValue : 0);
+
+  useEffect(() => {
+    if (prefersReducedMotion) {
+      setDisplayPct(clampedValue);
+      prevPctRef.current = clampedValue;
+      return;
+    }
+    const from = prevPctRef.current;
+    const controls = animate(from, clampedValue, {
+      duration: 2.0,
+      ease: [0.16, 1, 0.3, 1],
+      onUpdate: (latest) => setDisplayPct(latest),
+      onComplete: () => {
+        setDisplayPct(clampedValue);
+        prevPctRef.current = clampedValue;
+      },
+    });
+    return () => controls.stop();
+  }, [clampedValue, prefersReducedMotion]);
+
   const ringRadius = 70;
   const ringStrokeWidth = 22;
   const circumference = 2 * Math.PI * ringRadius;
@@ -74,13 +97,18 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
       } flex flex-col justify-between gap-4`}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <motion.div
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+          className="min-w-0"
+        >
           <p className="text-xs font-extrabold uppercase tracking-wider text-[#8B0000] dark:text-rose-400 flex items-center gap-1.5">
             <PieChart className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">{title}</span>
           </p>
           <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">{subtitle}</p>
-        </div>
+        </motion.div>
 
         <span
           className={`px-2.5 py-1 rounded-lg border text-[11px] font-extrabold whitespace-nowrap shrink-0 ${palette.badgeClasses}`}
@@ -168,7 +196,7 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
                 strokeDasharray={`${circumference} ${circumference}`}
                 initial={{ strokeDashoffset: circumference }}
                 animate={{ strokeDashoffset: circumference - filledLength }}
-                transition={{ type: 'spring', stiffness: 85, damping: 18 }}
+                transition={{ duration: 2.0, ease: [0.16, 1, 0.3, 1] }}
                 transform="rotate(-90 100 103.5)"
               />
             )}
@@ -186,7 +214,7 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
                 strokeDasharray={`${circumference} ${circumference}`}
                 initial={{ strokeDashoffset: circumference }}
                 animate={{ strokeDashoffset: circumference - filledLength }}
-                transition={{ type: 'spring', stiffness: 85, damping: 18 }}
+                transition={{ duration: 2.0, ease: [0.16, 1, 0.3, 1] }}
                 transform="rotate(-90 100 100)"
                 filter={`url(#donutDropShadow-${uid})`}
               />
@@ -210,7 +238,7 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
                 compact ? 'text-2xl sm:text-3xl' : 'text-3xl'
               } text-[#0F172A] dark:text-[#F8FAFC]`}
             >
-              {clampedValue.toFixed(1)}%
+              {displayPct.toFixed(1)}%
             </span>
             <span
               className={`mt-1 text-[11px] font-extrabold uppercase tracking-wider leading-tight ${palette.centerLabelColor}`}

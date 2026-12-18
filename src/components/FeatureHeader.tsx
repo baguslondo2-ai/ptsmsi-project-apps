@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { RefreshCw, type LucideIcon } from 'lucide-react';
 import { ROLE_LABELS, type UserProfile } from '../types';
+import { COMPANY_FULL_NAME } from '../utils/format';
 import { CompanyLogo } from './CompanyLogo';
 import { ThemeToggleButton } from './ThemeToggleButton';
 
@@ -19,6 +21,7 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
   user,
   className = '',
 }) => {
+  const prefersReducedMotion = useReducedMotion();
   const [syncSpinning, setSyncSpinning] = useState(false);
 
   useEffect(() => {
@@ -50,9 +53,15 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
           <CompanyLogo size="sm" className="!h-11 !w-11 sm:!h-12 sm:!w-12" />
         </div>
 
-        <div className="min-w-0">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-200 leading-none mb-1">
-            PT SMSI
+        <motion.div
+          key={title}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
+          className="min-w-0"
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-200 leading-none mb-1 truncate">
+            {COMPANY_FULL_NAME} (PT SMSI)
           </p>
           <h1 className="font-display text-lg sm:text-xl md:text-[22px] font-extrabold text-white tracking-tight truncate leading-snug">
             {title}
@@ -60,7 +69,7 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
           <p className="text-xs text-red-100/90 font-medium truncate mt-0.5">
             {subtitle}
           </p>
-        </div>
+        </motion.div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 self-start md:self-center shrink-0 max-w-full">

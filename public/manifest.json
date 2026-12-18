@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "PT SMSI — Manajemen Keuangan & Operasional",
+  "name": "PT Sentosa Makmur Sejahtera Indonesia (PT SMSI)",
   "short_name": "PT SMSI",
-  "description": "Sistem Manajemen Keuangan dan Operasional Vendor Jaringan PLN PT SMSI.",
+  "description": "Sistem Manajemen Keuangan dan Operasional Vendor Jaringan PLN PT Sentosa Makmur Sejahtera Indonesia (PT SMSI).",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

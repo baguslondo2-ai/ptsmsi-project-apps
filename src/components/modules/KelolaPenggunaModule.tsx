@@ -765,7 +765,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                             aria-pressed={checked}
                             className={`w-8 h-8 rounded-xl inline-flex items-center justify-center transition-all cursor-pointer ${
                               checked
-                                ? 'btn-maroon-3d text-white'
+                                ? 'btn-maroon-3d'
                                 : 'neu-inset text-transparent hover:text-slate-400 dark:hover:text-slate-500'
                             }`}
                           >

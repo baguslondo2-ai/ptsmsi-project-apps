@@ -478,7 +478,8 @@ export default function App() {
             <div className="hidden md:flex items-center justify-between gap-4 no-print">
               <div>
                 <p className="text-xs text-slate-500 dark:text-slate-300">
-                  PT SMSI · <span className="font-semibold text-slate-700 dark:text-slate-50">{currentNav?.label}</span>
+                  PT Sentosa Makmur Sejahtera Indonesia (PT SMSI) ·{' '}
+                  <span className="font-semibold text-slate-700 dark:text-slate-50">{currentNav?.label}</span>
                 </p>
               </div>
               <div className="flex items-center gap-3">

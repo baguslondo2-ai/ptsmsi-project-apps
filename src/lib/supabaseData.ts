@@ -740,6 +740,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     stok_minimum: Number(m.stok_minimum || 0),
     harga_satuan_terakhir: Number(m.harga_satuan_terakhir || 0),
     lokasi_gudang: String(m.lokasi_gudang || 'Gudang Utama PT SMSI'),
+    foto_url: m.foto_url ? String(m.foto_url) : undefined,
     updated_at: String(m.updated_at || new Date().toISOString()),
   }));
   const materialMap = new Map(materialList.map((m) => [m.id, m]));
@@ -752,6 +753,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     plat_nomor: String(a.plat_nomor || '-'),
     pemegang: String(a.pemegang || ''),
     kondisi: (a.kondisi as Armada['kondisi']) || 'Baik',
+    foto_url: a.foto_url ? String(a.foto_url) : undefined,
     created_at: String(a.created_at || ''),
   }));
   const armadaMap = new Map(armadaList.map((a) => [a.id, a]));
@@ -1859,6 +1861,7 @@ export async function handleSupabaseRequest<T>(
       stok_minimum: Math.max(0, Number(body.stok_minimum || 0)),
       harga_satuan_terakhir: Math.max(0, Number(body.harga_satuan_terakhir || 0)),
       lokasi_gudang: String(body.lokasi_gudang || 'Gudang Utama PT SMSI').trim(),
+      foto_url: body.foto_url ? String(body.foto_url).trim() : null,
       updated_at: new Date().toISOString(),
     });
     await insertAuditLog(
@@ -1993,6 +1996,7 @@ export async function handleSupabaseRequest<T>(
       plat_nomor: String(body.plat_nomor || '-').trim(),
       pemegang: String(body.pemegang || '-').trim(),
       kondisi: (body.kondisi as Armada['kondisi']) || 'Baik',
+      foto_url: body.foto_url ? String(body.foto_url).trim() : null,
       created_at: new Date().toISOString(),
     });
     await insertAuditLog(

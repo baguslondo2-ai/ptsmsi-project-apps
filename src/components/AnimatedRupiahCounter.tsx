@@ -14,7 +14,7 @@ interface AnimatedRupiahCounterProps {
  */
 export const AnimatedRupiahCounter: React.FC<AnimatedRupiahCounterProps> = ({
   value,
-  duration = 1.4,
+  duration = 2.0,
   className = '',
 }) => {
   const prefersReducedMotion = useReducedMotion();
@@ -32,7 +32,7 @@ export const AnimatedRupiahCounter: React.FC<AnimatedRupiahCounterProps> = ({
     const from = prevValueRef.current;
     const controls = animate(from, safeTarget, {
       duration,
-      ease: 'easeOut',
+      ease: [0.16, 1, 0.3, 1],
       onUpdate: (latest) => {
         setDisplayValue(Math.round(latest));
       },

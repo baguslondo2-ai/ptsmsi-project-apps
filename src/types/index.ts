@@ -208,6 +208,7 @@ export interface Material {
   stok_minimum: number;
   harga_satuan_terakhir: number;
   lokasi_gudang: string;
+  foto_url?: string;
   updated_at: string;
 }
 
@@ -240,6 +241,7 @@ export interface Armada {
   plat_nomor: string;
   pemegang: string;
   kondisi: 'Baik' | 'Perlu Servis' | 'Dalam Perbaikan';
+  foto_url?: string;
   created_at: string;
 }
 

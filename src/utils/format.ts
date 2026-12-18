@@ -1,5 +1,7 @@
 export const COMPANY_LOGO_URL =
   'https://cdn.phototourl.com/member/2026-12-16-8926d736-4dc2-44b3-87b1-e116993cb749.png';
+export const COMPANY_FULL_NAME = 'PT Sentosa Makmur Sejahtera Indonesia';
+export const COMPANY_SHORT_NAME = 'PT SMSI';
 
 export function formatRupiah(amount: number): string {
   const safe = Number.isFinite(amount) ? amount : 0;

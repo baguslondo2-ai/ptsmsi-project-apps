@@ -192,30 +192,33 @@
     0 0 0 3px rgba(197, 3, 55, 0.25);
 }
 
-/* Tombol Aksi Utama Merah Maroon 3D */
+/* Tombol Aksi Utama Otomatis Berdasarkan Tema:
+   - Mode Terang: Merah Crimson gradasi Hitam (#C50337 -> #3A0212 -> #02060E) teks Putih Bersih
+   - Mode Gelap: Putih Neumorphism 3D (#FFFFFF -> #E2E8F0) teks Merah Gelap/Hitam (#1F020B) */
 .btn-maroon-3d {
-  background: linear-gradient(145deg, #8B0000 0%, #5C0000 100%);
+  background: linear-gradient(135deg, #C50337 0%, #3A0212 55%, #02060E 100%);
   color: #FFFFFF;
-  border: 1px solid rgba(92, 0, 0, 0.55);
+  border: 1px solid rgba(58, 2, 18, 0.65);
   border-radius: 12px;
   box-shadow:
-    0 10px 18px -6px rgba(15, 23, 42, 0.32),
-    0 3px 6px -2px rgba(74, 0, 0, 0.26),
-    inset 0 -2px 5px rgba(15, 23, 42, 0.32);
+    0 10px 22px -6px rgba(2, 6, 14, 0.45),
+    0 4px 10px -2px rgba(197, 3, 55, 0.28),
+    inset 0 -2px 5px rgba(2, 6, 14, 0.45);
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 150ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease;
 }
 
 .dark .btn-maroon-3d {
-  background: linear-gradient(145deg, #C50337 0%, #7A0122 100%);
-  border: 1px solid rgba(244, 63, 94, 0.42);
+  background: linear-gradient(145deg, #FFFFFF 0%, #E2E8F0 100%);
+  color: #1F020B;
+  border: 1px solid rgba(255, 255, 255, 0.78);
   box-shadow:
-    0 12px 22px -6px rgba(0, 0, 0, 0.72),
-    0 4px 10px -2px rgba(197, 3, 55, 0.32),
-    inset 0 -2px 5px rgba(0, 0, 0, 0.42);
+    0 12px 24px -6px rgba(0, 0, 0, 0.78),
+    0 4px 12px -2px rgba(255, 255, 255, 0.18),
+    inset 0 -2px 5px rgba(15, 23, 42, 0.18);
 }
 
 .btn-maroon-3d:hover:not(:disabled) {
-  filter: brightness(1.07);
+  filter: brightness(1.06);
 }
 
 .btn-maroon-3d:active:not(:disabled) {
@@ -223,6 +226,12 @@
   box-shadow:
     inset 0 4px 8px rgba(15, 23, 42, 0.58),
     inset 0 1px 2px rgba(15, 23, 42, 0.38);
+}
+
+.dark .btn-maroon-3d:active:not(:disabled) {
+  box-shadow:
+    inset 0 3px 6px rgba(15, 23, 42, 0.26),
+    inset 0 1px 2px rgba(15, 23, 42, 0.16);
 }
 
 .btn-maroon-3d:disabled {
