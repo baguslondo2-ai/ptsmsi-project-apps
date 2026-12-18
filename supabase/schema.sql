@@ -29,6 +29,11 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS status_akun TEXT DEFAULT 'aktif',
   ADD COLUMN IF NOT EXISTS izin_modul JSONB DEFAULT '["all"]'::jsonb;
 
+-- Perbarui aturan (check constraint) kolom role agar mengizinkan seluruh 7 peran
+ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_role_check;
+ALTER TABLE public.profiles ADD CONSTRAINT profiles_role_check
+  CHECK (role IN ('admin_aplikasi', 'direktur', 'admin_keuangan', 'supervisor', 'staff_gudang', 'hrd', 'karyawan'));
+
 CREATE TABLE IF NOT EXISTS public.rbac_settings (
   id TEXT PRIMARY KEY DEFAULT 'default',
   permissions JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -119,6 +124,7 @@ CREATE TABLE IF NOT EXISTS public.material (
   stok_minimum NUMERIC(14,2) NOT NULL DEFAULT 0,
   harga_satuan_terakhir NUMERIC(18,2) NOT NULL DEFAULT 0,
   lokasi_gudang TEXT NOT NULL DEFAULT 'Gudang Utama PT SMSI',
+  foto_url TEXT,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -146,6 +152,7 @@ CREATE TABLE IF NOT EXISTS public.armada (
   plat_nomor TEXT NOT NULL DEFAULT '-',
   pemegang TEXT NOT NULL DEFAULT '',
   kondisi TEXT NOT NULL DEFAULT 'Baik',
+  foto_url TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

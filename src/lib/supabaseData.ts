@@ -43,13 +43,13 @@ const DEMO_DIRECTORY: Record<
   UserRole,
   { email: string; nama: string; jabatan: string }
 > = {
-  direktur: { email: 'direktur@ptsmsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur / Owner' },
-  admin_keuangan: { email: 'keuangan@ptsmsi.co.id', nama: 'Rina Wijaya', jabatan: 'Admin Keuangan' },
-  supervisor: { email: 'supervisor@ptsmsi.co.id', nama: 'Budi Santoso', jabatan: 'Supervisor Lapangan' },
-  staff_gudang: { email: 'gudang@ptsmsi.co.id', nama: 'Siti Aminah', jabatan: 'Staff Gudang' },
-  hrd: { email: 'hrd@ptsmsi.co.id', nama: 'Hendra Gunawan', jabatan: 'HRD / Payroll' },
-  karyawan: { email: 'karyawan@ptsmsi.co.id', nama: 'Rahmat Hidayat', jabatan: 'Teknisi SUTM Senior' },
-  admin_aplikasi: { email: 'superadmin@ptsmsi.co.id', nama: 'Admin Sistem PT SMSI', jabatan: 'Super Admin Aplikasi' },
+  direktur: { email: 'direktur@smsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur / Owner' },
+  admin_keuangan: { email: 'keuangan@smsi.co.id', nama: 'Rina Maharani', jabatan: 'Admin Keuangan' },
+  supervisor: { email: 'supervisor@smsi.co.id', nama: 'Hendra Wijaya', jabatan: 'Supervisor Lapangan' },
+  staff_gudang: { email: 'gudang@smsi.co.id', nama: 'Budi Santoso', jabatan: 'Staff Gudang' },
+  hrd: { email: 'hrd@smsi.co.id', nama: 'Siti Aminah', jabatan: 'HRD / Payroll' },
+  karyawan: { email: 'karyawan@smsi.co.id', nama: 'Ahmad Fauzi', jabatan: 'Teknisi SUTM Senior' },
+  admin_aplikasi: { email: 'admin@smsi.co.id', nama: 'Super Admin IT', jabatan: 'Super Admin Aplikasi' },
 };
 
 const DEFAULT_PENGATURAN_ABSENSI: PengaturanAbsensi = {
@@ -72,14 +72,65 @@ const INITIAL_CLOUD_PROFILES: Array<{
   nama_lengkap: string;
   role: UserRole;
   jabatan: string;
+  password_plain: string;
+  izin_modul: string[];
 }> = [
-  { email: 'direktur@ptsmsi.co.id', nama_lengkap: 'Adib Setiawan', role: 'direktur', jabatan: 'Direktur / Owner' },
-  { email: 'keuangan@ptsmsi.co.id', nama_lengkap: 'Rina Wijaya', role: 'admin_keuangan', jabatan: 'Admin Keuangan' },
-  { email: 'supervisor@ptsmsi.co.id', nama_lengkap: 'Budi Santoso', role: 'supervisor', jabatan: 'Supervisor Lapangan' },
-  { email: 'gudang@ptsmsi.co.id', nama_lengkap: 'Siti Aminah', role: 'staff_gudang', jabatan: 'Staff Gudang' },
-  { email: 'hrd@ptsmsi.co.id', nama_lengkap: 'Hendra Gunawan', role: 'hrd', jabatan: 'HRD / Payroll' },
-  { email: 'karyawan@ptsmsi.co.id', nama_lengkap: 'Rahmat Hidayat', role: 'karyawan', jabatan: 'Teknisi SUTM Senior' },
-  { email: 'superadmin@ptsmsi.co.id', nama_lengkap: 'Admin Sistem PT SMSI', role: 'admin_aplikasi', jabatan: 'Super Admin Aplikasi' },
+  {
+    email: 'direktur@smsi.co.id',
+    nama_lengkap: 'Adib Setiawan',
+    role: 'direktur',
+    jabatan: 'Direktur / Owner',
+    password_plain: 'Smsi2026!',
+    izin_modul: ['dashboard', 'arus_kas', 'pengeluaran', 'makan_bbm', 'material', 'armada', 'payroll', 'piutang', 'laporan'],
+  },
+  {
+    email: 'admin@smsi.co.id',
+    nama_lengkap: 'Super Admin IT',
+    role: 'admin_aplikasi',
+    jabatan: 'Super Admin Aplikasi',
+    password_plain: 'Admin2026!',
+    izin_modul: ['all', 'kelola_rbac', 'pengaturan_absensi'],
+  },
+  {
+    email: 'keuangan@smsi.co.id',
+    nama_lengkap: 'Rina Maharani',
+    role: 'admin_keuangan',
+    jabatan: 'Admin Keuangan',
+    password_plain: 'Smsi2026!',
+    izin_modul: ['dashboard', 'arus_kas', 'pengeluaran', 'makan_bbm', 'piutang', 'laporan'],
+  },
+  {
+    email: 'supervisor@smsi.co.id',
+    nama_lengkap: 'Hendra Wijaya',
+    role: 'supervisor',
+    jabatan: 'Supervisor Lapangan',
+    password_plain: 'Smsi2026!',
+    izin_modul: ['pengeluaran', 'makan_bbm', 'material'],
+  },
+  {
+    email: 'gudang@smsi.co.id',
+    nama_lengkap: 'Budi Santoso',
+    role: 'staff_gudang',
+    jabatan: 'Staff Gudang',
+    password_plain: 'Smsi2026!',
+    izin_modul: ['material', 'armada'],
+  },
+  {
+    email: 'hrd@smsi.co.id',
+    nama_lengkap: 'Siti Aminah',
+    role: 'hrd',
+    jabatan: 'HRD / Payroll',
+    password_plain: 'Smsi2026!',
+    izin_modul: ['payroll', 'makan_bbm'],
+  },
+  {
+    email: 'karyawan@smsi.co.id',
+    nama_lengkap: 'Ahmad Fauzi',
+    role: 'karyawan',
+    jabatan: 'Teknisi SUTM Senior',
+    password_plain: 'Smsi2026!',
+    izin_modul: ['dashboard_karyawan'],
+  },
 ];
 
 function getSb() {
@@ -125,7 +176,7 @@ function isMissingTableError(err: { code?: string; message?: string } | null): b
 
 function extractMissingColumn(err: { code?: string; message?: string } | null): string | null {
   if (!err?.message) return null;
-  const pgrstMatch = err.message.match(/Could not find the '([^']+)' column/i);
+  const pgrstMatch = err.message.match(/Could not find the ['"]([^'"]+)['"] column/i);
   if (pgrstMatch?.[1]) return pgrstMatch[1];
   const pgMatch = err.message.match(/column "([^"]+)" of relation "[^"]+" does not exist/i);
   if (pgMatch?.[1]) return pgMatch[1];
@@ -443,9 +494,9 @@ async function ensureProfilesCloudSeeded(): Promise<Record<string, unknown>[]> {
             nama_lengkap: seed.nama_lengkap,
             role: seed.role,
             jabatan: seed.jabatan,
-            status_akun: 'Aktif',
-            password_plain: 'Smsi2026!',
-            izin_modul: ['all'],
+            status_akun: 'aktif',
+            password_plain: seed.password_plain,
+            izin_modul: seed.izin_modul,
             created_at: new Date(baseTime + i * 1000).toISOString(),
           },
           'email'
@@ -630,10 +681,11 @@ async function recordSupabaseCashFlow(params: {
     throw new Error('Rekening bank tidak ditemukan di Supabase.');
   }
 
+  const rekDisplayName = String(rekBefore.nama_bank || rekBefore.nama_rekening || 'Rekening');
   const saldoBefore = Number(rekBefore.saldo_berjalan || 0);
   if (params.tipe === 'KELUAR' && saldoBefore < numNominal) {
     throw new Error(
-      `Saldo rekening ${rekBefore.nama_bank} (Rp ${saldoBefore.toLocaleString('id-ID')}) tidak mencukupi.`
+      `Saldo rekening ${rekDisplayName} (Rp ${saldoBefore.toLocaleString('id-ID')}) tidak mencukupi.`
     );
   }
 
@@ -673,7 +725,7 @@ async function recordSupabaseCashFlow(params: {
     id: String(inserted.id),
     tanggal: String(inserted.tanggal),
     rekening_id: String(inserted.rekening_id),
-    nama_bank: String(rekBefore.nama_bank),
+    nama_bank: rekDisplayName,
     tipe: inserted.tipe as 'MASUK' | 'KELUAR',
     kategori: String(inserted.kategori),
     nominal: Number(inserted.nominal),
@@ -707,9 +759,11 @@ async function ensureSupabaseLinkedKaryawan(user: UserProfile): Promise<string> 
 
   const newKarId = newUuid();
   const nextNum = String(allKar.length + 1).padStart(3, '0');
+  const genNik = `SMSI-${nextNum}-${Math.floor(100 + Math.random() * 900)}`;
   await safeInsertRow(['karyawan'], {
     id: newKarId,
-    nik: `SMSI-${nextNum}-${Math.floor(100 + Math.random() * 900)}`,
+    nik: genNik,
+    nik_karyawan: genNik,
     nama: user.nama_lengkap,
     jabatan: user.jabatan || 'Teknisi Lapangan PLN',
     divisi: 'Operasional Jaringan',
@@ -719,17 +773,23 @@ async function ensureSupabaseLinkedKaryawan(user: UserProfile): Promise<string> 
     created_at: new Date().toISOString(),
   });
 
-  await safeUpsertRow(
-    ['kinerja_karyawan'],
-    {
+  try {
+    await safeInsertRow(['kinerja_karyawan'], {
+      periode_bulan: new Date().toISOString().slice(0, 7),
       karyawan_id: newKarId,
+      skor_disiplin_absensi: 85,
       skor_produktivitas: 85,
+      skor_produktivitas_lapangan: 85,
       skor_k3_nota: 85,
+      skor_kepatuhan_k3_nota: 85,
+      persentase_total: 85,
       catatan_penilai: 'Karyawan baru terdaftar',
+      catatan_evaluasi: 'Karyawan baru terdaftar',
       updated_at: new Date().toISOString(),
-    },
-    'karyawan_id'
-  );
+    });
+  } catch {
+    // Abaikan jika baris kinerja awal sudah dibuat
+  }
 
   return newKarId;
 }
@@ -783,7 +843,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
 
   const rekeningList: Rekening[] = rawRekening.map((r) => ({
     id: String(r.id),
-    nama_bank: String(r.nama_bank || ''),
+    nama_bank: String(r.nama_bank || r.nama_rekening || ''),
     nomor_rekening: String(r.nomor_rekening || ''),
     saldo_awal: Number(r.saldo_awal || 0),
     saldo_berjalan: Number(r.saldo_berjalan || 0),
@@ -799,7 +859,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     );
     return {
       id: String(k.id),
-      nik: String(k.nik || ''),
+      nik: String(k.nik || k.nik_karyawan || ''),
       nama: String(k.nama || ''),
       jabatan: String(k.jabatan || ''),
       divisi: String(k.divisi || ''),
@@ -819,8 +879,8 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     kode_material: String(m.kode_material || ''),
     nama_material: String(m.nama_material || ''),
     satuan: String(m.satuan || ''),
-    stok_saat_ini: Number(m.stok_saat_ini || 0),
-    stok_minimum: Number(m.stok_minimum || 0),
+    stok_saat_ini: Number(m.stok_saat_ini ?? m.stok_tersedia ?? 0),
+    stok_minimum: Number(m.stok_minimum ?? 0),
     harga_satuan_terakhir: Number(m.harga_satuan_terakhir || 0),
     lokasi_gudang: String(m.lokasi_gudang || 'Gudang Utama PT SMSI'),
     foto_url: m.foto_url ? String(m.foto_url) : undefined,
@@ -831,7 +891,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
   const armadaList: Armada[] = rawArmada.map((a) => ({
     id: String(a.id),
     kode_unit: String(a.kode_unit || ''),
-    nama_unit: String(a.nama_unit || ''),
+    nama_unit: String(a.nama_unit || a.nama_kendaraan || ''),
     jenis: (a.jenis as Armada['jenis']) || 'Kendaraan Operasional',
     plat_nomor: String(a.plat_nomor || '-'),
     pemegang: String(a.pemegang || ''),
@@ -1066,9 +1126,12 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
 
   const kinerjaList: KinerjaKaryawan[] = rawKinerja.map((k) => ({
     karyawan_id: String(k.karyawan_id),
-    skor_produktivitas: Number(k.skor_produktivitas ?? 85),
-    skor_k3_nota: Number(k.skor_k3_nota ?? 85),
-    catatan_penilai: k.catatan_penilai ? String(k.catatan_penilai) : undefined,
+    skor_produktivitas: Number(k.skor_produktivitas ?? k.skor_produktivitas_lapangan ?? 85),
+    skor_k3_nota: Number(k.skor_k3_nota ?? k.skor_kepatuhan_k3_nota ?? 85),
+    catatan_penilai:
+      k.catatan_penilai || k.catatan_evaluasi
+        ? String(k.catatan_penilai || k.catatan_evaluasi)
+        : undefined,
     updated_at: String(k.updated_at || new Date().toISOString()),
     updated_by: k.updated_by ? String(k.updated_by) : undefined,
   }));
@@ -1651,7 +1714,7 @@ export async function handleSupabaseRequest<T>(
 
   // 7. MODUL 2: REKENING & ARUS KAS
   if (url === '/api/rekening' && method === 'POST') {
-    const cleanBank = String(body.nama_bank || '').trim();
+    const cleanBank = String(body.nama_bank || body.nama_rekening || '').trim();
     const cleanNo = String(body.nomor_rekening || '').trim();
     const initialBal = Number(body.saldo_awal || 0);
     if (!cleanBank || !cleanNo || !Number.isFinite(initialBal) || initialBal < 0) {
@@ -1660,7 +1723,9 @@ export async function handleSupabaseRequest<T>(
     const saved = await safeInsertRow(['rekening'], {
       id: newUuid(),
       nama_bank: cleanBank,
+      nama_rekening: cleanBank,
       nomor_rekening: cleanNo,
+      jenis: cleanBank.toLowerCase().includes('kas') ? 'Kas Tunai' : 'Bank',
       saldo_awal: initialBal,
       saldo_berjalan: initialBal,
       created_at: new Date().toISOString(),
@@ -1674,6 +1739,7 @@ export async function handleSupabaseRequest<T>(
     );
     return {
       ...saved,
+      nama_bank: String(saved.nama_bank || saved.nama_rekening || cleanBank),
       saldo_awal: Number(saved.saldo_awal || 0),
       saldo_berjalan: Number(saved.saldo_berjalan || 0),
     } as T;
@@ -1953,6 +2019,7 @@ export async function handleSupabaseRequest<T>(
     const kode = String(body.kode_material || '').trim().toUpperCase();
     const nama = String(body.nama_material || '').trim();
     const satuan = String(body.satuan || '').trim();
+    const initStock = Math.max(0, Number(body.stok_saat_ini || 0));
     if (!kode || !nama || !satuan) {
       throw new Error('Kode, nama material, dan satuan wajib diisi.');
     }
@@ -1961,7 +2028,8 @@ export async function handleSupabaseRequest<T>(
       kode_material: kode,
       nama_material: nama,
       satuan,
-      stok_saat_ini: Math.max(0, Number(body.stok_saat_ini || 0)),
+      stok_saat_ini: initStock,
+      stok_tersedia: initStock,
       stok_minimum: Math.max(0, Number(body.stok_minimum || 0)),
       harga_satuan_terakhir: Math.max(0, Number(body.harga_satuan_terakhir || 0)),
       lokasi_gudang: String(body.lokasi_gudang || 'Gudang Utama PT SMSI').trim(),
@@ -1977,8 +2045,8 @@ export async function handleSupabaseRequest<T>(
     );
     return {
       ...saved,
-      stok_saat_ini: Number(saved.stok_saat_ini || 0),
-      stok_minimum: Number(saved.stok_minimum || 0),
+      stok_saat_ini: Number(saved.stok_saat_ini ?? saved.stok_tersedia ?? 0),
+      stok_minimum: Number(saved.stok_minimum ?? 0),
       harga_satuan_terakhir: Number(saved.harga_satuan_terakhir || 0),
     } as T;
   }
@@ -2001,7 +2069,7 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Material, jenis transaksi, dan jumlah qty valid wajib diisi.');
     }
 
-    const currentStock = Number(mat.stok_saat_ini || 0);
+    const currentStock = Number(mat.stok_saat_ini ?? mat.stok_tersedia ?? 0);
     const unitPrice = Number(body.harga_satuan ?? mat.harga_satuan_terakhir ?? 0);
     const totalNilai = numQty * unitPrice;
     const cleanDate = String(body.tanggal || new Date().toISOString().slice(0, 10));
@@ -2053,6 +2121,7 @@ export async function handleSupabaseRequest<T>(
 
     const updatedMat = await safeUpdateRow(['material', 'material_stok'], 'id', materialId, {
       stok_saat_ini: nextStock,
+      stok_tersedia: nextStock,
       harga_satuan_terakhir: nextPrice,
       updated_at: new Date().toISOString(),
     });
@@ -2087,7 +2156,7 @@ export async function handleSupabaseRequest<T>(
   // 11. MODUL 6: ARMADA & SERVIS
   if (url === '/api/armada' && method === 'POST') {
     const kode = String(body.kode_unit || '').trim().toUpperCase();
-    const nama = String(body.nama_unit || '').trim();
+    const nama = String(body.nama_unit || body.nama_kendaraan || '').trim();
     const jenis = body.jenis as Armada['jenis'];
     if (!kode || !nama || !jenis) {
       throw new Error('Kode unit, nama unit, dan jenis wajib diisi.');
@@ -2096,6 +2165,7 @@ export async function handleSupabaseRequest<T>(
       id: newUuid(),
       kode_unit: kode,
       nama_unit: nama,
+      nama_kendaraan: nama,
       jenis,
       plat_nomor: String(body.plat_nomor || '-').trim(),
       pemegang: String(body.pemegang || '-').trim(),
@@ -2110,7 +2180,10 @@ export async function handleSupabaseRequest<T>(
       String(saved.id),
       `Tambah unit ${kode} - ${nama}`
     );
-    return saved as T;
+    return {
+      ...saved,
+      nama_unit: String(saved.nama_unit || saved.nama_kendaraan || nama),
+    } as T;
   }
 
   if (url === '/api/servis-armada' && method === 'POST') {
@@ -2129,6 +2202,7 @@ export async function handleSupabaseRequest<T>(
     if (unitErr || !unit || !jenisServis || !bengkel || numBiaya < 0) {
       throw new Error('Unit armada, jenis servis, bengkel, dan biaya wajib diisi.');
     }
+    const unitDisplayName = String(unit.nama_unit || unit.nama_kendaraan || 'Unit Armada');
 
     const srvId = newUuid();
     if (rekeningId && numBiaya > 0) {
@@ -2138,7 +2212,7 @@ export async function handleSupabaseRequest<T>(
         tipe: 'KELUAR',
         kategori: 'Armada',
         nominal: numBiaya,
-        keterangan: `Servis ${unit.nama_unit}: ${jenisServis} (${bengkel})`,
+        keterangan: `Servis ${unitDisplayName}: ${jenisServis} (${bengkel})`,
         referensi_modul: 'Armada',
         referensi_id: srvId,
         user: currentUser,
@@ -2170,19 +2244,19 @@ export async function handleSupabaseRequest<T>(
       'CREATE',
       'Perawatan Armada',
       srvId,
-      `Catat servis ${unit.nama_unit} Rp ${numBiaya.toLocaleString('id-ID')}`
+      `Catat servis ${unitDisplayName} Rp ${numBiaya.toLocaleString('id-ID')}`
     );
 
     return {
       ...saved,
-      nama_unit: String(unit.nama_unit),
+      nama_unit: unitDisplayName,
       biaya: Number(saved.biaya || numBiaya),
     } as T;
   }
 
   // 12. MODUL 7: KARYAWAN & PAYROLL
   if (url === '/api/karyawan' && method === 'POST') {
-    const nik = String(body.nik || '').trim().toUpperCase();
+    const nik = String(body.nik || body.nik_karyawan || '').trim().toUpperCase();
     const nama = String(body.nama || '').trim();
     const jabatan = String(body.jabatan || '').trim();
     const gajiPokok = Number(body.gaji_pokok || 0);
@@ -2192,6 +2266,7 @@ export async function handleSupabaseRequest<T>(
     const saved = await safeInsertRow(['karyawan'], {
       id: newUuid(),
       nik,
+      nik_karyawan: nik,
       nama,
       jabatan,
       divisi: String(body.divisi || 'Operasional Jaringan').trim(),
@@ -2207,7 +2282,11 @@ export async function handleSupabaseRequest<T>(
       String(saved.id),
       `Tambah karyawan ${nama} (${jabatan})`
     );
-    return { ...saved, gaji_pokok: Number(saved.gaji_pokok || gajiPokok) } as T;
+    return {
+      ...saved,
+      nik: String(saved.nik || saved.nik_karyawan || nik),
+      gaji_pokok: Number(saved.gaji_pokok || gajiPokok),
+    } as T;
   }
 
   if (url === '/api/payroll/generate-batch' && method === 'POST') {
@@ -2668,18 +2747,33 @@ export async function handleSupabaseRequest<T>(
       .maybeSingle();
     if (!kar) throw new Error('Data karyawan tidak ditemukan.');
 
-    const saved = await safeUpsertRow(
-      ['kinerja_karyawan'],
-      {
-        karyawan_id: karyawanId,
-        skor_produktivitas: prod,
-        skor_k3_nota: k3,
-        catatan_penilai: String(body.catatan_penilai || '').trim(),
-        updated_at: new Date().toISOString(),
-        updated_by: currentUser.nama_lengkap,
-      },
-      'karyawan_id'
-    );
+    const cleanNote = String(body.catatan_penilai || '').trim();
+    const periodeBulan = new Date().toISOString().slice(0, 7);
+    const { data: existingKinerja } = await sb
+      .from('kinerja_karyawan')
+      .select('*')
+      .eq('karyawan_id', karyawanId)
+      .limit(1)
+      .maybeSingle();
+
+    const payload = {
+      periode_bulan: periodeBulan,
+      karyawan_id: karyawanId,
+      skor_produktivitas: prod,
+      skor_produktivitas_lapangan: prod,
+      skor_k3_nota: k3,
+      skor_kepatuhan_k3_nota: k3,
+      persentase_total: Number(((prod + k3) / 2).toFixed(1)),
+      catatan_penilai: cleanNote,
+      catatan_evaluasi: cleanNote,
+      updated_at: new Date().toISOString(),
+      updated_by: currentUser.nama_lengkap,
+    };
+
+    const saved = existingKinerja
+      ? await safeUpdateRow(['kinerja_karyawan'], 'karyawan_id', karyawanId, payload)
+      : await safeInsertRow(['kinerja_karyawan'], payload);
+
     await insertAuditLog(
       currentUser,
       'UPDATE',
@@ -2687,7 +2781,13 @@ export async function handleSupabaseRequest<T>(
       karyawanId,
       `Perbarui skor kinerja ${String(kar.nama)} (Produktivitas: ${prod}%, K3 & Nota: ${k3}%)`
     );
-    return saved as T;
+    return {
+      ...saved,
+      karyawan_id: karyawanId,
+      skor_produktivitas: Number(saved.skor_produktivitas ?? saved.skor_produktivitas_lapangan ?? prod),
+      skor_k3_nota: Number(saved.skor_k3_nota ?? saved.skor_kepatuhan_k3_nota ?? k3),
+      catatan_penilai: String(saved.catatan_penilai || saved.catatan_evaluasi || cleanNote),
+    } as T;
   }
 
   throw new Error(`Endpoint ${method} ${url} tidak didukung pada sinkronisasi Supabase.`);

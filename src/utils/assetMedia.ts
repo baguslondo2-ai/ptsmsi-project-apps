@@ -52,10 +52,29 @@ export function getLocalPhotoOverride(
   return current[kind][code.trim().toUpperCase()];
 }
 
+function isUsableImageUrl(url?: string): url is string {
+  if (!url) return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith('data:image/') || trimmed.startsWith('/uploads/') || trimmed.startsWith('/')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    // Abaikan URL domain telanjang seperti https://unsplash.com tanpa path file gambar
+    if (parsed.hostname.includes('unsplash.com') && (!parsed.pathname || parsed.pathname === '/')) {
+      return false;
+    }
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export function resolveArmadaImage(unit: Pick<Armada, 'kode_unit' | 'nama_unit' | 'jenis' | 'foto_url'>): string {
-  if (unit.foto_url) return unit.foto_url;
+  if (isUsableImageUrl(unit.foto_url)) return unit.foto_url;
   const override = getLocalPhotoOverride('armada', unit.kode_unit);
-  if (override) return override;
+  if (isUsableImageUrl(override)) return override;
 
   const text = `${unit.kode_unit} ${unit.nama_unit} ${unit.jenis}`.toLowerCase();
   if (text.includes('crane') || text.includes('skylift') || text.includes('truk') || text.includes('truck')) {
@@ -77,9 +96,9 @@ export function resolveArmadaImage(unit: Pick<Armada, 'kode_unit' | 'nama_unit' 
 export function resolveMaterialImage(
   mat: Pick<Material, 'kode_material' | 'nama_material' | 'foto_url'>
 ): string {
-  if (mat.foto_url) return mat.foto_url;
+  if (isUsableImageUrl(mat.foto_url)) return mat.foto_url;
   const override = getLocalPhotoOverride('material', mat.kode_material);
-  if (override) return override;
+  if (isUsableImageUrl(override)) return override;
 
   const text = `${mat.kode_material} ${mat.nama_material}`.toLowerCase();
   if (text.includes('mcb') || text.includes('panel') || text.includes('box') || text.includes('breaker')) {
