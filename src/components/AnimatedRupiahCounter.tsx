@@ -48,7 +48,7 @@ export const AnimatedRupiahCounter: React.FC<AnimatedRupiahCounterProps> = ({
   }, [value, duration, prefersReducedMotion]);
 
   return (
-    <span className={`font-mono-num tabular-nums ${className}`}>
+    <span className={`font-mono-num tabular-nums font-bold text-rupiah-metallic ${className}`}>
       {formatRupiah(displayValue)}
     </span>
   );

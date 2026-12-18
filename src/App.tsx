@@ -173,13 +173,13 @@ export default function App() {
         setActiveModule(allowed[0] || (newUser.role === 'karyawan' ? 'dashboard_karyawan' : 'pengeluaran'));
       }
       setIsDesktopViewport(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
-      setTransitionStage('curtain_in');
+      setTransitionStage('login_split');
     },
     []
   );
 
   const handleAdvanceTransitionStage = useCallback((next: LoginTransitionStage) => {
-    if (next === 'split_flight' && typeof window !== 'undefined' && window.innerWidth >= 768) {
+    if (next === 'split_flight') {
       setFlightTarget(measureNavbarLogoTarget());
     }
     setTransitionStage(next);
@@ -328,18 +328,10 @@ export default function App() {
             onComplete={() => setShowLaunchSplash(false)}
           />
         )}
-        <motion.div
-          initial={false}
-          animate={
-            showLaunchSplash && !splashFadingOut
-              ? { opacity: 1, scale: 0.985 }
-              : { opacity: 1, scale: 1 }
-          }
-          transition={{ duration: 0.85, ease: [0.22, 1, 0.36, 1] }}
-          style={{ willChange: showLaunchSplash ? 'transform' : 'auto' }}
-        >
-          <LoginPage onAuthenticated={handleAuthenticated} />
-        </motion.div>
+        <LoginPage
+          onAuthenticated={handleAuthenticated}
+          heroRevealReady={!showLaunchSplash || splashFadingOut}
+        />
       </>
     );
   }
@@ -347,12 +339,15 @@ export default function App() {
   const pendingUserCount = user.role === 'admin_aplikasi' ? data?.pending_user_count ?? 0 : 0;
 
   const isPreReveal =
-    transitionStage === 'curtain_in' ||
+    transitionStage === 'login_split' ||
+    transitionStage === 'curtain_close' ||
     transitionStage === 'loading_ring' ||
     transitionStage === 'split_flight';
 
   const hideNavbarDuringCurtain =
-    transitionStage === 'curtain_in' || transitionStage === 'loading_ring';
+    transitionStage === 'login_split' ||
+    transitionStage === 'curtain_close' ||
+    transitionStage === 'loading_ring';
 
   const isBentoRevealed = !isPreReveal;
 
@@ -417,12 +412,12 @@ export default function App() {
           }
           transition={
             !isDesktopViewport
-              ? { duration: 0.35, ease: [0.22, 1, 0.36, 1] }
+              ? { duration: 1.2, ease: [0.22, 1, 0.36, 1] }
               : transitionStage === 'circle_reveal'
                 ? {
-                    clipPath: { duration: 0.45, ease: [0.22, 1, 0.36, 1] },
-                    scale: { duration: 0.45, ease: [0.22, 1, 0.36, 1] },
-                    opacity: { duration: 0.2, ease: 'easeOut' },
+                    clipPath: { duration: 1.2, ease: [0.22, 1, 0.36, 1] },
+                    scale: { duration: 1.2, ease: [0.22, 1, 0.36, 1] },
+                    opacity: { duration: 0.75, ease: [0.22, 1, 0.36, 1] },
                   }
                 : { duration: 0 }
           }

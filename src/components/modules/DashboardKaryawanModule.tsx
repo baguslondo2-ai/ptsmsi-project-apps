@@ -794,16 +794,16 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                           <td className="py-3.5 pr-4 font-bold text-[#F8FAFC] whitespace-nowrap">
                             {NAMA_BULAN[p.bulan - 1]} {p.tahun}
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num text-[#F8FAFC]">
+                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">
                             {formatRupiah(p.gaji_pokok)}
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num text-[#22C55E]">
+                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-[#22C55E]">
                             +{formatRupiah(p.lembur + p.tunjangan)}
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num text-[#EF4444]">
+                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-[#EF4444]">
                             -{formatRupiah(p.potongan)}
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-[#F8FAFC]">
+                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">
                             {formatRupiah(p.total_bersih)}
                           </td>
                           <td className="py-3.5 pl-4 text-right whitespace-nowrap">
@@ -846,7 +846,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                               {m.keterangan ? ` · ${m.keterangan}` : ''}
                             </p>
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-[#EF4444]">
+                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">
                             {formatRupiah(m.nominal)}
                           </td>
                           <td className="py-3.5 pl-4 text-right whitespace-nowrap">

@@ -658,7 +658,7 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
                             <p className="text-[11px] font-semibold text-[#94A3B8]">
                               Harga Terakhir
                             </p>
-                            <p className="text-xs font-mono-num font-extrabold text-[#F8FAFC]">
+                            <p className="text-xs font-mono-num font-bold text-rupiah-metallic">
                               {formatRupiah(m.harga_satuan_terakhir)}
                             </p>
                           </div>
@@ -730,7 +730,7 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
                       <td className="py-3.5 px-4 text-right font-mono-num text-[#94A3B8] whitespace-nowrap">
                         {m.stok_minimum.toLocaleString('id-ID')} {m.satuan}
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-[#F8FAFC] whitespace-nowrap">
+                      <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic whitespace-nowrap">
                         {formatRupiah(m.harga_satuan_terakhir)}
                       </td>
                     </tr>
@@ -790,7 +790,7 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
                     <td className="py-3.5 px-4 text-right font-mono-num font-bold text-[#F8FAFC] whitespace-nowrap">
                       {trx.tipe === 'PEMBELIAN' ? '+' : '-'} {trx.qty} {trx.satuan || ''}
                     </td>
-                    <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-[#F8FAFC] whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic whitespace-nowrap">
                       {formatRupiah(trx.total_nilai)}
                     </td>
                   </tr>

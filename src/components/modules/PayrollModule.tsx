@@ -257,7 +257,7 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                 </div>
                 <div>
                   <p className="text-[11px] text-[#94A3B8]">Total Beban Gaji Periode Ini</p>
-                  <p className="text-lg font-extrabold text-[#EF4444] font-mono-num">
+                  <p className="text-xl font-bold text-rupiah-metallic font-mono-num">
                     {formatRupiah(totalPayrollPeriode)}
                   </p>
                 </div>
@@ -371,11 +371,11 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
                             <p className="font-bold text-[#F8FAFC]">{p.nama_karyawan}</p>
                             <p className="text-[11px] text-[#94A3B8]">{p.jabatan}</p>
                           </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num text-[#F8FAFC]">{formatRupiah(p.gaji_pokok)}</td>
-                          <td className="py-3.5 px-4 text-right font-mono-num text-[#F8FAFC]">{formatRupiah(p.lembur)}</td>
-                          <td className="py-3.5 px-4 text-right font-mono-num text-[#F8FAFC]">{formatRupiah(p.tunjangan)}</td>
-                          <td className="py-3.5 px-4 text-right font-mono-num text-[#EF4444]">-{formatRupiah(p.potongan)}</td>
-                          <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-[#F8FAFC]">
+                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">{formatRupiah(p.gaji_pokok)}</td>
+                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">{formatRupiah(p.lembur)}</td>
+                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">{formatRupiah(p.tunjangan)}</td>
+                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-[#EF4444]">-{formatRupiah(p.potongan)}</td>
+                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">
                             {formatRupiah(p.total_bersih)}
                           </td>
                           <td className="py-3.5 px-4">

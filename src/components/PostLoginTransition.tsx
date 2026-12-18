@@ -4,7 +4,8 @@ import { COMPANY_LOGO_URL } from '../utils/format';
 
 export type LoginTransitionStage =
   | 'idle'
-  | 'curtain_in'
+  | 'login_split'
+  | 'curtain_close'
   | 'loading_ring'
   | 'split_flight'
   | 'circle_reveal';
@@ -46,7 +47,6 @@ export function measureNavbarLogoTarget(): LogoFlightTarget {
     }
   }
 
-  // Fallback presisi: Desktop left 48px, Mobile left 50% bottom 44px
   if (isDesktop) {
     const originX = 48;
     const originY = Math.round(vh / 2 - 180);
@@ -71,19 +71,19 @@ export function measureNavbarLogoTarget(): LogoFlightTarget {
 }
 
 /**
- * Snapshot visual simetris dari Halaman Login untuk efek Split Curtain Open (Tahap 1).
+ * Snapshot visual simetris dari Halaman Login untuk efek Split Open Slow-Mo (Tahap 1).
  */
 const LoginSplitVisual: React.FC = () => (
   <div className="w-screen h-screen bg-architectural-canvas flex flex-col items-center justify-center p-4 sm:p-6">
     <div className="w-full max-w-3xl silver-frame-3d">
       <div className="neu-surface p-5 sm:p-7 space-y-6">
         <div className="fanta-banner-3d p-5 sm:p-6 flex flex-col items-center text-center space-y-3">
-          <div className="bg-[radial-gradient(circle,rgba(226,232,240,0.16)_0%,#090A0D_82%)] p-2.5 rounded-2xl shadow-[0_12px_24px_-6px_rgba(0,0,0,0.85)] border border-slate-200/35">
+          <div className="header-logo-pod p-2.5 rounded-2xl shadow-[0_12px_24px_-6px_rgba(0,0,0,0.45)] border border-slate-200/35">
             <img
               src={COMPANY_LOGO_URL}
               alt="Logo PT SMSI"
               referrerPolicy="no-referrer"
-              className="h-20 w-20 object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.75)]"
+              className="h-20 w-20 object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.45)]"
             />
           </div>
           <div className="space-y-1">
@@ -117,6 +117,10 @@ interface PostLoginTransitionProps {
 
 const RING_RADIUS = 52;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+const SLOW_MO_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
+const LIQUID_RING_EASE: [number, number, number, number] = [0.42, 0, 0.58, 1];
+const LOADING_RING_DURATION_SEC = 2.6;
+const SPLIT_FLIGHT_DURATION_SEC = 1.85;
 
 export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
   stage,
@@ -125,7 +129,6 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
   onAdvanceStage,
 }) => {
   const advancedStageRef = useRef<LoginTransitionStage>('idle');
-
   const onAdvanceStageRef = useRef(onAdvanceStage);
   onAdvanceStageRef.current = onAdvanceStage;
 
@@ -142,26 +145,35 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
       return;
     }
 
-    // Fallback timeout pengaman agar transisi cepat (< 1.5s) dan tidak pernah macet
-    if (stage === 'curtain_in') {
-      const timer = window.setTimeout(() => safeAdvance('curtain_in', 'loading_ring'), 400);
+    // Fallback timers sedikit lebih panjang dari durasi animasi slow-mo agar tidak pernah macet
+    if (stage === 'login_split') {
+      const timer = window.setTimeout(() => safeAdvance('login_split', 'curtain_close'), 1100);
+      return () => window.clearTimeout(timer);
+    }
+
+    if (stage === 'curtain_close') {
+      const timer = window.setTimeout(() => safeAdvance('curtain_close', 'loading_ring'), 1050);
       return () => window.clearTimeout(timer);
     }
 
     if (stage === 'loading_ring') {
-      const timer = window.setTimeout(() => safeAdvance('loading_ring', 'split_flight'), 600);
+      const timer = window.setTimeout(
+        () => safeAdvance('loading_ring', 'split_flight'),
+        LOADING_RING_DURATION_SEC * 1000 + 220
+      );
       return () => window.clearTimeout(timer);
     }
 
     if (stage === 'split_flight') {
-      const nextStage: LoginTransitionStage = isDesktop ? 'circle_reveal' : 'idle';
-      const delay = isDesktop ? 480 : 380;
-      const timer = window.setTimeout(() => safeAdvance('split_flight', nextStage), delay);
+      const timer = window.setTimeout(
+        () => safeAdvance('split_flight', 'circle_reveal'),
+        SPLIT_FLIGHT_DURATION_SEC * 1000 + 200
+      );
       return () => window.clearTimeout(timer);
     }
 
     if (stage === 'circle_reveal') {
-      const timer = window.setTimeout(() => safeAdvance('circle_reveal', 'idle'), 480);
+      const timer = window.setTimeout(() => safeAdvance('circle_reveal', 'idle'), 1350);
       return () => window.clearTimeout(timer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -169,33 +181,33 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
 
   const pleatOverlay = useMemo(
     () =>
-      'repeating-linear-gradient(90deg, rgba(15,23,42,0.22) 0px, rgba(15,23,42,0.22) 12px, transparent 12px, transparent 46px)',
+      'repeating-linear-gradient(90deg, rgba(226,232,240,0.06) 0px, rgba(226,232,240,0.06) 10px, transparent 10px, transparent 48px)',
     []
   );
 
   if (stage === 'idle') return null;
 
-  const isCurtainClosed = stage === 'curtain_in' || stage === 'loading_ring';
+  const isCurtainClosed = stage === 'curtain_close' || stage === 'loading_ring';
   const showCurtains =
-    stage === 'curtain_in' || stage === 'loading_ring' || stage === 'split_flight';
-  const showFlyingLogo = isDesktop
-    ? stage === 'loading_ring' || stage === 'split_flight' || stage === 'circle_reveal'
-    : stage === 'loading_ring' || stage === 'split_flight';
+    stage === 'curtain_close' || stage === 'loading_ring' || stage === 'split_flight';
+  const showFlyingLogo =
+    stage === 'loading_ring' || stage === 'split_flight' || stage === 'circle_reveal';
 
   return (
     <div
       aria-hidden="true"
       className="fixed inset-0 z-[65] pointer-events-none overflow-hidden select-none no-print"
     >
-      {/* TAHAP 1: SPLIT CURTAIN OPEN (Dashboard Login Terbelah di Tengah 0.35s) */}
-      {stage === 'curtain_in' && (
+      {/* TAHAP 1: SPLIT CURTAIN OPEN (Halaman Login Terbelah Perlahan 0.95s) */}
+      {stage === 'login_split' && (
         <>
           <motion.div
             initial={{ x: '0%' }}
             animate={{ x: '-100%' }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.95, ease: SLOW_MO_EASE }}
+            onAnimationComplete={() => safeAdvance('login_split', 'curtain_close')}
             style={{ willChange: 'transform' }}
-            className="fixed top-0 bottom-0 left-0 w-1/2 overflow-hidden z-[66] border-r border-slate-300/20 shadow-[8px_0_24px_rgba(0,0,0,0.6)]"
+            className="fixed top-0 bottom-0 left-0 w-1/2 overflow-hidden z-[66] border-r border-slate-300/25 shadow-[8px_0_24px_rgba(0,0,0,0.55)]"
           >
             <div className="w-screen h-screen">
               <LoginSplitVisual />
@@ -205,9 +217,9 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
           <motion.div
             initial={{ x: '0%' }}
             animate={{ x: '100%' }}
-            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+            transition={{ duration: 0.95, ease: SLOW_MO_EASE }}
             style={{ willChange: 'transform' }}
-            className="fixed top-0 bottom-0 right-0 w-1/2 overflow-hidden z-[66] border-l border-slate-300/20 shadow-[-8px_0_24px_rgba(0,0,0,0.6)]"
+            className="fixed top-0 bottom-0 right-0 w-1/2 overflow-hidden z-[66] border-l border-slate-300/25 shadow-[-8px_0_24px_rgba(0,0,0,0.55)]"
           >
             <div className="w-screen h-screen -translate-x-1/2">
               <LoginSplitVisual />
@@ -216,7 +228,7 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
         </>
       )}
 
-      {/* TAHAP 2 & TAHAP 4: DUA TIRAI FANTA BLACK METALIK BERAKSEN SILVER (Menutup 0.35s lalu Terbelah 0.35s) */}
+      {/* TAHAP 2 (Menutup 0.9s) & TAHAP 4 (Membuka Kembali 1.45s): DUA TIRAI HITAM-PERAK METALIK */}
       {showCurtains && (
         <>
           <motion.div
@@ -224,21 +236,19 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
             animate={{ x: isCurtainClosed ? '0%' : '-100%' }}
             transition={
               isCurtainClosed
-                ? { duration: 0.35, delay: 0, ease: [0.22, 1, 0.36, 1] }
-                : { duration: 0.35, ease: [0.22, 1, 0.36, 1] }
+                ? { duration: 0.9, ease: SLOW_MO_EASE }
+                : { duration: SPLIT_FLIGHT_DURATION_SEC, ease: SLOW_MO_EASE }
             }
             onAnimationComplete={() => {
-              if (stage === 'curtain_in') {
-                safeAdvance('curtain_in', 'loading_ring');
-              } else if (stage === 'split_flight' && !isDesktop) {
-                safeAdvance('split_flight', 'idle');
+              if (stage === 'curtain_close') {
+                safeAdvance('curtain_close', 'loading_ring');
               }
             }}
-            className="fixed top-0 bottom-0 left-0 w-1/2 z-[67] border-r border-slate-300/40"
+            className="fixed top-0 bottom-0 left-0 w-1/2 z-[67] border-r border-slate-300/45"
             style={{
-              background: 'linear-gradient(135deg, #181B24 0%, #08080A 100%)',
+              background: 'linear-gradient(135deg, #1E212B 0%, #07080B 60%, #14161D 100%)',
               boxShadow:
-                '16px 0 36px rgba(0, 0, 0, 0.85), inset -12px 0 28px rgba(0, 0, 0, 0.55)',
+                '18px 0 42px rgba(0, 0, 0, 0.85), inset -12px 0 28px rgba(0, 0, 0, 0.55)',
               willChange: 'transform',
             }}
           >
@@ -250,14 +260,14 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
             animate={{ x: isCurtainClosed ? '0%' : '100%' }}
             transition={
               isCurtainClosed
-                ? { duration: 0.35, delay: 0, ease: [0.22, 1, 0.36, 1] }
-                : { duration: 0.35, ease: [0.22, 1, 0.36, 1] }
+                ? { duration: 0.9, ease: SLOW_MO_EASE }
+                : { duration: SPLIT_FLIGHT_DURATION_SEC, ease: SLOW_MO_EASE }
             }
-            className="fixed top-0 bottom-0 right-0 w-1/2 z-[67] border-l border-slate-300/40"
+            className="fixed top-0 bottom-0 right-0 w-1/2 z-[67] border-l border-slate-300/45"
             style={{
-              background: 'linear-gradient(225deg, #181B24 0%, #08080A 100%)',
+              background: 'linear-gradient(225deg, #1E212B 0%, #07080B 60%, #14161D 100%)',
               boxShadow:
-                '-16px 0 36px rgba(0, 0, 0, 0.85), inset 12px 0 28px rgba(0, 0, 0, 0.55)',
+                '-18px 0 42px rgba(0, 0, 0, 0.85), inset 12px 0 28px rgba(0, 0, 0, 0.55)',
               willChange: 'transform',
             }}
           >
@@ -266,57 +276,53 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
         </>
       )}
 
-      {/* TAHAP 3 & TAHAP 4: PROGRESS RING TANPA ANGKA + LOGO SLOW-MO FLIGHT (DESKTOP ONLY) */}
+      {/* TAHAP 3 (1.5s Cincin Perak Berputar + Glow Berdenyut) & TAHAP 4 (1.45s Logo Slow-Mo Flight ke Navbar) */}
       {showFlyingLogo && (
         <motion.div
-          initial={{ x: 0, y: 0, scale: 0.85, opacity: 0 }}
+          initial={{ x: 0, y: 0, scale: 0.86, opacity: 0 }}
           animate={
             stage === 'loading_ring'
               ? { x: 0, y: 0, scale: 1, opacity: 1 }
-              : !isDesktop
-                ? { x: 0, y: 0, scale: 0.88, opacity: 0 }
-                : stage === 'split_flight'
-                  ? {
-                      x: target.deltaX,
-                      y: target.deltaY,
-                      scale: target.scale,
-                      opacity: 1,
-                    }
-                  : {
-                      x: target.deltaX,
-                      y: target.deltaY,
-                      scale: target.scale,
-                      opacity: 0,
-                    }
+              : stage === 'split_flight'
+                ? {
+                    x: target.deltaX,
+                    y: target.deltaY,
+                    scale: target.scale,
+                    opacity: 1,
+                  }
+                : {
+                    x: target.deltaX,
+                    y: target.deltaY,
+                    scale: target.scale,
+                    opacity: 0,
+                  }
           }
           transition={
             stage === 'loading_ring'
-              ? { duration: 0.18, ease: 'easeOut' }
-              : !isDesktop
-                ? { duration: 0.2, ease: 'easeOut' }
-                : stage === 'split_flight'
-                  ? { duration: 0.45, ease: [0.22, 1, 0.36, 1] }
-                  : { duration: 0.18, ease: 'easeOut' }
+              ? { duration: 0.45, ease: SLOW_MO_EASE }
+              : stage === 'split_flight'
+                ? { duration: SPLIT_FLIGHT_DURATION_SEC, ease: SLOW_MO_EASE }
+                : { duration: 0.4, ease: SLOW_MO_EASE }
           }
           onAnimationComplete={() => {
-            if (stage === 'split_flight' && isDesktop) {
+            if (stage === 'split_flight') {
               safeAdvance('split_flight', 'circle_reveal');
             }
           }}
           style={{ willChange: 'transform, opacity' }}
           className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[68] flex items-center justify-center"
         >
-          <div className="relative w-36 h-36 flex items-center justify-center">
+          <div className="relative w-40 h-40 flex items-center justify-center">
             <motion.svg
               viewBox="0 0 120 120"
               className="absolute inset-0 w-full h-full -rotate-90"
               animate={{
                 opacity: stage === 'loading_ring' ? 1 : 0,
-                rotate: stage === 'loading_ring' ? 270 : 360,
+                rotate: stage === 'loading_ring' ? 360 : 420,
               }}
               transition={{
-                opacity: { duration: 0.16 },
-                rotate: { duration: 0.55, ease: 'linear' },
+                opacity: { duration: 0.35, ease: SLOW_MO_EASE },
+                rotate: { duration: LOADING_RING_DURATION_SEC, ease: 'linear' },
               }}
             >
               <defs>
@@ -331,7 +337,7 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
                 cy="60"
                 r={RING_RADIUS}
                 fill="none"
-                stroke="rgba(226, 232, 240, 0.18)"
+                stroke="rgba(226, 232, 240, 0.2)"
                 strokeWidth="4.5"
               />
               <motion.circle
@@ -345,7 +351,7 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
                 strokeDasharray={RING_CIRCUMFERENCE}
                 initial={{ strokeDashoffset: RING_CIRCUMFERENCE }}
                 animate={{ strokeDashoffset: 0 }}
-                transition={{ duration: 0.55, ease: [0.4, 0, 0.2, 1] }}
+                transition={{ duration: LOADING_RING_DURATION_SEC, ease: LIQUID_RING_EASE }}
                 onAnimationComplete={() => {
                   if (stage === 'loading_ring') {
                     safeAdvance('loading_ring', 'split_flight');
@@ -354,13 +360,32 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
               />
             </motion.svg>
 
-            <div className="w-24 h-24 rounded-full bg-[radial-gradient(circle,rgba(226,232,240,0.18)_0%,#090A0D_82%)] p-2.5 flex items-center justify-center border border-slate-200/45 shadow-[0_12px_28px_-6px_rgba(0,0,0,0.85)]">
-              <img
-                src={COMPANY_LOGO_URL}
-                alt="Logo PT SMSI"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.7)]"
-              />
+            <div className="smsi-logo-pulse-glow relative w-24 h-24 rounded-full bg-[radial-gradient(circle,rgba(226,232,240,0.22)_0%,#090A0D_82%)] overflow-hidden flex items-center justify-center border border-slate-200/55">
+              {/* Siluet redup */}
+              <div className="absolute inset-0 p-2.5 flex items-center justify-center opacity-25 grayscale">
+                <img
+                  src={COMPANY_LOGO_URL}
+                  alt=""
+                  aria-hidden="true"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain"
+                />
+              </div>
+              {/* Liquid Fill Logo rising smoothly */}
+              <motion.div
+                initial={{ clipPath: 'inset(100% 0% 0% 0%)' }}
+                animate={{ clipPath: 'inset(0% 0% 0% 0%)' }}
+                transition={{ duration: LOADING_RING_DURATION_SEC, ease: LIQUID_RING_EASE }}
+                style={{ willChange: 'clip-path' }}
+                className="relative w-full h-full p-2.5 flex items-center justify-center"
+              >
+                <img
+                  src={COMPANY_LOGO_URL}
+                  alt="Logo PT SMSI"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain drop-shadow-[0_4px_12px_rgba(0,0,0,0.75)]"
+                />
+              </motion.div>
             </div>
           </div>
         </motion.div>

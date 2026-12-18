@@ -418,7 +418,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                     {kpiMetrics.netFlowMarginPct.toFixed(1)}% Margin
                   </span>
                 </motion.div>
-                <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-[#22C55E] tracking-tight leading-tight">
+                <p className="text-2xl sm:text-3xl xl:text-[34px] font-bold text-rupiah-metallic tracking-tight leading-tight">
                   <AnimatedRupiahCounter value={pemasukanBulan} duration={2.0} />
                 </p>
                 <p className="text-xs text-[#94A3B8]">
@@ -451,12 +451,12 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                     {kpiMetrics.expenseBurnPct.toFixed(1)}% Serapan
                   </span>
                 </motion.div>
-                <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-[#EF4444] tracking-tight leading-tight">
+                <p className="text-2xl sm:text-3xl xl:text-[34px] font-bold text-rupiah-metallic tracking-tight leading-tight">
                   <AnimatedRupiahCounter value={pengeluaranBulan} duration={2.0} />
                 </p>
                 <p className="text-xs text-[#94A3B8]">
                   Selisih Kas:{' '}
-                  <span className="font-mono-num tabular-nums font-bold text-[#F8FAFC]">
+                  <span className="font-mono-num tabular-nums font-bold text-rupiah-metallic">
                     {formatRupiah(kpiMetrics.netCashflow)}
                   </span>
                 </p>
@@ -481,7 +481,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                     {kpiMetrics.activePiutangPct.toFixed(1)}% Tertunggak
                   </span>
                 </motion.div>
-                <p className="text-2xl sm:text-3xl xl:text-[34px] font-extrabold text-[#F8FAFC] tracking-tight leading-tight">
+                <p className="text-2xl sm:text-3xl xl:text-[34px] font-bold text-rupiah-metallic tracking-tight leading-tight">
                   <AnimatedRupiahCounter value={totalPiutangBelumLunas} duration={2.0} />
                 </p>
                 <p className="text-xs text-[#94A3B8]">
@@ -641,7 +641,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                       </p>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-sm font-bold text-[#EF4444] font-mono-num">
+                      <p className="text-sm font-bold text-rupiah-metallic font-mono-num">
                         {formatRupiah(item.nominal)}
                       </p>
                       <StatusLabel status={item.status} />
@@ -722,7 +722,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               <div className="flex flex-wrap items-center gap-3">
                 <div className="neu-inset px-4 py-2 text-xs">
                   <span className="text-[#94A3B8]">Rata-rata Kinerja Tim: </span>
-                  <span className="font-mono-num font-extrabold text-sm text-[#F8FAFC]">
+                  <span className="font-mono-num font-bold text-sm text-pct-metallic">
                     {kinerjaStats.avgSkor.toFixed(1)}%
                   </span>
                 </div>
@@ -782,16 +782,16 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                             </div>
                           </div>
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-[#F8FAFC] whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-right font-mono-num font-bold text-pct-metallic whitespace-nowrap">
                           {item.kedisiplinan.toFixed(1)}%
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-[#F8FAFC] whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-right font-mono-num font-bold text-pct-metallic whitespace-nowrap">
                           {item.produktivitas.toFixed(1)}%
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono-num font-semibold text-[#F8FAFC] whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-right font-mono-num font-bold text-pct-metallic whitespace-nowrap">
                           {item.k3_nota.toFixed(1)}%
                         </td>
-                        <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-[#F8FAFC] whitespace-nowrap">
+                        <td className="py-3.5 px-4 text-right font-mono-num font-bold text-pct-metallic whitespace-nowrap">
                           {item.total_skor.toFixed(1)}%
                         </td>
                         <td className="py-3.5 pl-4 text-right whitespace-nowrap">

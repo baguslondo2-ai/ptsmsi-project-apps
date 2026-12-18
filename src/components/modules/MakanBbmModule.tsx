@@ -332,10 +332,10 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
                         {row.nama}{' '}
                         <span className="font-normal text-[#94A3B8]">({row.count} entri)</span>
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono-num text-[#F8FAFC]">{formatRupiah(row.makan)}</td>
-                      <td className="py-3.5 px-4 text-right font-mono-num text-[#F8FAFC]">{formatRupiah(row.bbm)}</td>
-                      <td className="py-3.5 px-4 text-right font-mono-num text-[#F8FAFC]">{formatRupiah(row.keduanya)}</td>
-                      <td className="py-3.5 px-4 text-right font-mono-num font-extrabold text-[#EF4444]">
+                      <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">{formatRupiah(row.makan)}</td>
+                      <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">{formatRupiah(row.bbm)}</td>
+                      <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">{formatRupiah(row.keduanya)}</td>
+                      <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">
                         {formatRupiah(row.total)}
                       </td>
                     </tr>
@@ -372,7 +372,7 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-base font-extrabold text-[#EF4444] font-mono-num">
+                  <span className="text-base sm:text-lg font-bold text-rupiah-metallic font-mono-num">
                     {formatRupiah(item.nominal)}
                   </span>
                   {item.foto_nota_url && (

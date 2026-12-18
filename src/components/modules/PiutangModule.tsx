@@ -190,7 +190,7 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
           <BentoCard className="h-full">
             <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
               <p className="text-xs font-bold text-[#94A3B8]">Total Nilai Tagihan</p>
-              <p className="text-2xl font-extrabold text-[#F8FAFC] font-mono-num">
+              <p className="text-2xl font-bold text-rupiah-metallic font-mono-num">
                 {formatRupiah(totals.total)}
               </p>
             </div>
@@ -198,7 +198,7 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
           <BentoCard className="h-full">
             <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
               <p className="text-xs font-bold text-[#94A3B8]">Sudah Diterima</p>
-              <p className="text-2xl font-extrabold text-[#22C55E] font-mono-num">
+              <p className="text-2xl font-bold text-rupiah-metallic font-mono-num">
                 {formatRupiah(totals.terbayar)}
               </p>
             </div>
@@ -206,7 +206,7 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
           <BentoCard className="h-full">
             <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
               <p className="text-xs font-bold text-[#94A3B8]">Sisa Piutang Berjalan</p>
-              <p className="text-2xl font-extrabold text-[#EF4444] font-mono-num">
+              <p className="text-2xl font-bold text-rupiah-metallic font-mono-num">
                 {formatRupiah(totals.sisa)}
               </p>
             </div>
@@ -288,15 +288,15 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
                   <div className="grid grid-cols-3 gap-4 text-xs text-right">
                     <div>
                       <p className="text-[#94A3B8]">Total</p>
-                      <p className="font-mono-num font-bold text-[#F8FAFC]">{formatRupiah(p.total_piutang)}</p>
+                      <p className="font-mono-num font-bold text-rupiah-metallic">{formatRupiah(p.total_piutang)}</p>
                     </div>
                     <div>
                       <p className="text-[#94A3B8]">Terbayar</p>
-                      <p className="font-mono-num font-bold text-[#22C55E]">{formatRupiah(p.terbayar)}</p>
+                      <p className="font-mono-num font-bold text-rupiah-metallic">{formatRupiah(p.terbayar)}</p>
                     </div>
                     <div>
                       <p className="text-[#94A3B8]">Sisa</p>
-                      <p className="font-mono-num font-extrabold text-[#EF4444]">{formatRupiah(p.sisa_piutang)}</p>
+                      <p className="font-mono-num font-bold text-rupiah-metallic">{formatRupiah(p.sisa_piutang)}</p>
                     </div>
                   </div>
 

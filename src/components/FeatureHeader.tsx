@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Cloud, HardDrive, RefreshCw, type LucideIcon } from 'lucide-react';
+import { Cloud, HardDrive, Lightbulb, RefreshCw, type LucideIcon } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { ROLE_LABELS, type UserProfile } from '../types';
 import { COMPANY_FULL_NAME } from '../utils/format';
@@ -22,6 +23,7 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
   className = '',
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const { isDark, toggleTheme } = useTheme();
   const [syncSpinning, setSyncSpinning] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -56,14 +58,19 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
   return (
     <div className={`silver-frame-3d ${className}`}>
       <header className="fanta-banner-3d min-h-[92px] px-4 py-4 sm:px-6 sm:py-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3.5 text-[#F8FAFC]">
-        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0">
+        <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 relative z-[3]">
           <div
-            className="bg-[radial-gradient(circle,rgba(226,232,240,0.16)_0%,#090A0D_82%)] p-2 rounded-2xl shrink-0 border border-slate-200/35 flex items-center justify-center"
+            className="header-logo-pod p-2 rounded-2xl shrink-0 border border-slate-200/35 flex items-center justify-center"
             style={{
-              boxShadow: '0 10px 22px -6px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.28)',
+              boxShadow: isDark
+                ? '0 10px 22px -6px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.28)'
+                : '5px 5px 14px rgba(148, 163, 184, 0.35), -4px -4px 10px rgba(255, 255, 255, 0.9)',
             }}
           >
-            <CompanyLogo size="sm" className="!h-10 !w-10 sm:!h-12 sm:!w-12 drop-shadow-[0_4px_10px_rgba(0,0,0,0.75)]" />
+            <CompanyLogo
+              size="sm"
+              className="!h-10 !w-10 sm:!h-12 sm:!w-12 drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]"
+            />
           </div>
 
           <motion.div
@@ -85,13 +92,14 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
           </motion.div>
         </div>
 
-        <div className="flex flex-wrap lg:flex-nowrap items-center justify-between sm:justify-end gap-2 shrink-0 max-w-full">
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-between sm:justify-end gap-2 shrink-0 max-w-full relative z-[3]">
           {user && (
             <div
-              className="flex items-center gap-2 px-3 py-2 rounded-xl border border-slate-300/25 min-w-0 max-w-[220px] sm:max-w-[270px]"
+              className="header-role-pill flex items-center gap-2 px-3 py-2 rounded-xl border min-w-0 max-w-[220px] sm:max-w-[270px]"
               style={{
-                background: 'linear-gradient(160deg, rgba(22, 24, 30, 0.95), rgba(9, 10, 13, 0.98))',
-                boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 14px -4px rgba(0, 0, 0, 0.75)',
+                boxShadow: isDark
+                  ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 14px -4px rgba(0, 0, 0, 0.75)'
+                  : '4px 4px 10px rgba(148, 163, 184, 0.25), -3px -3px 8px rgba(255, 255, 255, 0.85)',
               }}
             >
               <Icon className="w-4 h-4 text-[#F8FAFC] shrink-0" />
@@ -105,11 +113,17 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
             <span
               className={`no-print min-h-[38px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap ${
                 cloudActive
-                  ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
-                  : 'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/35'
+                  ? isDark
+                    ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : isDark
+                    ? 'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/35'
+                    : 'bg-amber-50 text-amber-700 border-amber-200'
               }`}
               style={{
-                boxShadow: 'inset 0 2px 4px rgba(0, 0, 0, 0.45)',
+                boxShadow: isDark
+                  ? 'inset 0 2px 4px rgba(0, 0, 0, 0.45)'
+                  : 'inset 2px 2px 5px rgba(148, 163, 184, 0.2)',
               }}
               title={
                 cloudActive
@@ -119,16 +133,34 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
             >
               {cloudActive ? (
                 <>
-                  <Cloud className="w-3.5 h-3.5 shrink-0 text-[#22C55E]" />
+                  <Cloud className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden sm:inline">Cloud Sync</span>
                 </>
               ) : (
                 <>
-                  <HardDrive className="w-3.5 h-3.5 shrink-0 text-[#F59E0B]" />
+                  <HardDrive className="w-3.5 h-3.5 shrink-0" />
                   <span className="hidden sm:inline">Mode Lokal</span>
                 </>
               )}
             </span>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              title={isDark ? 'Aktifkan Mode Terang (Putih Neumorphism)' : 'Aktifkan Mode Gelap (Obsidian Silver)'}
+              aria-label={isDark ? 'Ubah ke Mode Terang' : 'Ubah ke Mode Gelap'}
+              aria-pressed={!isDark}
+              className="no-print btn-neu min-h-[38px] min-w-[38px] px-2.5 py-1.5 !rounded-xl flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-bold cursor-pointer shrink-0"
+            >
+              <Lightbulb
+                className={`w-4 h-4 shrink-0 transition-transform duration-300 ${
+                  isDark ? 'text-amber-300' : 'text-amber-600 scale-110'
+                }`}
+              />
+              <span className="hidden sm:inline whitespace-nowrap">
+                {isDark ? 'Terang' : 'Gelap'}
+              </span>
+            </button>
 
             <button
               type="button"
@@ -138,7 +170,7 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
               aria-label="Sinkronkan Data Cloud"
               className="no-print btn-silver-neu-3d min-h-[38px] min-w-[38px] px-3 py-1.5 !rounded-xl flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold cursor-pointer shrink-0"
             >
-              <RefreshCw className={`w-3.5 h-3.5 text-[#050507] shrink-0 ${syncSpinning ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${syncSpinning ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline whitespace-nowrap">Sinkron</span>
             </button>
           </div>

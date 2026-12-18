@@ -7,6 +7,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 import type { AppDataset } from '../../types';
 import { formatRupiah, formatTanggal, NAMA_BULAN } from '../../utils/format';
 
@@ -65,6 +66,7 @@ export const CandlestickCashChart: React.FC<{
   bulan: number;
   tahun: number;
 }> = ({ data, bulan, tahun }) => {
+  const { isDark } = useTheme();
   const [scope, setScope] = useState<'ALL' | 'MONTH'>('ALL');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [cursorSvg, setCursorSvg] = useState<{ x: number; y: number } | null>(null);
@@ -320,7 +322,7 @@ export const CandlestickCashChart: React.FC<{
             Belum ada mutasi transaksi kas pada periode {NAMA_BULAN[bulan - 1]} {tahun}.
           </div>
         ) : (
-          <div className="rounded-2xl border border-slate-300/20 bg-[#090A0D] p-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
+          <div className={`rounded-2xl border p-2 ${isDark ? 'border-slate-300/20 bg-[#090A0D] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]' : 'border-slate-300/60 bg-slate-900 shadow-inner'}`}>
             <svg
               viewBox={`0 0 ${svgW} ${svgH}`}
               className="w-full h-auto select-none cursor-crosshair"
@@ -683,7 +685,7 @@ export const CashFlowLine3DChart: React.FC<{
             Belum ada data tren arus kas pada periode ini.
           </div>
         ) : (
-          <div className="w-full rounded-2xl border border-slate-300/20 bg-[#090A0D] p-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
+          <div className="w-full rounded-2xl border border-slate-300/35 bg-slate-950 p-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
             <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto select-none">
               <defs>
                 <linearGradient id="gradMasukArea" x1="0" y1="0" x2="0" y2="1">
@@ -1462,7 +1464,7 @@ export const ModuleComparisonBar3DChart: React.FC<{
           </div>
         )}
 
-        <div className="w-full overflow-x-auto rounded-2xl border border-slate-300/20 bg-[#090A0D] p-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
+        <div className="w-full overflow-x-auto rounded-2xl border border-slate-300/35 bg-slate-950 p-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
           <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[540px] h-auto select-none">
             <defs>
               <linearGradient id="isoGreenFront" x1="0" y1="0" x2="0" y2="1">

@@ -376,7 +376,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
 
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0">
                   <div className="text-left lg:text-right">
-                    <p className="text-lg font-extrabold text-[#EF4444] font-mono-num">
+                    <p className="text-lg sm:text-xl font-bold text-rupiah-metallic font-mono-num">
                       {formatRupiah(item.nominal)}
                     </p>
                     {item.rekening_id && (

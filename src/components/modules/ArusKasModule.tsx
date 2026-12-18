@@ -366,14 +366,14 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
 
                   <div>
                     <p className="text-[11px] text-[#94A3B8]">Saldo Berjalan</p>
-                    <p className="text-xl font-extrabold text-balance-silver font-mono-num">
+                    <p className="text-xl sm:text-2xl font-bold text-rupiah-metallic font-mono-num">
                       {formatRupiah(rek.saldo_berjalan)}
                     </p>
                   </div>
 
                   <div className="pt-2 border-t border-slate-400/20 flex items-center justify-between text-[11px]">
                     <span className="text-[#94A3B8]">
-                      Awal: <span className="font-mono-num font-semibold text-[#F8FAFC]">{formatRupiah(rek.saldo_awal)}</span>
+                      Awal: <span className="font-mono-num font-bold text-rupiah-metallic">{formatRupiah(rek.saldo_awal)}</span>
                     </span>
                     <span className="text-[#22C55E] font-mono-num font-semibold">
                       +{formatRupiah(rek.totalMasuk)}

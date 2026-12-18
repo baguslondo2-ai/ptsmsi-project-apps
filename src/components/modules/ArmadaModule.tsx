@@ -518,7 +518,7 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
                             <p className="text-[11px] font-semibold text-[#94A3B8]">
                               Biaya Servis Bulan Ini
                             </p>
-                            <p className="text-sm font-extrabold text-[#EF4444] font-mono-num">
+                            <p className="text-sm sm:text-base font-bold text-rupiah-metallic font-mono-num">
                               {formatRupiah(totalBiaya)}
                             </p>
                           </div>
@@ -562,7 +562,7 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
                   {srv.keterangan && <p className="text-xs text-[#94A3B8]">{srv.keterangan}</p>}
                 </div>
                 <div className="flex items-center gap-3 shrink-0">
-                  <span className="text-base font-extrabold text-[#EF4444] font-mono-num">
+                  <span className="text-base sm:text-lg font-bold text-rupiah-metallic font-mono-num">
                     {formatRupiah(srv.biaya)}
                   </span>
                   {srv.foto_nota_url && (

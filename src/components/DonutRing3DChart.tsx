@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { animate, motion, useReducedMotion } from 'framer-motion';
 import { PieChart } from 'lucide-react';
+import { useTheme } from '../context/ThemeContext';
 
 export interface DonutRingBreakdownItem {
   label: string;
@@ -29,6 +30,7 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
   variant = 'surface',
 }) => {
   const uid = useId().replace(/:/g, '');
+  const { isDark } = useTheme();
   const prefersReducedMotion = useReducedMotion();
   const [inspectExpanded, setInspectExpanded] = useState(false);
 
@@ -125,10 +127,15 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
             compact ? 'w-40 h-40' : 'w-48 h-48 sm:w-52 sm:h-52'
           }`}
           style={{
-            background: 'linear-gradient(160deg, #16181E 0%, #090A0D 100%)',
-            border: '1.5px solid rgba(226, 232, 240, 0.28)',
-            boxShadow:
-              '0 14px 28px -6px rgba(0, 0, 0, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.28), inset 0 -2px 5px rgba(148, 163, 184, 0.16)',
+            background: isDark
+              ? 'linear-gradient(160deg, #16181E 0%, #090A0D 100%)'
+              : 'linear-gradient(145deg, #FFFFFF 0%, #E8EDF4 100%)',
+            border: isDark
+              ? '1.5px solid rgba(226, 232, 240, 0.28)'
+              : '1px solid rgba(255, 255, 255, 0.92)',
+            boxShadow: isDark
+              ? '0 14px 28px -6px rgba(0, 0, 0, 0.85), inset 0 1px 1px rgba(255, 255, 255, 0.28), inset 0 -2px 5px rgba(148, 163, 184, 0.16)'
+              : '10px 10px 24px rgba(148, 163, 184, 0.35), -8px -8px 20px rgba(255, 255, 255, 0.95)',
           }}
         >
           <svg viewBox="0 0 200 200" className="w-full h-full overflow-visible p-1.5">
@@ -139,8 +146,8 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
               </linearGradient>
 
               <linearGradient id={`donutTrack-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#1E222D" />
-                <stop offset="100%" stopColor="#111318" />
+                <stop offset="0%" stopColor={isDark ? '#1E222D' : '#CBD5E1'} />
+                <stop offset="100%" stopColor={isDark ? '#111318' : '#E2E8F0'} />
               </linearGradient>
 
               <filter id={`donutDropShadow-${uid}`} x="-20%" y="-20%" width="140%" height="145%">
@@ -160,8 +167,8 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
               cy="104"
               r={ringRadius}
               fill="none"
-              stroke="#050507"
-              strokeOpacity="0.85"
+              stroke={isDark ? '#050507' : '#94A3B8'}
+              strokeOpacity={isDark ? '0.85' : '0.35'}
               strokeWidth={ringStrokeWidth}
             />
 
@@ -212,13 +219,13 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
               />
             )}
 
-            {/* Lubang Tengah Obsidian */}
+            {/* Lubang Tengah Dual-Theme */}
             <circle
               cx="100"
               cy="100"
               r={ringRadius - ringStrokeWidth / 2 - 4}
-              fill="#090A0D"
-              stroke="rgba(226, 232, 240, 0.22)"
+              fill={isDark ? '#090A0D' : '#EDF1F6'}
+              stroke={isDark ? 'rgba(226, 232, 240, 0.22)' : 'rgba(148, 163, 184, 0.35)'}
               strokeWidth="1"
             />
           </svg>
@@ -226,9 +233,9 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
           {/* Angka Persentase Besar + Label Kategori di Tengah Lubang Lingkaran */}
           <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-4 text-center">
             <span
-              className={`font-mono-num tabular-nums font-extrabold tracking-tight leading-none ${
+              className={`font-mono-num tabular-nums font-bold text-pct-metallic tracking-tight leading-none ${
                 compact ? 'text-2xl sm:text-3xl' : 'text-3xl'
-              } text-[#F8FAFC]`}
+              }`}
             >
               {displayPct.toFixed(1)}%
             </span>
@@ -252,7 +259,7 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
                   <span className="text-[#94A3B8] font-medium truncate">
                     {item.label}
                   </span>
-                  <span className="font-mono-num tabular-nums font-extrabold text-[#F8FAFC] whitespace-nowrap">
+                  <span className="font-mono-num tabular-nums font-bold text-rupiah-metallic whitespace-nowrap">
                     {item.value}
                   </span>
                 </div>
