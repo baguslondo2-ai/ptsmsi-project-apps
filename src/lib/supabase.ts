@@ -1,16 +1,10 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-// Prioritaskan environment variable (Vercel / AI Studio Secrets / .env);
-// Fallback opsional hanya digunakan jika diisi URL & Anon Key Supabase valid (bukan placeholder).
-const FALLBACK_SUPABASE_URL = '';
-const FALLBACK_SUPABASE_ANON_KEY = '';
-
-const rawSupabaseUrl = (
-  (import.meta.env.VITE_SUPABASE_URL as string | undefined) || FALLBACK_SUPABASE_URL
-)?.trim();
-const rawSupabaseAnonKey = (
-  (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) || FALLBACK_SUPABASE_ANON_KEY
-)?.trim();
+// Prioritaskan environment variable yang valid (Vercel / AI Studio Secrets / .env);
+// Fallback ke URL & Publishable (public client) key proyek Supabase PT SMSI agar Preview AI Studio,
+// GitHub, Vercel, dan PWA selalu terhubung ke database cloud yang sama.
+const FALLBACK_SUPABASE_URL = 'https://nssfwnybzfegeleccihu.supabase.co';
+const FALLBACK_SUPABASE_ANON_KEY = 'sb_publishable__bGMhBTxma-kKUB-XVzu1w_fe-j0cLf';
 
 function isPlaceholderValue(value: string | undefined): boolean {
   if (!value) return true;
@@ -34,8 +28,14 @@ function isValidHttpUrl(value: string | undefined): value is string {
 }
 
 function isValidAnonKey(value: string | undefined): value is string {
-  return Boolean(value && !isPlaceholderValue(value));
+  return Boolean(value && !isPlaceholderValue(value) && !value.startsWith('sb_secret_'));
 }
+
+const envSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+const envSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+
+const rawSupabaseUrl = isValidHttpUrl(envSupabaseUrl) ? envSupabaseUrl : FALLBACK_SUPABASE_URL;
+const rawSupabaseAnonKey = isValidAnonKey(envSupabaseAnonKey) ? envSupabaseAnonKey : FALLBACK_SUPABASE_ANON_KEY;
 
 function createSafeSupabaseClient(): SupabaseClient | null {
   if (!isValidHttpUrl(rawSupabaseUrl) || !isValidAnonKey(rawSupabaseAnonKey)) {
