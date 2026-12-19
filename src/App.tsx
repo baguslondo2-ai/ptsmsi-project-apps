@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
 import {
   AlertCircle,
   Car,
@@ -20,10 +19,11 @@ import { AppNavbar, type NavItem } from './components/AppNavbar';
 import { BentoRevealContext } from './components/BentoMotion';
 import { LoginPage } from './components/LoginPage';
 import {
+  DASHBOARD_ZOOM_OUT_DURATION_MS,
   PostLoginTransition,
-  measureNavbarLogoTarget,
-  type LoginTransitionStage,
-  type LogoFlightTarget,
+  SPLIT_CURTAIN_EASING_CSS,
+  SPLIT_MIN_PREP_MS,
+  type SplitTransitionPhase,
 } from './components/PostLoginTransition';
 import { ArmadaModule } from './components/modules/ArmadaModule';
 import { ArusKasModule } from './components/modules/ArusKasModule';
@@ -75,31 +75,18 @@ export default function App() {
   const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [showLaunchSplash, setShowLaunchSplash] = useState(true);
   const [splashFadingOut, setSplashFadingOut] = useState(false);
-  const [transitionStage, setTransitionStage] = useState<LoginTransitionStage>('idle');
+  const [splitPhase, setSplitPhase] = useState<SplitTransitionPhase>('idle');
+  const [isDataReady, setIsDataReady] = useState(false);
+  const prepStartedAtRef = useRef<number>(0);
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
-  const [flightTarget, setFlightTarget] = useState<LogoFlightTarget>({
-    deltaX: -520,
-    deltaY: -180,
-    originX: 50,
-    originY: 180,
-    scale: 0.42,
-  });
 
   useEffect(() => {
     const updateViewport = () => setIsDesktopViewport(window.innerWidth >= 768);
     window.addEventListener('resize', updateViewport, { passive: true });
     return () => window.removeEventListener('resize', updateViewport);
   }, []);
-
-  const maxRevealRadiusPx = useMemo(() => {
-    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
-    const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
-    const dx = Math.max(flightTarget.originX, vw - flightTarget.originX);
-    const dy = Math.max(flightTarget.originY, vh - flightTarget.originY);
-    return Math.ceil(Math.hypot(dx, dy) * 1.15);
-  }, [flightTarget.originX, flightTarget.originY]);
 
   useEffect(() => {
     const handleQuotaExceeded = () => setQuotaExceeded(true);
@@ -150,6 +137,7 @@ export default function App() {
       setDataError((err as Error).message);
     } finally {
       setLoadingData(false);
+      setIsDataReady(true);
       window.dispatchEvent(new CustomEvent('ptsmsi-sync-state', { detail: { loading: false } }));
     }
   }, []);
@@ -173,17 +161,41 @@ export default function App() {
         setActiveModule(allowed[0] || (newUser.role === 'karyawan' ? 'dashboard_karyawan' : 'pengeluaran'));
       }
       setIsDesktopViewport(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
-      setTransitionStage('login_split');
+      setIsDataReady(false);
+      prepStartedAtRef.current = performance.now();
+      setSplitPhase('preparing');
     },
     []
   );
 
-  const handleAdvanceTransitionStage = useCallback((next: LoginTransitionStage) => {
-    if (next === 'split_flight') {
-      setFlightTarget(measureNavbarLogoTarget());
-    }
-    setTransitionStage(next);
+  const handleSplitComplete = useCallback(() => {
+    setSplitPhase('idle');
   }, []);
+
+  // Tahan tirai login sampai sinkronisasi data selesai (isDataReady === true),
+  // lalu tunggu 2 frame requestAnimationFrame agar seluruh DOM/layout Dashboard Utama stabil sebelum terbelah.
+  useEffect(() => {
+    if (splitPhase !== 'preparing' || !isDataReady) return;
+
+    const elapsed = performance.now() - prepStartedAtRef.current;
+    const remainingMs = Math.max(0, SPLIT_MIN_PREP_MS - elapsed);
+
+    let raf1 = 0;
+    let raf2 = 0;
+    const timer = window.setTimeout(() => {
+      raf1 = window.requestAnimationFrame(() => {
+        raf2 = window.requestAnimationFrame(() => {
+          setSplitPhase('splitting');
+        });
+      });
+    }, remainingMs);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [splitPhase, isDataReady]);
 
   useEffect(() => {
     const handleOnline = () => {
@@ -254,7 +266,8 @@ export default function App() {
           if (liveProfile) {
             const nextStatus = String(liveProfile.status_akun || 'Aktif').trim().toLowerCase();
             if (nextStatus !== 'aktif') {
-              setTransitionStage('idle');
+              setSplitPhase('idle');
+              setIsDataReady(false);
               setToken(null);
               setUser(null);
               setData(null);
@@ -288,7 +301,8 @@ export default function App() {
   }, [token, user, fetchData]);
 
   const handleLogout = () => {
-    setTransitionStage('idle');
+    setSplitPhase('idle');
+    setIsDataReady(false);
     setToken(null);
     setUser(null);
     setData(null);
@@ -338,102 +352,62 @@ export default function App() {
 
   const pendingUserCount = user.role === 'admin_aplikasi' ? data?.pending_user_count ?? 0 : 0;
 
-  const isPreReveal =
-    transitionStage === 'login_split' ||
-    transitionStage === 'curtain_close' ||
-    transitionStage === 'loading_ring' ||
-    transitionStage === 'split_flight';
-
-  const hideNavbarDuringCurtain =
-    transitionStage === 'login_split' ||
-    transitionStage === 'curtain_close' ||
-    transitionStage === 'loading_ring';
-
-  const isBentoRevealed = !isPreReveal;
+  const dashboardScaleStyle: React.CSSProperties =
+    splitPhase === 'preparing'
+      ? {
+          opacity: 1,
+          visibility: 'visible',
+          transform: 'scale(1.02) translateZ(0)',
+          transformOrigin: 'center center',
+          transition: 'none',
+          willChange: 'transform',
+          pointerEvents: 'none',
+        }
+      : splitPhase === 'splitting'
+        ? {
+            opacity: 1,
+            visibility: 'visible',
+            transform: 'scale(1) translateZ(0)',
+            transformOrigin: 'center center',
+            transition: `transform ${DASHBOARD_ZOOM_OUT_DURATION_MS}ms ${SPLIT_CURTAIN_EASING_CSS}`,
+            willChange: 'transform',
+            pointerEvents: 'none',
+          }
+        : {
+            opacity: 1,
+            visibility: 'visible',
+            transform: 'none',
+            willChange: 'auto',
+            pointerEvents: 'auto',
+          };
 
   return (
-    <BentoRevealContext.Provider value={isBentoRevealed}>
+    <BentoRevealContext.Provider value={true}>
       {quotaBanner}
       <PostLoginTransition
-        stage={transitionStage}
-        target={flightTarget}
+        phase={splitPhase}
         isDesktop={isDesktopViewport}
-        onAdvanceStage={handleAdvanceTransitionStage}
+        onComplete={handleSplitComplete}
       />
-      <div className="min-h-screen bg-architectural-canvas text-[#F8FAFC] flex flex-col">
+      <div
+        key="dashboard-stage"
+        style={dashboardScaleStyle}
+        className="relative z-10 min-h-screen bg-architectural-canvas text-[#F8FAFC] flex flex-col"
+      >
         {/* Floating Vertical Pill Navbar (Desktop md+) & Floating Bottom Tab Bar (Mobile) */}
-        <motion.div
-          initial={false}
-          animate={{ opacity: hideNavbarDuringCurtain ? 0 : 1 }}
-          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
-          style={{
-            willChange: transitionStage !== 'idle' ? 'opacity' : 'auto',
-            pointerEvents: hideNavbarDuringCurtain ? 'none' : 'auto',
-          }}
-        >
-          <AppNavbar
-            user={user}
-            allowedNavItems={allowedNavItems}
-            activeModule={activeModule}
-            pendingUserCount={pendingUserCount}
-            loadingData={loadingData}
-            onSelectModule={handleSelectModule}
-            onSyncData={() => fetchData(token)}
-            onLogout={handleLogout}
-          />
-        </motion.div>
+        <AppNavbar
+          user={user}
+          allowedNavItems={allowedNavItems}
+          activeModule={activeModule}
+          pendingUserCount={pendingUserCount}
+          loadingData={loadingData}
+          onSelectModule={handleSelectModule}
+          onSyncData={() => fetchData(token)}
+          onLogout={handleLogout}
+        />
 
-        {/* Konten Dashboard Pre-Rendered + Desktop Circular Reveal / Mobile Direct Staggered Bento Cascade */}
-        <motion.div
-          className="flex-1 flex flex-col"
-          initial={false}
-          animate={
-            !isDesktopViewport
-              ? hideNavbarDuringCurtain
-                ? { opacity: 0, scale: 0.99, clipPath: 'none' }
-                : { opacity: 1, scale: 1, clipPath: 'none' }
-              : isPreReveal
-                ? {
-                    clipPath: `circle(24px at ${flightTarget.originX}px ${flightTarget.originY}px)`,
-                    opacity: 0,
-                    scale: 0.985,
-                  }
-                : transitionStage === 'circle_reveal'
-                  ? {
-                      clipPath: `circle(${maxRevealRadiusPx}px at ${flightTarget.originX}px ${flightTarget.originY}px)`,
-                      opacity: 1,
-                      scale: 1,
-                    }
-                  : {
-                      clipPath: 'none',
-                      opacity: 1,
-                      scale: 1,
-                    }
-          }
-          transition={
-            !isDesktopViewport
-              ? { duration: 1.2, ease: [0.22, 1, 0.36, 1] }
-              : transitionStage === 'circle_reveal'
-                ? {
-                    clipPath: { duration: 1.2, ease: [0.22, 1, 0.36, 1] },
-                    scale: { duration: 1.2, ease: [0.22, 1, 0.36, 1] },
-                    opacity: { duration: 0.75, ease: [0.22, 1, 0.36, 1] },
-                  }
-                : { duration: 0 }
-          }
-          style={
-            {
-              '--logo-x': `${flightTarget.originX}px`,
-              '--logo-y': `${flightTarget.originY}px`,
-              transformOrigin: isDesktopViewport
-                ? `${flightTarget.originX}px ${flightTarget.originY}px`
-                : 'center center',
-              willChange: transitionStage !== 'idle' ? 'transform, clip-path, opacity' : 'auto',
-              pointerEvents: isPreReveal ? 'none' : 'auto',
-            } as React.CSSProperties
-          }
-        >
         {/* Main Content Area: FeatureHeader langsung menempel di paling atas halaman */}
+        <div className="flex-1 flex flex-col">
         <main className="flex-1 md:pl-24 pb-24 md:pb-8">
           <div className="max-w-[1440px] mx-auto p-4 sm:p-6 space-y-6">
 
@@ -549,7 +523,7 @@ export default function App() {
           ) : null}
         </div>
         </main>
-        </motion.div>
+        </div>
       </div>
     </BentoRevealContext.Provider>
   );

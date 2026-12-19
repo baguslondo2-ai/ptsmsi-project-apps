@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  AnimatePresence,
   motion,
   useReducedMotion,
 } from 'framer-motion';
@@ -8,6 +7,7 @@ import {
   Briefcase,
   Calculator,
   CheckCircle2,
+  ChevronDown,
   Eye,
   EyeOff,
   HardHat,
@@ -39,12 +39,14 @@ import {
 import { COMPANY_FULL_NAME, COMPANY_LOGO_URL } from '../utils/format';
 
 interface LoginPageProps {
-  onAuthenticated: (
+  onAuthenticated?: (
     token: string,
     user: UserProfile,
     rolePermissions?: Record<UserRole, ModuleId[]>
   ) => void;
   heroRevealReady?: boolean;
+  isTransitionClone?: boolean;
+  isPreparingDashboard?: boolean;
 }
 
 interface DemoRoleOption {
@@ -127,18 +129,17 @@ const MARQUEE_ROWS: MarqueeRowConfig[] = [
 
 type ActiveModal = null | 'login' | 'register' | 'demo';
 
-const MODAL_TRANSITION = {
-  duration: 0.28,
-  ease: [0.22, 1, 0.36, 1] as const,
-};
-
 export const LoginPage: React.FC<LoginPageProps> = ({
   onAuthenticated,
   heroRevealReady = true,
+  isTransitionClone = false,
+  isPreparingDashboard = false,
 }) => {
   const prefersReducedMotion = useReducedMotion();
+  const skipEntrance = Boolean(prefersReducedMotion || isTransitionClone);
   const { isDark, toggleTheme } = useTheme();
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [sheetView, setSheetView] = useState<'login' | 'register' | 'demo'>('login');
 
   const [robotSrc, setRobotSrc] = useState(ROBOT_LOCAL_SRC);
   const [robotFailed, setRobotFailed] = useState(false);
@@ -160,6 +161,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (isTransitionClone) return;
     const client = supabase;
     if (!isSupabaseConfigured || !client) return;
     preloadSupabaseProfiles();
@@ -183,10 +185,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       document.removeEventListener('visibilitychange', onVisible);
       client.removeChannel(channel);
     };
-  }, []);
+  }, [isTransitionClone]);
 
   useEffect(() => {
-    if (!activeModal) return;
+    if (isTransitionClone || !activeModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setActiveModal(null);
@@ -194,9 +196,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeModal]);
+  }, [activeModal, isTransitionClone]);
 
   const openModal = (modal: ActiveModal) => {
+    if (modal) {
+      setSheetView(modal);
+    }
     setActiveModal(modal);
     setError(null);
     setRegSuccess(null);
@@ -223,7 +228,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         method: 'POST',
         body: { email, password },
       });
-      onAuthenticated(res.token, res.user, res.role_permissions);
+      onAuthenticated?.(res.token, res.user, res.role_permissions);
     } catch (err) {
       const cleanEmail = email.trim().toLowerCase();
       if (!isSupabaseConfigured && supabase && cleanEmail.includes('@')) {
@@ -245,7 +250,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               status_akun: 'Aktif',
               created_at: data.user.created_at || new Date().toISOString(),
             };
-            onAuthenticated(
+            onAuthenticated?.(
               data.session?.access_token || `spa-session:${fallbackUser.id}:${fallbackUser.role}`,
               fallbackUser,
               getLocalRbac()
@@ -301,7 +306,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         method: 'POST',
         body: { role },
       });
-      onAuthenticated(res.token, res.user, res.role_permissions);
+      onAuthenticated?.(res.token, res.user, res.role_permissions);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -309,14 +314,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
   };
 
-  const labelTone = isDark ? 'text-[#F8FAFC]' : 'text-[#050507]';
-  const mutedTone = isDark ? 'text-[#94A3B8]' : 'text-slate-600';
-  const inputTone = isDark
-    ? 'text-[#F8FAFC] placeholder:text-slate-500'
-    : 'text-[#050507] placeholder:text-slate-400';
-  const inputLineTone = isDark
-    ? 'border-slate-500/40 focus-within:border-slate-200'
-    : 'border-slate-300 focus-within:border-[#050507]';
+  const sheetLabelTone = 'text-[#F8FAFC]';
+  const sheetMutedTone = 'text-slate-300/75';
+  const sheetInputTone = 'text-[#F8FAFC] placeholder:text-slate-400/70';
+  const sheetInputLineTone = 'border-slate-400/35 focus-within:border-white/85';
+  const isSheetOpen = activeModal !== null;
 
   return (
     <div
@@ -326,7 +328,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       }}
     >
       {/* 1. LATAR BELAKANG HITAM METALIK 3D + MOTIF KOTAK-KOTAK PRESISI (36px x 36px) */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0 overflow-hidden">
         {/* Garis grid perak redup 36px x 36px */}
         <div
           className="absolute inset-0"
@@ -399,11 +401,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       {/* 3. TEKS OVERLAY BERJALAN MELENGKUNG KE DALAM (CONCAVE 3D CURVED DISPLAY WALL, z-10) */}
       <motion.div
         aria-hidden="true"
-        initial={prefersReducedMotion ? false : { opacity: 0 }}
-        animate={heroRevealReady ? { opacity: 1 } : { opacity: 0 }}
+        initial={skipEntrance ? false : { opacity: 0 }}
+        animate={heroRevealReady || isTransitionClone ? { opacity: 1 } : { opacity: 0 }}
         transition={{
-          duration: prefersReducedMotion ? 0.25 : 1.0,
-          delay: prefersReducedMotion ? 0 : 0.15,
+          duration: skipEntrance ? 0 : 1.0,
+          delay: skipEntrance ? 0 : 0.15,
           ease: [0.16, 1, 0.3, 1],
         }}
         className="pointer-events-none select-none absolute inset-0 z-10 overflow-hidden"
@@ -437,7 +439,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                         style={
                           {
                             '--marquee-duration': `${row.durationSec}s`,
-                            animationPlayState: activeModal ? 'paused' : 'running',
+                            animationPlayState:
+                              activeModal || isTransitionClone ? 'paused' : 'running',
                           } as React.CSSProperties
                         }
                       >
@@ -510,11 +513,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       {/* 3C. LAYER 3: JUDUL RAKSASA VERTIKAL-TINGGI "PT SMSI" DI BELAKANG KEPALA & BAHU ROBOT (z-[16]) */}
       <motion.div
         aria-hidden="true"
-        initial={prefersReducedMotion ? false : { opacity: 0, y: 20 }}
-        animate={heroRevealReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
+        initial={skipEntrance ? false : { opacity: 0, y: 20 }}
+        animate={heroRevealReady || isTransitionClone ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
         transition={{
-          duration: prefersReducedMotion ? 0.25 : 1.15,
-          delay: prefersReducedMotion ? 0 : 0.25,
+          duration: skipEntrance ? 0 : 1.15,
+          delay: skipEntrance ? 0 : 0.25,
           ease: [0.16, 1, 0.3, 1],
         }}
         className="pointer-events-none select-none absolute inset-x-0 top-[11dvh] sm:top-[9dvh] md:top-[7.5dvh] z-[16] flex items-start justify-center px-2"
@@ -534,10 +537,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       {/* 4. FULL-SCREEN ROBOT PT SMSI (z-20) + 3D POP-OUT & RIM LIGHTING + SHADOW PERUT (z-[25]) */}
       <div className="relative z-20 w-full h-full flex items-start justify-center pt-4 sm:pt-5 overflow-hidden pointer-events-none">
         <motion.div
-          initial={prefersReducedMotion ? false : { y: '32%', opacity: 0 }}
-          animate={heroRevealReady ? { y: '0%', opacity: 1 } : { y: '32%', opacity: 0 }}
+          initial={skipEntrance ? false : { y: '32%', opacity: 0 }}
+          animate={
+            heroRevealReady || isTransitionClone
+              ? { y: '0%', opacity: 1 }
+              : { y: '32%', opacity: 0 }
+          }
           transition={{
-            duration: prefersReducedMotion ? 0.25 : 1.9,
+            duration: skipEntrance ? 0 : 1.9,
             ease: [0.16, 1, 0.3, 1],
           }}
           style={{ willChange: 'transform, opacity' }}
@@ -581,32 +588,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         className="pointer-events-none absolute bottom-0 left-0 right-0 z-[25] h-52 sm:h-56 bg-gradient-to-t from-[#050507] via-[#050507]/82 to-transparent"
       />
 
-      {/* 6. LAYER 5 (PALING DEPAN): TEKS SKRIP KALIGRAFI, DESKRIPSI ITALIC, ✦ ✦ ✦ & TOMBOL RAMPING */}
-      <div className="absolute bottom-5 left-0 right-0 z-30 px-4 flex flex-col items-center">
+      {/* 6. LAYER 5 (PALING DEPAN): TEKS SKRIP KALIGRAFI, DESKRIPSI ITALIC, ✦ ✦ ✦ & TOMBOL 3D */}
+      <div
+        className={`absolute bottom-5 left-0 right-0 z-30 px-4 flex flex-col items-center smsi-cta-group ${
+          isSheetOpen ? 'smsi-cta-hidden' : ''
+        }`}
+        aria-hidden={isSheetOpen}
+      >
         <motion.div
-          initial={prefersReducedMotion ? false : { y: 24, opacity: 0 }}
-          animate={heroRevealReady ? { y: 0, opacity: 1 } : { y: 24, opacity: 0 }}
+          initial={skipEntrance ? false : { y: 24, opacity: 0 }}
+          animate={heroRevealReady || isTransitionClone ? { y: 0, opacity: 1 } : { y: 24, opacity: 0 }}
           transition={{
-            duration: prefersReducedMotion ? 0.25 : 0.85,
-            delay: prefersReducedMotion ? 0 : 1.45,
+            duration: skipEntrance ? 0 : 0.85,
+            delay: skipEntrance ? 0 : 1.45,
             ease: [0.16, 1, 0.3, 1],
           }}
-          className="pointer-events-none select-none flex flex-col items-center text-center mb-3.5 max-w-2xl"
+          className="pointer-events-none select-none flex flex-col items-center text-center mb-3 max-w-xl"
         >
-          {/* Teks Signature / Tanda Tangan di depan dada/perut bawah robot */}
+          {/* Deskripsi singkat italic sans-serif putih lembut */}
           <p
-            className="font-['Mrs_Saint_Delafield',cursive] text-[clamp(2.45rem,8vw,4.4rem)] leading-[0.98] text-white font-normal text-balance"
-            style={{
-              textShadow:
-                '0 4px 18px rgba(0, 0, 0, 0.96), 0 2px 6px rgba(0, 0, 0, 0.92), 0 0 28px rgba(5, 5, 7, 0.82)',
-            }}
-          >
-            Sentosa Makmur Sejahtera Indonesia
-          </p>
-
-          {/* Deskripsi singkat italic sans-serif putih lembut (2 baris) */}
-          <p
-            className="mt-1.5 font-['Plus_Jakarta_Sans'] italic font-normal text-[11px] sm:text-xs md:text-[13px] text-slate-200/92 leading-relaxed max-w-md text-balance"
+            className="font-['Plus_Jakarta_Sans'] italic font-normal text-[10.5px] sm:text-xs text-slate-200/88 leading-relaxed max-w-md text-balance"
             style={{
               textShadow: '0 2px 10px rgba(0, 0, 0, 0.92)',
             }}
@@ -617,407 +618,418 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           {/* 3 ikon bintang kilau editorial */}
           <div
             aria-hidden="true"
-            className="mt-2.5 flex items-center justify-center gap-3 text-white/90 text-[10px] sm:text-xs leading-none"
+            className="mt-1.5 flex items-center justify-center gap-2.5 text-white/80 text-[9px] sm:text-[10px] leading-none"
             style={{
-              textShadow: '0 0 12px rgba(255, 255, 255, 0.45)',
+              textShadow: '0 0 10px rgba(255, 255, 255, 0.4)',
             }}
           >
             <span>✦</span>
             <span>✦</span>
             <span>✦</span>
           </div>
+
+          {/* Teks Signature / Tanda Tangan proporsional tepat di area bawah robot & di atas tombol Login */}
+          <p
+            className="mt-2 font-['Mrs_Saint_Delafield',cursive] text-[20px] sm:text-[22px] md:text-[26px] lg:text-[28px] leading-[1.08] tracking-[0.02em] text-white font-normal text-balance"
+            style={{
+              textShadow:
+                '0 2px 10px rgba(0, 0, 0, 0.92), 0 1px 3px rgba(0, 0, 0, 0.85)',
+            }}
+          >
+            Sentosa Makmur Sejahtera Indonesia
+          </p>
         </motion.div>
 
-        {/* Dua tombol berjejer ramping + tautan akun demo */}
+        {/* Dua tombol berjejer 3D + tautan akun demo */}
         <motion.div
-          initial={prefersReducedMotion ? false : { y: 28, opacity: 0 }}
-          animate={heroRevealReady ? { y: 0, opacity: 1 } : { y: 28, opacity: 0 }}
+          initial={skipEntrance ? false : { y: 28, opacity: 0 }}
+          animate={heroRevealReady || isTransitionClone ? { y: 0, opacity: 1 } : { y: 28, opacity: 0 }}
           transition={{
-            duration: prefersReducedMotion ? 0.25 : 0.8,
-            delay: prefersReducedMotion ? 0 : 1.75,
+            duration: skipEntrance ? 0 : 0.8,
+            delay: skipEntrance ? 0 : 1.75,
             ease: [0.16, 1, 0.3, 1],
           }}
           className="w-full flex flex-col items-center"
         >
-          <div className="grid grid-cols-2 gap-2.5 max-w-sm mx-auto w-full">
-            {/* Tombol Kiri: Log in */}
+          {isPreparingDashboard ? (
+            <div className="max-w-sm mx-auto w-full">
+              <button
+                type="button"
+                disabled
+                className="btn-login-tactile-3d w-full h-11 rounded-xl text-sm font-bold tracking-wide inline-flex items-center justify-center gap-2 cursor-wait"
+              >
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                <span>Menyiapkan Dashboard...</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-3 max-w-sm mx-auto w-full">
+              {/* Tombol Kiri: Log in (Hitam 3D Tactile / Bevel Metalik) */}
+              <button
+                type="button"
+                tabIndex={isSheetOpen ? -1 : 0}
+                onClick={() => openModal('login')}
+                className="btn-login-tactile-3d h-11 rounded-xl text-sm font-bold tracking-wide cursor-pointer"
+              >
+                Log in
+              </button>
+
+              {/* Tombol Kanan: Buat Akun (Putih Neumorphism 3D Hidup) */}
+              <button
+                type="button"
+                tabIndex={isSheetOpen ? -1 : 0}
+                onClick={() => openModal('register')}
+                className="btn-register-neu-3d h-11 rounded-xl text-sm font-bold tracking-wide cursor-pointer"
+              >
+                Buat Akun
+              </button>
+            </div>
+          )}
+
+          {!isPreparingDashboard && (
             <button
               type="button"
-              onClick={() => openModal('login')}
-              className="h-11 rounded-xl text-sm font-bold bg-[#12141B] hover:bg-[#1B1F29] border border-slate-400/40 hover:border-slate-300/70 text-white cursor-pointer transition-all active:scale-[0.98]"
+              tabIndex={isSheetOpen ? -1 : 0}
+              onClick={() => openModal('demo')}
+              className="mt-3 text-xs font-semibold text-slate-400 hover:text-white underline underline-offset-4 cursor-pointer transition-colors"
             >
-              Log in
+              Masuk Cepat Akun Demo (7 Peran)
             </button>
-
-            {/* Tombol Kanan: Buat Akun */}
-            <button
-              type="button"
-              onClick={() => openModal('register')}
-              className="h-11 rounded-xl text-sm font-bold bg-gradient-to-b from-white to-slate-200 hover:from-white hover:to-slate-100 text-slate-950 shadow-[0_8px_20px_-6px_rgba(255,255,255,0.28),inset_0_1px_1px_rgba(255,255,255,0.95)] cursor-pointer transition-all active:scale-[0.98]"
-            >
-              Buat Akun
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => openModal('demo')}
-            className="mt-2.5 text-xs font-semibold text-slate-400 hover:text-white underline underline-offset-4 cursor-pointer transition-colors"
-          >
-            Masuk Cepat Akun Demo (7 Peran)
-          </button>
+          )}
         </motion.div>
       </div>
 
-      {/* 5. MODAL / PANEL: LOG IN, BUAT AKUN, ATAU AKUN DEMO (7 PERAN RBAC) */}
-      <AnimatePresence>
-        {activeModal && (
-          <motion.div
-            key="auth-modal-backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
+      {/* 7. SCRIM BAWAH TIPIS (ROBOT DI ATAS TETAP UTUH & TERANG) */}
+      {!isTransitionClone && (
+        <>
+          <div
+            aria-hidden="true"
             onClick={() => setActiveModal(null)}
-            className="fixed inset-0 z-50 bg-black/78 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto"
+            className={`smsi-bottom-sheet-scrim ${isSheetOpen ? 'smsi-bottom-sheet-scrim-open' : ''}`}
+          />
+
+      {/* 8. BOTTOM-SHEET CARD FORM (KACA GELAP 3D, NAIK PERLAHAN DARI BAWAH) */}
+      <section
+        role="dialog"
+        aria-modal={isSheetOpen}
+        aria-hidden={!isSheetOpen}
+        aria-label={
+          sheetView === 'login'
+            ? 'Form Log in PT SMSI'
+            : sheetView === 'register'
+              ? 'Form Pendaftaran Akun Baru PT SMSI'
+              : 'Masuk Cepat Akun Demo 7 Peran'
+        }
+        className={`smsi-bottom-sheet ${isSheetOpen ? 'smsi-bottom-sheet-open' : ''}`}
+      >
+        {/* Header Bottom-Sheet + Handle + Tombol Tutup/Turunkan */}
+        <div className="relative z-10 shrink-0 px-5 pt-2.5 pb-3 border-b border-white/10">
+          <button
+            type="button"
+            onClick={() => setActiveModal(null)}
+            aria-label="Turunkan panel form"
+            className="mx-auto mb-2 flex h-4 w-16 items-center justify-center cursor-pointer group"
           >
-            <motion.div
-              key={`auth-modal-${activeModal}`}
-              initial={prefersReducedMotion ? { opacity: 1 } : { opacity: 0, y: 18, scale: 0.97 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.97 }}
-              transition={MODAL_TRANSITION}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg silver-frame-3d my-auto"
-              role="dialog"
-              aria-modal="true"
-              aria-label={
-                activeModal === 'login'
-                  ? 'Form Log in PT SMSI'
-                  : activeModal === 'register'
-                    ? 'Form Pendaftaran Akun Baru PT SMSI'
-                    : 'Masuk Cepat Akun Demo 7 Peran'
-              }
+            <span className="h-1 w-10 rounded-full bg-white/30 group-hover:bg-white/60 transition-colors" />
+          </button>
+
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className={`font-display text-base sm:text-lg font-extrabold tracking-tight ${sheetLabelTone}`}>
+                {sheetView === 'login'
+                  ? 'Log in Portal PT SMSI'
+                  : sheetView === 'register'
+                    ? 'Buat Akun Baru'
+                    : 'Masuk Cepat Akun Demo'}
+              </h2>
+              <p className={`text-[11px] sm:text-xs ${sheetMutedTone}`}>
+                {sheetView === 'login'
+                  ? 'Masukkan Email/Username dan Password Anda'
+                  : sheetView === 'register'
+                    ? 'Pendaftaran masuk ke antrean persetujuan Admin Aplikasi'
+                    : 'Pilih salah satu dari 7 peran RBAC untuk masuk 1 klik'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveModal(null)}
+              aria-label="Tutup dan kembali ke pilihan tombol"
+              title="Tutup panel"
+              className="h-8 w-8 rounded-full border border-white/18 bg-white/8 hover:bg-white/16 text-slate-200 hover:text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
             >
-              <div
-                className={`rounded-[28px] overflow-hidden border border-slate-400/25 dark:border-transparent ${
-                  isDark ? 'text-white' : 'text-[#050507] light-beam-section'
-                }`}
-                style={{
-                  background: isDark
-                    ? 'linear-gradient(180deg, rgba(28, 28, 32, 0.92) 0%, rgba(12, 12, 14, 0.98) 100%)'
-                    : 'radial-gradient(circle at 100% 0%, rgba(15,23,42,0.14) 0%, transparent 45%), linear-gradient(145deg, #FFFFFF 0%, #EEF2F6 100%)',
-                  boxShadow: isDark
-                    ? 'inset 0 1px 1px rgba(255, 255, 255, 0.25), inset 0 -1px 1px rgba(255, 255, 255, 0.15), 0 12px 30px rgba(0, 0, 0, 0.6)'
-                    : '0 28px 60px -12px rgba(0,0,0,0.85)',
-                }}
-              >
-                {/* Header Modal */}
-                <div className="px-6 pt-5 pb-4 border-b border-slate-400/20 flex items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-0.5">
-                    <h2 className={`font-display text-lg sm:text-xl font-extrabold tracking-tight ${labelTone}`}>
-                      {activeModal === 'login'
-                        ? 'Log in Portal PT SMSI'
-                        : activeModal === 'register'
-                          ? 'Buat Akun Baru'
-                          : 'Masuk Cepat Akun Demo'}
-                    </h2>
-                    <p className={`text-xs ${mutedTone}`}>
-                      {activeModal === 'login'
-                        ? 'Masukkan Email/Username dan Password Anda'
-                        : activeModal === 'register'
-                          ? 'Pendaftaran masuk ke antrean persetujuan Admin Aplikasi'
-                          : 'Pilih salah satu dari 7 peran RBAC untuk masuk 1 klik'}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveModal(null)}
-                    aria-label="Tutup panel"
-                    className={`w-8 h-8 rounded-full border border-slate-400/30 flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
-                      isDark
-                        ? 'text-slate-300 hover:bg-white/10 hover:text-white'
-                        : 'text-slate-600 hover:bg-slate-200 hover:text-[#050507]'
-                    }`}
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
+              <ChevronDown className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
 
-                {/* Isi Modal */}
-                <div className="p-6 max-h-[75dvh] overflow-y-auto">
-                  {activeModal === 'login' && (
-                    <form onSubmit={handleLogin} className="space-y-5">
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor="login-email"
-                          className={`block text-xs font-extrabold uppercase tracking-wider ${labelTone}`}
-                        >
-                          Email / Username
-                        </label>
-                        <div className={`flex items-center gap-2.5 border-b-2 pb-2 pt-1 transition-colors ${inputLineTone}`}>
-                          <Mail className={`w-4 h-4 shrink-0 ${mutedTone}`} />
-                          <input
-                            id="login-email"
-                            type="text"
-                            required
-                            autoFocus
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            placeholder="username atau nama@ptsmsi.co.id"
-                            className={`w-full bg-transparent text-sm font-medium outline-none ${inputTone}`}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor="login-password"
-                          className={`block text-xs font-extrabold uppercase tracking-wider ${labelTone}`}
-                        >
-                          Password
-                        </label>
-                        <div className={`flex items-center gap-2.5 border-b-2 pb-2 pt-1 transition-colors ${inputLineTone}`}>
-                          <Lock className={`w-4 h-4 shrink-0 ${mutedTone}`} />
-                          <input
-                            id="login-password"
-                            type={showPassword ? 'text' : 'password'}
-                            required
-                            value={password}
-                            onChange={(e) => setPassword(e.target.value)}
-                            placeholder="Masukkan password"
-                            className={`w-full bg-transparent text-sm font-medium outline-none ${inputTone}`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowPassword((s) => !s)}
-                            className={`${mutedTone} ${
-                              isDark ? 'hover:text-white' : 'hover:text-[#050507]'
-                            } p-1 cursor-pointer transition-colors`}
-                            aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                          >
-                            {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
-                      </div>
-
-                      {error && (
-                        <div className="text-xs font-semibold text-[#EF4444] bg-[#EF4444]/15 rounded-xl px-4 py-3 border border-[#EF4444]/35">
-                          {error}
-                        </div>
-                      )}
-
-                      <button
-                        type="submit"
-                        disabled={loading || demoLoadingRole !== null}
-                        className="w-full h-11 md:h-12 btn-silver-neu-3d !rounded-xl font-display font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-                      >
-                        {loading ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <KeyRound className="w-4 h-4" />
-                        )}
-                        <span>{loading ? 'Memverifikasi...' : 'Log in'}</span>
-                      </button>
-
-                      <div className="flex items-center justify-between gap-2 text-xs pt-1">
-                        <button
-                          type="button"
-                          onClick={() => openModal('register')}
-                          className={`font-bold underline underline-offset-4 cursor-pointer ${mutedTone} ${
-                            isDark ? 'hover:text-white' : 'hover:text-[#050507]'
-                          }`}
-                        >
-                          Buat Akun Baru
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => openModal('demo')}
-                          className={`font-bold underline underline-offset-4 cursor-pointer ${mutedTone} ${
-                            isDark ? 'hover:text-white' : 'hover:text-[#050507]'
-                          }`}
-                        >
-                          Akun Demo (7 Peran)
-                        </button>
-                      </div>
-                    </form>
-                  )}
-
-                  {activeModal === 'register' && (
-                    <form onSubmit={handleRegister} className="space-y-4">
-                      <div className="space-y-1.5">
-                        <label className={`block text-xs font-extrabold uppercase tracking-wider ${labelTone}`}>
-                          Nama Lengkap
-                        </label>
-                        <div className={`flex items-center gap-2.5 border-b-2 pb-2 pt-1 transition-colors ${inputLineTone}`}>
-                          <User className={`w-4 h-4 shrink-0 ${mutedTone}`} />
-                          <input
-                            type="text"
-                            required
-                            autoFocus
-                            value={regNama}
-                            onChange={(e) => setRegNama(e.target.value)}
-                            placeholder="Nama lengkap staf"
-                            className={`w-full bg-transparent text-sm font-medium outline-none ${inputTone}`}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className={`block text-xs font-extrabold uppercase tracking-wider ${labelTone}`}>
-                          Jabatan yang Diajukan
-                        </label>
-                        <div className={`flex items-center gap-2.5 border-b-2 pb-2 pt-1 transition-colors ${inputLineTone}`}>
-                          <Briefcase className={`w-4 h-4 shrink-0 ${mutedTone}`} />
-                          <input
-                            type="text"
-                            required
-                            value={regJabatan}
-                            onChange={(e) => setRegJabatan(e.target.value)}
-                            placeholder="Contoh: Supervisor Area Serpong"
-                            className={`w-full bg-transparent text-sm font-medium outline-none ${inputTone}`}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className={`block text-xs font-extrabold uppercase tracking-wider ${labelTone}`}>
-                          Email
-                        </label>
-                        <div className={`flex items-center gap-2.5 border-b-2 pb-2 pt-1 transition-colors ${inputLineTone}`}>
-                          <Mail className={`w-4 h-4 shrink-0 ${mutedTone}`} />
-                          <input
-                            type="email"
-                            required
-                            value={regEmail}
-                            onChange={(e) => setRegEmail(e.target.value)}
-                            placeholder="staf@ptsmsi.co.id"
-                            className={`w-full bg-transparent text-sm font-medium outline-none ${inputTone}`}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <label className={`block text-xs font-extrabold uppercase tracking-wider ${labelTone}`}>
-                          Password (min. 6 karakter)
-                        </label>
-                        <div className={`flex items-center gap-2.5 border-b-2 pb-2 pt-1 transition-colors ${inputLineTone}`}>
-                          <Lock className={`w-4 h-4 shrink-0 ${mutedTone}`} />
-                          <input
-                            type={showRegPassword ? 'text' : 'password'}
-                            required
-                            minLength={6}
-                            value={regPassword}
-                            onChange={(e) => setRegPassword(e.target.value)}
-                            placeholder="Minimal 6 karakter"
-                            className={`w-full bg-transparent text-sm font-medium outline-none ${inputTone}`}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => setShowRegPassword((s) => !s)}
-                            className={`${mutedTone} ${
-                              isDark ? 'hover:text-white' : 'hover:text-[#050507]'
-                            } p-1 cursor-pointer transition-colors`}
-                            aria-label={showRegPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                          >
-                            {showRegPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                          </button>
-                        </div>
-                      </div>
-
-                      {error && (
-                        <div className="text-xs font-semibold text-[#EF4444] bg-[#EF4444]/15 rounded-xl px-4 py-3 border border-[#EF4444]/35">
-                          {error}
-                        </div>
-                      )}
-
-                      {regSuccess && (
-                        <div className="text-xs font-semibold text-[#22C55E] bg-[#22C55E]/15 rounded-xl px-4 py-3 border border-[#22C55E]/35 flex items-start gap-2">
-                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                          <span>{regSuccess}</span>
-                        </div>
-                      )}
-
-                      <button
-                        type="submit"
-                        disabled={loading}
-                        className="w-full h-11 md:h-12 btn-silver-neu-3d !rounded-xl font-display font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-                      >
-                        {loading ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <UserPlus className="w-4 h-4" />
-                        )}
-                        <span>{loading ? 'Mengirim Pendaftaran...' : 'Kirim Pendaftaran'}</span>
-                      </button>
-
-                      <div className="text-center pt-1">
-                        <button
-                          type="button"
-                          onClick={() => openModal('login')}
-                          className={`text-xs font-bold underline underline-offset-4 cursor-pointer ${mutedTone} ${
-                            isDark ? 'hover:text-white' : 'hover:text-[#050507]'
-                          }`}
-                        >
-                          Sudah punya akun? Kembali ke Log in
-                        </button>
-                      </div>
-                    </form>
-                  )}
-
-                  {activeModal === 'demo' && (
-                    <div className="space-y-3">
-                      {error && (
-                        <div className="text-xs font-semibold text-[#EF4444] bg-[#EF4444]/15 rounded-xl px-4 py-3 border border-[#EF4444]/35">
-                          {error}
-                        </div>
-                      )}
-
-                      <div className="grid grid-cols-1 gap-2.5">
-                        {DEMO_ROLES.map((item) => {
-                          const Icon = item.icon;
-                          const isBusy = demoLoadingRole === item.role;
-                          return (
-                            <button
-                              key={item.role}
-                              type="button"
-                              disabled={loading || demoLoadingRole !== null}
-                              onClick={() => handleDemoLogin(item.role)}
-                              className="btn-neu min-h-[54px] px-3.5 py-2.5 text-left flex items-center gap-3 cursor-pointer disabled:opacity-50"
-                            >
-                              <div
-                                className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white border border-slate-400/35"
-                                style={{
-                                  background: 'linear-gradient(145deg, #1E222D 0%, #050507 100%)',
-                                  boxShadow: '0 4px 10px -3px rgba(0, 0, 0, 0.7)',
-                                }}
-                              >
-                                {isBusy ? (
-                                  <Loader2 className="w-4 h-4 animate-spin" />
-                                ) : (
-                                  <Icon className="w-4 h-4" />
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <p className={`text-xs font-extrabold truncate ${labelTone}`}>
-                                  {item.title}
-                                </p>
-                                <p className={`text-[11px] truncate ${mutedTone}`}>
-                                  {item.subtitle}
-                                </p>
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
+        {/* Konten Form (Scrollable rapi di dalam max-height 50dvh) */}
+        <div className="relative z-10 smsi-bottom-sheet-scroll px-5 pt-3.5 pb-5">
+          {sheetView === 'login' && (
+            <form onSubmit={handleLogin} className="space-y-3.5">
+              <div className="space-y-1">
+                <label
+                  htmlFor="login-email"
+                  className={`block text-[11px] font-extrabold uppercase tracking-wider ${sheetLabelTone}`}
+                >
+                  Email / Username
+                </label>
+                <div className={`flex items-center gap-2.5 border-b pb-1.5 pt-0.5 transition-colors ${sheetInputLineTone}`}>
+                  <Mail className={`w-4 h-4 shrink-0 ${sheetMutedTone}`} />
+                  <input
+                    id="login-email"
+                    type="text"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="username atau nama@ptsmsi.co.id"
+                    className={`w-full bg-transparent text-sm font-medium outline-none ${sheetInputTone}`}
+                  />
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+
+              <div className="space-y-1">
+                <label
+                  htmlFor="login-password"
+                  className={`block text-[11px] font-extrabold uppercase tracking-wider ${sheetLabelTone}`}
+                >
+                  Password
+                </label>
+                <div className={`flex items-center gap-2.5 border-b pb-1.5 pt-0.5 transition-colors ${sheetInputLineTone}`}>
+                  <Lock className={`w-4 h-4 shrink-0 ${sheetMutedTone}`} />
+                  <input
+                    id="login-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Masukkan password"
+                    className={`w-full bg-transparent text-sm font-medium outline-none ${sheetInputTone}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((s) => !s)}
+                    className={`${sheetMutedTone} hover:text-white p-1 cursor-pointer transition-colors`}
+                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div className="text-xs font-semibold text-[#FCA5A5] bg-[#EF4444]/15 rounded-xl px-3.5 py-2.5 border border-[#EF4444]/35">
+                  {error}
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading || demoLoadingRole !== null}
+                className="btn-login-tactile-3d w-full h-11 rounded-xl font-display font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {loading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <KeyRound className="w-4 h-4" />
+                )}
+                <span>{loading ? 'Memverifikasi...' : 'Log in'}</span>
+              </button>
+
+              <div className="flex items-center justify-between gap-2 text-xs pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => openModal('register')}
+                  className={`font-bold underline underline-offset-4 cursor-pointer ${sheetMutedTone} hover:text-white`}
+                >
+                  Buat Akun Baru
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openModal('demo')}
+                  className={`font-bold underline underline-offset-4 cursor-pointer ${sheetMutedTone} hover:text-white`}
+                >
+                  Akun Demo (7 Peran)
+                </button>
+              </div>
+            </form>
+          )}
+
+          {sheetView === 'register' && (
+            <form onSubmit={handleRegister} className="space-y-3">
+              <div className="space-y-1">
+                <label className={`block text-[11px] font-extrabold uppercase tracking-wider ${sheetLabelTone}`}>
+                  Nama Lengkap
+                </label>
+                <div className={`flex items-center gap-2.5 border-b pb-1.5 pt-0.5 transition-colors ${sheetInputLineTone}`}>
+                  <User className={`w-4 h-4 shrink-0 ${sheetMutedTone}`} />
+                  <input
+                    type="text"
+                    required
+                    value={regNama}
+                    onChange={(e) => setRegNama(e.target.value)}
+                    placeholder="Nama lengkap staf"
+                    className={`w-full bg-transparent text-sm font-medium outline-none ${sheetInputTone}`}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className={`block text-[11px] font-extrabold uppercase tracking-wider ${sheetLabelTone}`}>
+                  Jabatan yang Diajukan
+                </label>
+                <div className={`flex items-center gap-2.5 border-b pb-1.5 pt-0.5 transition-colors ${sheetInputLineTone}`}>
+                  <Briefcase className={`w-4 h-4 shrink-0 ${sheetMutedTone}`} />
+                  <input
+                    type="text"
+                    required
+                    value={regJabatan}
+                    onChange={(e) => setRegJabatan(e.target.value)}
+                    placeholder="Contoh: Supervisor Area Serpong"
+                    className={`w-full bg-transparent text-sm font-medium outline-none ${sheetInputTone}`}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className={`block text-[11px] font-extrabold uppercase tracking-wider ${sheetLabelTone}`}>
+                  Email
+                </label>
+                <div className={`flex items-center gap-2.5 border-b pb-1.5 pt-0.5 transition-colors ${sheetInputLineTone}`}>
+                  <Mail className={`w-4 h-4 shrink-0 ${sheetMutedTone}`} />
+                  <input
+                    type="email"
+                    required
+                    value={regEmail}
+                    onChange={(e) => setRegEmail(e.target.value)}
+                    placeholder="staf@ptsmsi.co.id"
+                    className={`w-full bg-transparent text-sm font-medium outline-none ${sheetInputTone}`}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label className={`block text-[11px] font-extrabold uppercase tracking-wider ${sheetLabelTone}`}>
+                  Password (min. 6 karakter)
+                </label>
+                <div className={`flex items-center gap-2.5 border-b pb-1.5 pt-0.5 transition-colors ${sheetInputLineTone}`}>
+                  <Lock className={`w-4 h-4 shrink-0 ${sheetMutedTone}`} />
+                  <input
+                    type={showRegPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    value={regPassword}
+                    onChange={(e) => setRegPassword(e.target.value)}
+                    placeholder="Minimal 6 karakter"
+                    className={`w-full bg-transparent text-sm font-medium outline-none ${sheetInputTone}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowRegPassword((s) => !s)}
+                    className={`${sheetMutedTone} hover:text-white p-1 cursor-pointer transition-colors`}
+                    aria-label={showRegPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                  >
+                    {showRegPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+
+              {error && (
+                <div className="text-xs font-semibold text-[#FCA5A5] bg-[#EF4444]/15 rounded-xl px-3.5 py-2.5 border border-[#EF4444]/35">
+                  {error}
+                </div>
+              )}
+
+              {regSuccess && (
+                <div className="text-xs font-semibold text-[#86EFAC] bg-[#22C55E]/15 rounded-xl px-3.5 py-2.5 border border-[#22C55E]/35 flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{regSuccess}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="btn-register-neu-3d w-full h-11 rounded-xl font-display font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                {loading ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <UserPlus className="w-4 h-4" />
+                )}
+                <span>{loading ? 'Mengirim Pendaftaran...' : 'Kirim Pendaftaran'}</span>
+              </button>
+
+              <div className="flex items-center justify-between gap-2 text-xs pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => openModal('login')}
+                  className={`font-bold underline underline-offset-4 cursor-pointer ${sheetMutedTone} hover:text-white`}
+                >
+                  Sudah punya akun? Log in
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveModal(null)}
+                  className={`font-semibold inline-flex items-center gap-1 cursor-pointer ${sheetMutedTone} hover:text-white`}
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Tutup</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {sheetView === 'demo' && (
+            <div className="space-y-2.5">
+              {error && (
+                <div className="text-xs font-semibold text-[#FCA5A5] bg-[#EF4444]/15 rounded-xl px-3.5 py-2.5 border border-[#EF4444]/35">
+                  {error}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 gap-2">
+                {DEMO_ROLES.map((item) => {
+                  const Icon = item.icon;
+                  const isBusy = demoLoadingRole === item.role;
+                  return (
+                    <button
+                      key={item.role}
+                      type="button"
+                      disabled={loading || demoLoadingRole !== null}
+                      onClick={() => handleDemoLogin(item.role)}
+                      className="min-h-[50px] rounded-2xl border border-white/12 bg-white/6 hover:bg-white/12 px-3.5 py-2 text-left flex items-center gap-3 cursor-pointer transition-colors disabled:opacity-50"
+                    >
+                      <div
+                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white border border-slate-400/30"
+                        style={{
+                          background: 'linear-gradient(145deg, #1E222D 0%, #050507 100%)',
+                          boxShadow: '0 4px 10px -3px rgba(0, 0, 0, 0.7)',
+                        }}
+                      >
+                        {isBusy ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <Icon className="w-4 h-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className={`text-xs font-extrabold truncate ${sheetLabelTone}`}>
+                          {item.title}
+                        </p>
+                        <p className={`text-[11px] truncate ${sheetMutedTone}`}>
+                          {item.subtitle}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+        </>
+      )}
     </div>
   );
 };
