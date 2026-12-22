@@ -1749,10 +1749,11 @@ async function startServer() {
   });
 
   app.post('/api/absensi/check-in', requireAuth(), (req: AuthedRequest, res) => {
-    const { latitude, longitude, mode_simulasi } = req.body as {
-      latitude?: number;
-      longitude?: number;
+    const { latitude, longitude, mode_simulasi, lokasi } = req.body as {
+      latitude?: number | null;
+      longitude?: number | null;
       mode_simulasi?: boolean;
+      lokasi?: string;
     };
     const db = loadDatabase();
     const user = db.users.find((u) => u.id === req.currentUser!.id);
@@ -1765,18 +1766,24 @@ async function startServer() {
     const cfg = db.pengaturan_absensi;
 
     const useSim = Boolean(mode_simulasi);
-    const lat = useSim ? cfg.latitude : Number(latitude);
-    const lng = useSim ? cfg.longitude : Number(longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      res.status(400).json({ error: 'Koordinat GPS tidak valid. Aktifkan lokasi perangkat atau Mode Simulasi.' });
-      return;
-    }
+    const hasCoords =
+      useSim ||
+      (latitude !== null &&
+        latitude !== undefined &&
+        longitude !== null &&
+        longitude !== undefined &&
+        Number.isFinite(Number(latitude)) &&
+        Number.isFinite(Number(longitude)));
+    const lat = hasCoords ? (useSim ? cfg.latitude : Number(latitude)) : undefined;
+    const lng = hasCoords ? (useSim ? cfg.longitude : Number(longitude)) : undefined;
+    const jarakMeter =
+      hasCoords && lat !== undefined && lng !== undefined
+        ? useSim
+          ? 0
+          : calculateHaversineDistanceMeters(lat, lng, cfg.latitude, cfg.longitude)
+        : undefined;
 
-    const jarakMeter = useSim
-      ? 0
-      : calculateHaversineDistanceMeters(lat, lng, cfg.latitude, cfg.longitude);
-
-    if (!useSim && jarakMeter > cfg.radius_meter) {
+    if (!useSim && jarakMeter !== undefined && jarakMeter > cfg.radius_meter) {
       res.status(400).json({
         error: `Di luar jangkauan geofencing! Jarak Anda ${jarakMeter} meter dari ${cfg.nama_lokasi} (maksimal ${cfg.radius_meter} meter).`,
         jarak_meter: jarakMeter,
@@ -1784,48 +1791,72 @@ async function startServer() {
       return;
     }
 
+    const customLokasi = typeof lokasi === 'string' ? lokasi.trim() : '';
+    const lokasiMasuk = customLokasi
+      ? customLokasi
+      : useSim
+        ? `${cfg.nama_lokasi} (Simulasi)`
+        : lat !== undefined && lng !== undefined
+          ? jarakMeter !== undefined && jarakMeter <= cfg.radius_meter
+            ? `${cfg.nama_lokasi} (${lat.toFixed(5)}, ${lng.toFixed(5)})`
+            : `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+          : 'Lokasi tidak tersedia (GPS nonaktif)';
+
     const { tanggal, jam, totalMinutes } = getWibNow();
-    const existingToday = db.absensi.find((a) => a.karyawan_id === karId && a.tanggal === tanggal);
+    const existingToday = db.absensi.find(
+      (a) => (a.karyawan_id === karId || a.user_id === user.id) && a.tanggal === tanggal
+    );
     if (existingToday && existingToday.jam_masuk) {
       res.status(400).json({ error: `Anda sudah melakukan Absen Masuk hari ini pada pukul ${existingToday.jam_masuk}.` });
       return;
     }
 
     const batasMinutes = parseTimeToMinutes(cfg.jam_masuk) + Number(cfg.toleransi_terlambat_menit || 0);
-    const statusMasuk = totalMinutes <= batasMinutes ? ('Tepat Waktu' as const) : ('Terlambat' as const);
+    const isOnTime = totalMinutes <= batasMinutes;
+    const statusMasuk = isOnTime ? ('Tepat Waktu' as const) : ('Terlambat' as const);
+    const statusSimple = isOnTime ? ('Hadir' as const) : ('Terlambat' as const);
 
     const record = {
-      id: `abs-${crypto.randomUUID().slice(0, 8)}`,
+      id: existingToday?.id || `abs-${crypto.randomUUID().slice(0, 8)}`,
       tanggal,
       karyawan_id: karId,
       user_id: user.id,
       nama_karyawan: kar?.nama || user.nama_lengkap,
+      divisi: kar?.divisi || 'Operasional Jaringan',
       jam_masuk: jam,
       lat_masuk: lat,
       lng_masuk: lng,
       jarak_masuk_meter: jarakMeter,
+      lokasi_masuk: lokasiMasuk,
+      lokasi: lokasiMasuk,
       mode_simulasi: useSim,
+      status: statusSimple,
       status_masuk: statusMasuk,
-      created_at: new Date().toISOString(),
+      created_at: existingToday?.created_at || new Date().toISOString(),
     };
-    db.absensi.unshift(record);
+    if (existingToday) {
+      Object.assign(existingToday, record);
+    } else {
+      db.absensi.unshift(record);
+    }
     appendAuditLog(
       db,
       user,
-      'CREATE',
+      existingToday ? 'UPDATE' : 'CREATE',
       'Absensi GPS',
       record.id,
-      `Absen Masuk ${record.nama_karyawan} pukul ${jam} WIB (${statusMasuk}, jarak ${jarakMeter}m${useSim ? ' [Simulasi]' : ''})`
+      `Absen Masuk ${record.nama_karyawan} pukul ${jam} WIB (${statusSimple}${jarakMeter !== undefined ? `, jarak ${jarakMeter}m` : ' [Tanpa GPS]'}${useSim ? ' [Simulasi]' : ''})`
     );
     saveDatabase(db);
     res.status(201).json(record);
   });
 
   app.post('/api/absensi/check-out', requireAuth(), (req: AuthedRequest, res) => {
-    const { latitude, longitude, mode_simulasi } = req.body as {
-      latitude?: number;
-      longitude?: number;
+    const { latitude, longitude, mode_simulasi, lokasi } = req.body as {
+      latitude?: number | null;
+      longitude?: number | null;
       mode_simulasi?: boolean;
+      lokasi?: string;
     };
     const db = loadDatabase();
     const user = db.users.find((u) => u.id === req.currentUser!.id);
@@ -1837,7 +1868,9 @@ async function startServer() {
     const cfg = db.pengaturan_absensi;
     const { tanggal, jam } = getWibNow();
 
-    const record = db.absensi.find((a) => a.karyawan_id === karId && a.tanggal === tanggal);
+    const record = db.absensi.find(
+      (a) => (a.karyawan_id === karId || a.user_id === user.id) && a.tanggal === tanggal
+    );
     if (!record || !record.jam_masuk) {
       res.status(400).json({ error: 'Anda belum melakukan Absen Masuk hari ini.' });
       return;
@@ -1848,18 +1881,24 @@ async function startServer() {
     }
 
     const useSim = Boolean(mode_simulasi);
-    const lat = useSim ? cfg.latitude : Number(latitude);
-    const lng = useSim ? cfg.longitude : Number(longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      res.status(400).json({ error: 'Koordinat GPS tidak valid. Aktifkan lokasi perangkat atau Mode Simulasi.' });
-      return;
-    }
+    const hasCoords =
+      useSim ||
+      (latitude !== null &&
+        latitude !== undefined &&
+        longitude !== null &&
+        longitude !== undefined &&
+        Number.isFinite(Number(latitude)) &&
+        Number.isFinite(Number(longitude)));
+    const lat = hasCoords ? (useSim ? cfg.latitude : Number(latitude)) : undefined;
+    const lng = hasCoords ? (useSim ? cfg.longitude : Number(longitude)) : undefined;
+    const jarakMeter =
+      hasCoords && lat !== undefined && lng !== undefined
+        ? useSim
+          ? 0
+          : calculateHaversineDistanceMeters(lat, lng, cfg.latitude, cfg.longitude)
+        : undefined;
 
-    const jarakMeter = useSim
-      ? 0
-      : calculateHaversineDistanceMeters(lat, lng, cfg.latitude, cfg.longitude);
-
-    if (!useSim && jarakMeter > cfg.radius_meter) {
+    if (!useSim && jarakMeter !== undefined && jarakMeter > cfg.radius_meter) {
       res.status(400).json({
         error: `Di luar jangkauan geofencing! Jarak Anda ${jarakMeter} meter dari ${cfg.nama_lokasi} (maksimal ${cfg.radius_meter} meter).`,
         jarak_meter: jarakMeter,
@@ -1867,17 +1906,29 @@ async function startServer() {
       return;
     }
 
+    const customLokasi = typeof lokasi === 'string' ? lokasi.trim() : '';
+    const lokasiPulang = customLokasi
+      ? customLokasi
+      : useSim
+        ? `${cfg.nama_lokasi} (Simulasi)`
+        : lat !== undefined && lng !== undefined
+          ? jarakMeter !== undefined && jarakMeter <= cfg.radius_meter
+            ? `${cfg.nama_lokasi} (${lat.toFixed(5)}, ${lng.toFixed(5)})`
+            : `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+          : 'Lokasi tidak tersedia (GPS nonaktif)';
+
     record.jam_pulang = jam;
     record.lat_pulang = lat;
     record.lng_pulang = lng;
     record.jarak_pulang_meter = jarakMeter;
+    record.lokasi_pulang = lokasiPulang;
     appendAuditLog(
       db,
       user,
       'UPDATE',
       'Absensi GPS',
       record.id,
-      `Absen Pulang ${record.nama_karyawan} pukul ${jam} WIB (jarak ${jarakMeter}m${useSim ? ' [Simulasi]' : ''})`
+      `Absen Pulang ${record.nama_karyawan} pukul ${jam} WIB (${jarakMeter !== undefined ? `jarak ${jarakMeter}m` : 'Tanpa GPS'}${useSim ? ' [Simulasi]' : ''})`
     );
     saveDatabase(db);
     res.json(record);

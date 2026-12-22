@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  CalendarCheck,
   Car,
   FileText,
   Fuel,
@@ -25,6 +26,7 @@ import {
   SPLIT_MIN_PREP_MS,
   type SplitTransitionPhase,
 } from './components/PostLoginTransition';
+import { AbsensiKaryawanModule } from './components/modules/AbsensiKaryawanModule';
 import { ArmadaModule } from './components/modules/ArmadaModule';
 import { ArusKasModule } from './components/modules/ArusKasModule';
 import { DashboardKaryawanModule } from './components/modules/DashboardKaryawanModule';
@@ -54,6 +56,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'material', label: 'Material Jaringan', shortLabel: 'Material', icon: Package },
   { id: 'armada', label: 'Armada & Alat Kerja', shortLabel: 'Armada', icon: Car },
   { id: 'payroll', label: 'Gaji & Karyawan', shortLabel: 'Payroll', icon: Users },
+  { id: 'absensi_karyawan', label: 'Absensi Karyawan', shortLabel: 'Absensi', icon: CalendarCheck },
   { id: 'piutang', label: 'Piutang & Tempo', shortLabel: 'Piutang', icon: Receipt },
   { id: 'dashboard_karyawan', label: 'Dashboard Karyawan', shortLabel: 'Absen', icon: UserCheck },
   { id: 'kelola_pengguna', label: 'Kelola Pengguna & RBAC', shortLabel: 'Pengguna', icon: Shield },
@@ -104,7 +107,8 @@ export default function App() {
       (item) =>
         item.id !== 'kelola_pengguna' &&
         item.id !== 'pengaturan_absensi' &&
-        allowed.includes(item.id)
+        (allowed.includes(item.id) ||
+          (user.role === 'direktur' && item.id === 'absensi_karyawan'))
     );
   }, [user, rolePermissions]);
 
@@ -481,6 +485,13 @@ export default function App() {
                 <PayrollModule
                   data={data}
                   token={token}
+                  user={user}
+                  onRefresh={() => fetchData(token)}
+                />
+              )}
+              {activeModule === 'absensi_karyawan' && (
+                <AbsensiKaryawanModule
+                  data={data}
                   user={user}
                   onRefresh={() => fetchData(token)}
                 />

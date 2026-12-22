@@ -38,6 +38,7 @@ export type ModuleId =
   | 'payroll'
   | 'piutang'
   | 'dashboard_karyawan'
+  | 'absensi_karyawan'
   | 'kelola_pengguna'
   | 'pengaturan_absensi';
 
@@ -53,6 +54,7 @@ export const OPERATIONAL_MODULES: OperationalModuleId[] = [
   'payroll',
   'piutang',
   'dashboard_karyawan',
+  'absensi_karyawan',
 ];
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, ModuleId[]> = {
@@ -65,6 +67,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, ModuleId[]> = {
     'armada',
     'payroll',
     'piutang',
+    'absensi_karyawan',
   ],
   admin_keuangan: [
     'dashboard',
@@ -88,6 +91,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, ModuleId[]> = {
     'armada',
     'payroll',
     'piutang',
+    'absensi_karyawan',
     'kelola_pengguna',
     'pengaturan_absensi',
   ],
@@ -322,7 +326,13 @@ export interface AuditLog {
   detail?: string;
 }
 
-export type AbsensiStatus = 'Tepat Waktu' | 'Terlambat';
+export type AbsensiStatus =
+  | 'Tepat Waktu'
+  | 'Terlambat'
+  | 'Hadir'
+  | 'Izin'
+  | 'Sakit'
+  | 'Izin/Sakit';
 
 export interface PengaturanAbsensi {
   jam_masuk: string;
@@ -342,6 +352,7 @@ export interface AbsensiRecord {
   karyawan_id: string;
   user_id?: string;
   nama_karyawan: string;
+  divisi?: string;
   jam_masuk?: string;
   jam_pulang?: string;
   lat_masuk?: number;
@@ -350,9 +361,14 @@ export interface AbsensiRecord {
   lat_pulang?: number;
   lng_pulang?: number;
   jarak_pulang_meter?: number;
+  lokasi_masuk?: string;
+  lokasi_pulang?: string;
+  lokasi?: string;
   mode_simulasi?: boolean;
+  status?: AbsensiStatus;
   status_masuk?: AbsensiStatus;
   catatan?: string;
+  keterangan?: string;
   created_at: string;
 }
 

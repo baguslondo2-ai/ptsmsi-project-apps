@@ -16,7 +16,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import type { AppDataset, KinerjaKaryawan, UserProfile } from '../../types';
+import type { AbsensiRecord, AppDataset, KinerjaKaryawan, UserProfile } from '../../types';
 import { formatRupiah, formatTanggal, NAMA_BULAN } from '../../utils/format';
 import { calculateHaversineDistanceMeters } from '../../utils/geofencing';
 import { computeEmployeePerformance } from '../../utils/kinerja';
@@ -25,6 +25,7 @@ import { FeatureHeader } from '../FeatureHeader';
 import { GeofenceGoogleMap } from '../GeofenceGoogleMap';
 import { DonutRing3DChart } from '../DonutRing3DChart';
 import { StatusLabel } from '../StatusLabel';
+import { ToastContainer, useToast } from '../ToastNotification';
 
 interface DashboardKaryawanModuleProps {
   data: AppDataset;
@@ -74,9 +75,11 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
   const [simulasiKantor, setSimulasiKantor] = useState(false);
 
   const [absenBusy, setAbsenBusy] = useState<'IN' | 'OUT' | null>(null);
+  const [localTodayOverride, setLocalTodayOverride] = useState<AbsensiRecord | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [historyTab, setHistoryTab] = useState<'GAJI' | 'MAKAN_BBM'>('GAJI');
+  const { toasts, showToast, dismiss } = useToast();
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -154,14 +157,39 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
     simulasiKantor || (jarakAktualMeter !== null && jarakAktualMeter <= settings.radius_meter);
 
   const myAbsensi = useMemo(() => {
-    if (!myKaryawan) return [];
-    return data.absensi.filter((a) => a.karyawan_id === myKaryawan.id);
-  }, [data.absensi, myKaryawan]);
+    const matched = data.absensi.filter(
+      (a) =>
+        (Boolean(a.user_id) && a.user_id === user.id) ||
+        (Boolean(myKaryawan) && a.karyawan_id === myKaryawan?.id)
+    );
+    if (!localTodayOverride) return matched;
+    const idx = matched.findIndex(
+      (a) => a.id === localTodayOverride.id || a.tanggal === localTodayOverride.tanggal
+    );
+    if (idx === -1) return [localTodayOverride, ...matched];
+    const next = [...matched];
+    next[idx] = { ...next[idx], ...localTodayOverride };
+    return next;
+  }, [data.absensi, myKaryawan, user.id, localTodayOverride]);
 
   const todayRecord = useMemo(
     () => myAbsensi.find((a) => a.tanggal === clock.dateStr) || null,
     [myAbsensi, clock.dateStr]
   );
+
+  useEffect(() => {
+    if (!localTodayOverride) return;
+    const synced = data.absensi.find(
+      (a) => a.id === localTodayOverride.id || a.tanggal === localTodayOverride.tanggal
+    );
+    if (
+      synced &&
+      Boolean(synced.jam_masuk) === Boolean(localTodayOverride.jam_masuk) &&
+      Boolean(synced.jam_pulang) === Boolean(localTodayOverride.jam_pulang)
+    ) {
+      setLocalTodayOverride(null);
+    }
+  }, [data.absensi, localTodayOverride]);
 
   const perfSummary = useMemo(() => {
     if (!myKaryawan) return null;
@@ -212,43 +240,80 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
         body: { foto_profil_url: uploadRes.url },
       });
       onUserUpdated(profileRes.user);
-      setFeedback('Foto profil karyawan berhasil diperbarui.');
+      const msg = 'Foto profil karyawan berhasil diperbarui.';
+      setFeedback(msg);
+      showToast('success', msg, 'Foto Profil');
       await onRefresh();
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message || 'Gagal mengunggah foto profil.';
+      setError(msg);
+      showToast('error', msg, 'Upload Gagal');
     } finally {
       setUploadingPhoto(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
   };
 
+  const buildLokasiLabel = (): string | undefined => {
+    if (simulasiKantor) return `${settings.nama_lokasi} (Simulasi)`;
+    if (!gpsCoords) return undefined;
+    if (jarakAktualMeter !== null && jarakAktualMeter <= settings.radius_meter) {
+      return `${settings.nama_lokasi} (${gpsCoords.lat.toFixed(5)}, ${gpsCoords.lng.toFixed(5)})`;
+    }
+    return `${gpsCoords.lat.toFixed(6)}, ${gpsCoords.lng.toFixed(6)}`;
+  };
+
   const handleCheckIn = async () => {
     setError(null);
     setFeedback(null);
-    if (!simulasiKantor && !gpsCoords) {
-      setError('Lokasi GPS belum terdeteksi. Klik Perbarui GPS atau aktifkan Mode Simulasi.');
+    if (todayRecord?.jam_masuk) {
+      const msg = `Anda sudah melakukan Absen Masuk hari ini pada pukul ${todayRecord.jam_masuk} WIB.`;
+      setError(msg);
+      showToast('info', msg, 'Sudah Absen Masuk');
+      return;
+    }
+    if (!simulasiKantor && gpsCoords && jarakAktualMeter !== null && jarakAktualMeter > settings.radius_meter) {
+      const msg = `Posisi Anda ${jarakAktualMeter.toLocaleString('id-ID')} meter dari ${settings.nama_lokasi} (batas ${settings.radius_meter} meter). Dekati area kantor atau aktifkan Mode Simulasi Lokasi Kantor.`;
+      setError(msg);
+      showToast('warning', msg, 'Di Luar Radius Absensi');
       return;
     }
     setAbsenBusy('IN');
     try {
-      const res = await apiFetch<{ jam_masuk: string; status_masuk: string; jarak_masuk_meter: number }>(
-        '/api/absensi/check-in',
-        {
-          method: 'POST',
-          token,
-          body: {
-            latitude: simulasiKantor ? settings.latitude : gpsCoords?.lat,
-            longitude: simulasiKantor ? settings.longitude : gpsCoords?.lng,
-            mode_simulasi: simulasiKantor,
-          },
-        }
-      );
-      setFeedback(
-        `Absen Masuk tercatat pukul ${res.jam_masuk} WIB (${res.status_masuk}, jarak ${res.jarak_masuk_meter} meter).`
-      );
-      await onRefresh();
+      const res = await apiFetch<AbsensiRecord>('/api/absensi/check-in', {
+        method: 'POST',
+        token,
+        body: {
+          latitude: simulasiKantor ? settings.latitude : gpsCoords?.lat ?? null,
+          longitude: simulasiKantor ? settings.longitude : gpsCoords?.lng ?? null,
+          lokasi: buildLokasiLabel(),
+          mode_simulasi: simulasiKantor,
+        },
+      });
+      const updatedRecord: AbsensiRecord = {
+        ...res,
+        tanggal: res.tanggal || clock.dateStr,
+        karyawan_id: res.karyawan_id || myKaryawan?.id || '',
+        user_id: res.user_id || user.id,
+        nama_karyawan: res.nama_karyawan || myKaryawan?.nama || user.nama_lengkap,
+        status: res.status || (res.status_masuk === 'Terlambat' ? 'Terlambat' : 'Hadir'),
+        status_masuk: res.status_masuk || 'Tepat Waktu',
+        created_at: res.created_at || new Date().toISOString(),
+      };
+      setLocalTodayOverride(updatedRecord);
+      const displayStatus = updatedRecord.status || updatedRecord.status_masuk || 'Hadir';
+      const jarakText =
+        updatedRecord.jarak_masuk_meter !== undefined
+          ? `, jarak ${updatedRecord.jarak_masuk_meter} meter`
+          : ' (tanpa koordinat GPS)';
+      const msg = `Absen Masuk berhasil tercatat pukul ${updatedRecord.jam_masuk} WIB (${displayStatus}${jarakText}).`;
+      setFeedback(msg);
+      showToast('success', msg, 'Absen Masuk Berhasil');
+      void onRefresh();
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message || 'Terjadi kesalahan saat menyimpan Absen Masuk.';
+      setError(msg);
+      showToast('error', msg, 'Gagal Absen Masuk');
     } finally {
       setAbsenBusy(null);
     }
@@ -257,30 +322,56 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
   const handleCheckOut = async () => {
     setError(null);
     setFeedback(null);
-    if (!simulasiKantor && !gpsCoords) {
-      setError('Lokasi GPS belum terdeteksi. Klik Perbarui GPS atau aktifkan Mode Simulasi.');
+    if (!todayRecord?.jam_masuk) {
+      const msg = 'Silakan lakukan Absen Masuk terlebih dahulu sebelum Absen Pulang.';
+      setError(msg);
+      showToast('warning', msg, 'Belum Absen Masuk');
+      return;
+    }
+    if (todayRecord.jam_pulang) {
+      const msg = `Anda sudah melakukan Absen Pulang hari ini pada pukul ${todayRecord.jam_pulang} WIB.`;
+      setError(msg);
+      showToast('info', msg, 'Sudah Absen Pulang');
+      return;
+    }
+    if (!simulasiKantor && gpsCoords && jarakAktualMeter !== null && jarakAktualMeter > settings.radius_meter) {
+      const msg = `Posisi Anda ${jarakAktualMeter.toLocaleString('id-ID')} meter dari ${settings.nama_lokasi} (batas ${settings.radius_meter} meter). Dekati area kantor atau aktifkan Mode Simulasi Lokasi Kantor.`;
+      setError(msg);
+      showToast('warning', msg, 'Di Luar Radius Absensi');
       return;
     }
     setAbsenBusy('OUT');
     try {
-      const res = await apiFetch<{ jam_pulang: string; jarak_pulang_meter: number }>(
-        '/api/absensi/check-out',
-        {
-          method: 'POST',
-          token,
-          body: {
-            latitude: simulasiKantor ? settings.latitude : gpsCoords?.lat,
-            longitude: simulasiKantor ? settings.longitude : gpsCoords?.lng,
-            mode_simulasi: simulasiKantor,
-          },
-        }
-      );
-      setFeedback(
-        `Absen Pulang tercatat pukul ${res.jam_pulang} WIB (jarak ${res.jarak_pulang_meter} meter).`
-      );
-      await onRefresh();
+      const res = await apiFetch<AbsensiRecord>('/api/absensi/check-out', {
+        method: 'POST',
+        token,
+        body: {
+          latitude: simulasiKantor ? settings.latitude : gpsCoords?.lat ?? null,
+          longitude: simulasiKantor ? settings.longitude : gpsCoords?.lng ?? null,
+          lokasi: buildLokasiLabel(),
+          mode_simulasi: simulasiKantor,
+        },
+      });
+      const updatedRecord: AbsensiRecord = {
+        ...todayRecord,
+        ...res,
+        jam_masuk: res.jam_masuk || todayRecord.jam_masuk,
+        jam_pulang: res.jam_pulang,
+        lokasi_pulang: res.lokasi_pulang || buildLokasiLabel(),
+      };
+      setLocalTodayOverride(updatedRecord);
+      const jarakText =
+        updatedRecord.jarak_pulang_meter !== undefined
+          ? ` (jarak ${updatedRecord.jarak_pulang_meter} meter)`
+          : ' (tanpa koordinat GPS)';
+      const msg = `Absen Pulang berhasil tercatat pukul ${updatedRecord.jam_pulang} WIB${jarakText}.`;
+      setFeedback(msg);
+      showToast('success', msg, 'Absen Pulang Berhasil');
+      void onRefresh();
     } catch (err) {
-      setError((err as Error).message);
+      const msg = (err as Error).message || 'Terjadi kesalahan saat menyimpan Absen Pulang.';
+      setError(msg);
+      showToast('error', msg, 'Gagal Absen Pulang');
     } finally {
       setAbsenBusy(null);
     }
@@ -295,6 +386,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
 
   return (
     <BentoContainer className="space-y-6">
+      <ToastContainer toasts={toasts} onDismiss={dismiss} />
       <BentoCard>
         <FeatureHeader
           icon={UserCheck}
@@ -505,7 +597,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <button
               type="button"
-              disabled={absenBusy !== null || Boolean(todayRecord?.jam_masuk) || !isWithinGeofence}
+              disabled={absenBusy !== null || Boolean(todayRecord?.jam_masuk)}
               onClick={handleCheckIn}
               className="btn-silver-neu-3d min-h-[54px] px-4 py-3 text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
             >
@@ -524,8 +616,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
               disabled={
                 absenBusy !== null ||
                 !todayRecord?.jam_masuk ||
-                Boolean(todayRecord?.jam_pulang) ||
-                !isWithinGeofence
+                Boolean(todayRecord?.jam_pulang)
               }
               onClick={handleCheckOut}
               className="btn-silver-neu-3d min-h-[54px] px-4 py-3 text-sm font-extrabold flex items-center justify-center gap-2 cursor-pointer"
@@ -542,28 +633,43 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
           </div>
 
           {/* Ringkasan Absensi Hari Ini */}
-          <div className="neu-inset p-3.5 text-xs flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="text-[#94A3B8]">Status Hari Ini: </span>
-              {todayRecord?.jam_masuk ? (
-                <span
-                  className={`font-bold ${
-                    todayRecord.status_masuk === 'Tepat Waktu'
-                      ? 'text-[#22C55E]'
-                      : 'text-[#F59E0B]'
-                  }`}
-                >
-                  {todayRecord.status_masuk} · Masuk {todayRecord.jam_masuk}
-                  {todayRecord.jam_pulang ? ` · Pulang ${todayRecord.jam_pulang}` : ' · Belum Pulang'}
+          <div className="neu-inset p-3.5 text-xs space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="text-[#94A3B8]">Status Hari Ini: </span>
+                {todayRecord?.jam_masuk ? (
+                  <span
+                    className={`font-bold ${
+                      todayRecord.status === 'Terlambat' || todayRecord.status_masuk === 'Terlambat'
+                        ? 'text-[#F59E0B]'
+                        : 'text-[#22C55E]'
+                    }`}
+                  >
+                    {todayRecord.status || todayRecord.status_masuk || 'Hadir'} · Masuk{' '}
+                    {todayRecord.jam_masuk}
+                    {todayRecord.jam_pulang
+                      ? ` · Pulang ${todayRecord.jam_pulang}`
+                      : ' · Belum Pulang'}
+                  </span>
+                ) : (
+                  <span className="font-semibold text-[#F8FAFC]">Belum absen masuk hari ini</span>
+                )}
+              </div>
+              {todayRecord?.jarak_masuk_meter !== undefined && (
+                <span className="font-mono-num text-[#94A3B8]">
+                  Jarak: {todayRecord.jarak_masuk_meter}m
                 </span>
-              ) : (
-                <span className="font-semibold text-[#F8FAFC]">Belum absen masuk hari ini</span>
               )}
             </div>
-            {todayRecord?.jarak_masuk_meter !== undefined && (
-              <span className="font-mono-num text-[#94A3B8]">
-                Jarak: {todayRecord.jarak_masuk_meter}m
-              </span>
+            {(todayRecord?.lokasi_masuk || todayRecord?.lokasi_pulang) && (
+              <div className="text-[11px] text-[#94A3B8] flex flex-col gap-0.5">
+                {todayRecord?.lokasi_masuk && (
+                  <span>Lokasi Masuk: {todayRecord.lokasi_masuk}</span>
+                )}
+                {todayRecord?.lokasi_pulang && (
+                  <span>Lokasi Pulang: {todayRecord.lokasi_pulang}</span>
+                )}
+              </div>
             )}
           </div>
           </div>
@@ -875,21 +981,26 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
               ) : (
                 myAbsensi.slice(0, 10).map((abs) => (
                   <div key={abs.id} className="py-3 flex items-center justify-between gap-2 text-xs">
-                    <div>
+                    <div className="min-w-0">
                       <p className="font-bold text-[#F8FAFC]">{formatTanggal(abs.tanggal)}</p>
                       <p className="font-mono-num text-[11px] text-[#94A3B8]">
                         Masuk: {abs.jam_masuk || '-'} · Pulang: {abs.jam_pulang || '-'}
                       </p>
+                      {(abs.lokasi_masuk || abs.lokasi) && (
+                        <p className="text-[10px] text-[#94A3B8] truncate max-w-[200px]">
+                          {abs.lokasi_masuk || abs.lokasi}
+                        </p>
+                      )}
                     </div>
-                    <div className="text-right">
+                    <div className="text-right shrink-0">
                       <span
                         className={`font-bold ${
-                          abs.status_masuk === 'Tepat Waktu'
-                            ? 'text-[#22C55E]'
-                            : 'text-[#F59E0B]'
+                          abs.status === 'Terlambat' || abs.status_masuk === 'Terlambat'
+                            ? 'text-[#F59E0B]'
+                            : 'text-[#22C55E]'
                         }`}
                       >
-                        {abs.status_masuk || '-'}
+                        {abs.status || abs.status_masuk || '-'}
                       </span>
                       {abs.jarak_masuk_meter !== undefined && (
                         <p className="font-mono-num text-[10px] text-[#94A3B8]">

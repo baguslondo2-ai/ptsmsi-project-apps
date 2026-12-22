@@ -50,6 +50,7 @@ const MODULE_LABELS: Record<OperationalModuleId, string> = {
   payroll: 'Gaji & Payroll',
   piutang: 'Piutang & Tempo',
   dashboard_karyawan: 'Dashboard Karyawan',
+  absensi_karyawan: 'Absensi Karyawan',
 };
 
 export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({

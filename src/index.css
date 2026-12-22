@@ -288,7 +288,8 @@ html[data-theme="light"] .maroon-frame-3d > .space-y-3\.5 {
 .fanta-banner-3d,
 .maroon-banner-3d,
 .neu-surface,
-.neu-surface-sm {
+.neu-surface-sm,
+.dark-metallic-card {
   position: relative;
   overflow: hidden;
   background: var(--card-bg);
@@ -362,7 +363,9 @@ html.dark .maroon-banner-3d,
 html.dark .neu-surface,
 html.dark .neu-surface-sm,
 html.dark .dark-glow-card,
-.dark .dark-glow-card {
+html.dark .dark-metallic-card,
+.dark .dark-glow-card,
+.dark .dark-metallic-card {
   position: relative;
   overflow: hidden;
   border-radius: 36px;
@@ -391,7 +394,9 @@ html.dark .maroon-banner-3d:hover,
 html.dark .neu-surface:hover,
 html.dark .neu-surface-sm:hover,
 html.dark .dark-glow-card:hover,
-.dark .dark-glow-card:hover {
+html.dark .dark-metallic-card:hover,
+.dark .dark-glow-card:hover,
+.dark .dark-metallic-card:hover {
   transform: translateY(-2px);
   box-shadow:
     inset -4px 4px 10px rgba(220, 228, 240, 0.3),
@@ -407,7 +412,9 @@ html.dark .maroon-banner-3d::before,
 html.dark .neu-surface::before,
 html.dark .neu-surface-sm::before,
 html.dark .dark-glow-card::before,
+html.dark .dark-metallic-card::before,
 .dark .dark-glow-card::before,
+.dark .dark-metallic-card::before,
 html.dark .silver-frame-3d:has(> .grid)::before,
 html.dark .maroon-frame-3d:has(> .grid)::before,
 html.dark .silver-frame-3d:has(> .space-y-3\.5)::before,
@@ -460,7 +467,9 @@ html.dark .maroon-banner-3d:hover::before,
 html.dark .neu-surface:hover::before,
 html.dark .neu-surface-sm:hover::before,
 html.dark .dark-glow-card:hover::before,
+html.dark .dark-metallic-card:hover::before,
 .dark .dark-glow-card:hover::before,
+.dark .dark-metallic-card:hover::before,
 html.dark .silver-frame-3d:has(> .grid):hover::before,
 html.dark .maroon-frame-3d:has(> .grid):hover::before,
 html.dark .silver-frame-3d:has(> .space-y-3\.5):hover::before,
@@ -476,7 +485,9 @@ html.dark .maroon-banner-3d::after,
 html.dark .neu-surface::after,
 html.dark .neu-surface-sm::after,
 html.dark .dark-glow-card::after,
+html.dark .dark-metallic-card::after,
 .dark .dark-glow-card::after,
+.dark .dark-metallic-card::after,
 html.dark .silver-frame-3d:has(> .grid)::after,
 html.dark .maroon-frame-3d:has(> .grid)::after,
 html.dark .silver-frame-3d:has(> .space-y-3\.5)::after,
@@ -514,7 +525,9 @@ html.dark .maroon-banner-3d:hover::after,
 html.dark .neu-surface:hover::after,
 html.dark .neu-surface-sm:hover::after,
 html.dark .dark-glow-card:hover::after,
+html.dark .dark-metallic-card:hover::after,
 .dark .dark-glow-card:hover::after,
+.dark .dark-metallic-card:hover::after,
 html.dark .silver-frame-3d:has(> .grid):hover::after,
 html.dark .maroon-frame-3d:has(> .grid):hover::after,
 html.dark .silver-frame-3d:has(> .space-y-3\.5):hover::after,
@@ -525,7 +538,8 @@ html.dark .maroon-frame-3d:has(> .space-y-3\.5):hover::after {
 
 .fanta-banner-3d,
 .maroon-banner-3d,
-.neu-surface {
+.neu-surface,
+.dark-metallic-card {
   border-radius: 24px;
 }
 

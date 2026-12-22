@@ -229,8 +229,9 @@ async function safeInsertRow(
   const sb = getSb();
   const table = await resolveTable(candidates);
   const cleanPayload: Record<string, unknown> = { ...payload };
+  const maxAttempts = Math.max(14, Object.keys(cleanPayload).length + 2);
 
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const { data, error } = await sb.from(table).insert(cleanPayload).select('*').single();
     if (!error && data) {
       return data as Record<string, unknown>;
@@ -253,8 +254,9 @@ async function safeUpsertRow(
   const sb = getSb();
   const table = await resolveTable(candidates);
   const cleanPayload: Record<string, unknown> = { ...payload };
+  const maxAttempts = Math.max(14, Object.keys(cleanPayload).length + 2);
 
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const { data, error } = await sb
       .from(table)
       .upsert(cleanPayload, { onConflict })
@@ -282,8 +284,9 @@ async function safeUpdateRow(
   const sb = getSb();
   const table = await resolveTable(candidates);
   const cleanPayload: Record<string, unknown> = { ...payload };
+  const maxAttempts = Math.max(14, Object.keys(cleanPayload).length + 2);
 
-  for (let attempt = 0; attempt < 6; attempt += 1) {
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     const { data, error } = await sb
       .from(table)
       .update(cleanPayload)
@@ -1095,12 +1098,29 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
   const absensiList: AbsensiRecord[] = rawAbsensi.map((a) => {
     const kar = karyawanMap.get(String(a.karyawan_id));
     const usr = a.user_id ? profileMap.get(String(a.user_id)) : undefined;
+    const rawStatusMasuk = a.status_masuk ? String(a.status_masuk) : undefined;
+    const rawStatus = a.status ? String(a.status) : undefined;
+    const normalizedStatus = (rawStatus ||
+      (rawStatusMasuk === 'Tepat Waktu' ? 'Hadir' : rawStatusMasuk)) as
+      | AbsensiRecord['status']
+      | undefined;
+    const normalizedStatusMasuk = (rawStatusMasuk ||
+      (rawStatus === 'Hadir' ? 'Tepat Waktu' : rawStatus)) as
+      | AbsensiRecord['status_masuk']
+      | undefined;
+    const lokasiMasuk = a.lokasi_masuk
+      ? String(a.lokasi_masuk)
+      : a.lokasi
+        ? String(a.lokasi)
+        : undefined;
+    const lokasiPulang = a.lokasi_pulang ? String(a.lokasi_pulang) : undefined;
     return {
       id: String(a.id),
       tanggal: String(a.tanggal || ''),
       karyawan_id: String(a.karyawan_id || ''),
       user_id: a.user_id ? String(a.user_id) : undefined,
       nama_karyawan: kar?.nama || usr?.nama_lengkap || String(a.nama_karyawan || 'Karyawan'),
+      divisi: kar?.divisi || (a.divisi ? String(a.divisi) : undefined),
       jam_masuk: a.jam_masuk ? String(a.jam_masuk) : undefined,
       jam_pulang: a.jam_pulang ? String(a.jam_pulang) : undefined,
       lat_masuk: a.lat_masuk !== null && a.lat_masuk !== undefined ? Number(a.lat_masuk) : undefined,
@@ -1117,9 +1137,14 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
         a.jarak_pulang_meter !== null && a.jarak_pulang_meter !== undefined
           ? Number(a.jarak_pulang_meter)
           : undefined,
+      lokasi_masuk: lokasiMasuk,
+      lokasi_pulang: lokasiPulang,
+      lokasi: a.lokasi ? String(a.lokasi) : lokasiMasuk,
       mode_simulasi: Boolean(a.mode_simulasi),
-      status_masuk: a.status_masuk ? (a.status_masuk as AbsensiRecord['status_masuk']) : undefined,
-      catatan: a.catatan ? String(a.catatan) : undefined,
+      status: normalizedStatus,
+      status_masuk: normalizedStatusMasuk,
+      catatan: a.catatan ? String(a.catatan) : a.keterangan ? String(a.keterangan) : undefined,
+      keterangan: a.keterangan ? String(a.keterangan) : undefined,
       created_at: String(a.created_at || ''),
     };
   });
@@ -1190,9 +1215,11 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     pengaturan_absensi: pengaturanAbsensi,
     absensi: canViewAllPerformance
       ? absensiList
-      : myKaryawanId
-        ? absensiList.filter((a) => a.karyawan_id === myKaryawanId)
-        : [],
+      : absensiList.filter(
+          (a) =>
+            (Boolean(a.user_id) && a.user_id === currentUser.id) ||
+            (Boolean(myKaryawanId) && a.karyawan_id === myKaryawanId)
+        ),
     kinerja_karyawan: canViewAllPerformance
       ? kinerjaList
       : myKaryawanId
@@ -2508,6 +2535,14 @@ export async function handleSupabaseRequest<T>(
 
   if (url === '/api/absensi/check-in' && method === 'POST') {
     const karId = await ensureSupabaseLinkedKaryawan(currentUser);
+    const { data: karRow } = await sb
+      .from('karyawan')
+      .select('id, nama, divisi')
+      .eq('id', karId)
+      .maybeSingle();
+    const displayName = String(karRow?.nama || currentUser.nama_lengkap);
+    const displayDivisi = String(karRow?.divisi || 'Operasional Jaringan');
+
     const cfgRows = await safeSelectAll(['pengaturan_absensi']);
     const cfg: PengaturanAbsensi = cfgRows[0]
       ? {
@@ -2523,63 +2558,145 @@ export async function handleSupabaseRequest<T>(
       : DEFAULT_PENGATURAN_ABSENSI;
 
     const useSim = Boolean(body.mode_simulasi);
-    const lat = useSim ? cfg.latitude : Number(body.latitude);
-    const lng = useSim ? cfg.longitude : Number(body.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      throw new Error('Koordinat GPS tidak valid. Aktifkan lokasi perangkat atau Mode Simulasi.');
-    }
-    const jarakMeter = useSim
-      ? 0
-      : calculateHaversineDistanceMeters(lat, lng, cfg.latitude, cfg.longitude);
-    if (!useSim && jarakMeter > cfg.radius_meter) {
+    const rawLat = body.latitude;
+    const rawLng = body.longitude;
+    const hasCoords =
+      useSim ||
+      (rawLat !== null &&
+        rawLat !== undefined &&
+        rawLat !== '' &&
+        rawLng !== null &&
+        rawLng !== undefined &&
+        rawLng !== '' &&
+        Number.isFinite(Number(rawLat)) &&
+        Number.isFinite(Number(rawLng)));
+
+    const lat = hasCoords ? (useSim ? cfg.latitude : Number(rawLat)) : null;
+    const lng = hasCoords ? (useSim ? cfg.longitude : Number(rawLng)) : null;
+    const jarakMeter =
+      hasCoords && lat !== null && lng !== null
+        ? useSim
+          ? 0
+          : calculateHaversineDistanceMeters(lat, lng, cfg.latitude, cfg.longitude)
+        : null;
+
+    if (!useSim && jarakMeter !== null && jarakMeter > cfg.radius_meter) {
       throw new Error(
-        `Di luar jangkauan geofencing! Jarak Anda ${jarakMeter} meter dari ${cfg.nama_lokasi} (maksimal ${cfg.radius_meter} meter).`
+        `Di luar jangkauan geofencing! Jarak Anda ${jarakMeter.toLocaleString('id-ID')} meter dari ${cfg.nama_lokasi} (maksimal ${cfg.radius_meter} meter). Dekati lokasi kantor atau aktifkan Mode Simulasi Lokasi Kantor.`
       );
     }
 
+    const customLokasi = typeof body.lokasi === 'string' ? body.lokasi.trim() : '';
+    const lokasiMasukLabel = customLokasi
+      ? customLokasi
+      : useSim
+        ? `${cfg.nama_lokasi} (Simulasi)`
+        : lat !== null && lng !== null
+          ? jarakMeter !== null && jarakMeter <= cfg.radius_meter
+            ? `${cfg.nama_lokasi} (${lat.toFixed(5)}, ${lng.toFixed(5)})`
+            : `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+          : 'Lokasi tidak tersedia (GPS nonaktif)';
+
     const { tanggal, jam, totalMinutes } = getWibNow();
+    const userUuid = toNullableUuid(currentUser.id);
     const absTable = await resolveTable(['absensi', 'absensi_karyawan']);
-    const { data: existingToday } = await sb
+    const { data: todayRows } = await sb
       .from(absTable)
       .select('*')
-      .eq('karyawan_id', karId)
       .eq('tanggal', tanggal)
-      .maybeSingle();
+      .order('created_at', { ascending: false });
+
+    const existingToday = ((todayRows || []) as Record<string, unknown>[]).find(
+      (row) =>
+        String(row.karyawan_id || '') === karId ||
+        (userUuid && String(row.user_id || '') === userUuid)
+    );
 
     if (existingToday?.jam_masuk) {
-      throw new Error(`Anda sudah melakukan Absen Masuk hari ini pada pukul ${existingToday.jam_masuk}.`);
+      throw new Error(
+        `Anda sudah melakukan Absen Masuk hari ini pada pukul ${String(existingToday.jam_masuk)}.`
+      );
     }
 
     const batasMinutes =
       parseTimeToMinutes(cfg.jam_masuk) + Number(cfg.toleransi_terlambat_menit || 0);
-    const statusMasuk = totalMinutes <= batasMinutes ? 'Tepat Waktu' : 'Terlambat';
+    const isOnTime = totalMinutes <= batasMinutes;
+    const statusMasuk = isOnTime ? 'Tepat Waktu' : 'Terlambat';
+    const statusSimple = isOnTime ? 'Hadir' : 'Terlambat';
 
-    const saved = await safeInsertRow(['absensi', 'absensi_karyawan'], {
-      id: newUuid(),
+    const rowPayload: Record<string, unknown> = {
       tanggal,
       karyawan_id: karId,
-      user_id: toNullableUuid(currentUser.id),
+      user_id: userUuid,
+      nama_karyawan: displayName,
+      divisi: displayDivisi,
       jam_masuk: jam,
-      lat_masuk: lat,
-      lng_masuk: lng,
-      jarak_masuk_meter: jarakMeter,
+      lokasi_masuk: lokasiMasukLabel,
+      lokasi: lokasiMasukLabel,
       mode_simulasi: useSim,
+      status: statusSimple,
       status_masuk: statusMasuk,
-      created_at: new Date().toISOString(),
-    });
+    };
+    if (lat !== null && lng !== null) {
+      rowPayload.lat_masuk = lat;
+      rowPayload.lng_masuk = lng;
+    }
+    if (jarakMeter !== null) {
+      rowPayload.jarak_masuk_meter = jarakMeter;
+    }
 
-    await insertAuditLog(
-      currentUser,
-      'CREATE',
-      'Absensi GPS',
-      String(saved.id),
-      `Absen Masuk ${currentUser.nama_lengkap} pukul ${jam} WIB (${statusMasuk}, jarak ${jarakMeter}m${useSim ? ' [Simulasi]' : ''})`
-    );
-    return { ...saved, nama_karyawan: currentUser.nama_lengkap } as T;
+    const saved = existingToday?.id
+      ? await safeUpdateRow(['absensi', 'absensi_karyawan'], 'id', String(existingToday.id), rowPayload)
+      : await safeInsertRow(['absensi', 'absensi_karyawan'], {
+          id: newUuid(),
+          ...rowPayload,
+          created_at: new Date().toISOString(),
+        });
+
+    try {
+      await insertAuditLog(
+        currentUser,
+        existingToday?.id ? 'UPDATE' : 'CREATE',
+        'Absensi GPS',
+        String(saved.id),
+        `Absen Masuk ${displayName} pukul ${jam} WIB (${statusSimple}${jarakMeter !== null ? `, jarak ${jarakMeter}m` : ' [Tanpa GPS]'}${useSim ? ' [Simulasi]' : ''})`
+      );
+    } catch {
+      // Jangan menggagalkan penyimpanan absensi hanya karena log audit gagal
+    }
+
+    return {
+      ...saved,
+      id: String(saved.id),
+      tanggal,
+      karyawan_id: karId,
+      user_id: userUuid || undefined,
+      nama_karyawan: displayName,
+      divisi: displayDivisi,
+      jam_masuk: String(saved.jam_masuk || jam),
+      status: statusSimple,
+      status_masuk: statusMasuk,
+      lokasi_masuk: String(saved.lokasi_masuk || lokasiMasukLabel),
+      lokasi: String(saved.lokasi || lokasiMasukLabel),
+      jarak_masuk_meter:
+        saved.jarak_masuk_meter !== null && saved.jarak_masuk_meter !== undefined
+          ? Number(saved.jarak_masuk_meter)
+          : jarakMeter ?? undefined,
+      mode_simulasi: useSim,
+      created_at: String(saved.created_at || new Date().toISOString()),
+    } as T;
   }
 
   if (url === '/api/absensi/check-out' && method === 'POST') {
     const karId = await ensureSupabaseLinkedKaryawan(currentUser);
+    const { data: karRow } = await sb
+      .from('karyawan')
+      .select('id, nama, divisi')
+      .eq('id', karId)
+      .maybeSingle();
+    const displayName = String(karRow?.nama || currentUser.nama_lengkap);
+    const displayDivisi = String(karRow?.divisi || 'Operasional Jaringan');
+
     const cfgRows = await safeSelectAll(['pengaturan_absensi']);
     const cfg: PengaturanAbsensi = cfgRows[0]
       ? {
@@ -2595,50 +2712,119 @@ export async function handleSupabaseRequest<T>(
       : DEFAULT_PENGATURAN_ABSENSI;
 
     const { tanggal, jam } = getWibNow();
+    const userUuid = toNullableUuid(currentUser.id);
     const absTable = await resolveTable(['absensi', 'absensi_karyawan']);
-    const { data: existingToday } = await sb
+    const { data: todayRows } = await sb
       .from(absTable)
       .select('*')
-      .eq('karyawan_id', karId)
       .eq('tanggal', tanggal)
-      .maybeSingle();
+      .order('created_at', { ascending: false });
+
+    const existingToday = ((todayRows || []) as Record<string, unknown>[]).find(
+      (row) =>
+        String(row.karyawan_id || '') === karId ||
+        (userUuid && String(row.user_id || '') === userUuid)
+    );
 
     if (!existingToday || !existingToday.jam_masuk) {
       throw new Error('Anda belum melakukan Absen Masuk hari ini.');
     }
     if (existingToday.jam_pulang) {
-      throw new Error(`Anda sudah melakukan Absen Pulang hari ini pada pukul ${existingToday.jam_pulang}.`);
-    }
-
-    const useSim = Boolean(body.mode_simulasi);
-    const lat = useSim ? cfg.latitude : Number(body.latitude);
-    const lng = useSim ? cfg.longitude : Number(body.longitude);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
-      throw new Error('Koordinat GPS tidak valid. Aktifkan lokasi perangkat atau Mode Simulasi.');
-    }
-    const jarakMeter = useSim
-      ? 0
-      : calculateHaversineDistanceMeters(lat, lng, cfg.latitude, cfg.longitude);
-    if (!useSim && jarakMeter > cfg.radius_meter) {
       throw new Error(
-        `Di luar jangkauan geofencing! Jarak Anda ${jarakMeter} meter dari ${cfg.nama_lokasi} (maksimal ${cfg.radius_meter} meter).`
+        `Anda sudah melakukan Absen Pulang hari ini pada pukul ${String(existingToday.jam_pulang)}.`
       );
     }
 
-    const updated = await safeUpdateRow(['absensi', 'absensi_karyawan'], 'id', String(existingToday.id), {
+    const useSim = Boolean(body.mode_simulasi);
+    const rawLat = body.latitude;
+    const rawLng = body.longitude;
+    const hasCoords =
+      useSim ||
+      (rawLat !== null &&
+        rawLat !== undefined &&
+        rawLat !== '' &&
+        rawLng !== null &&
+        rawLng !== undefined &&
+        rawLng !== '' &&
+        Number.isFinite(Number(rawLat)) &&
+        Number.isFinite(Number(rawLng)));
+
+    const lat = hasCoords ? (useSim ? cfg.latitude : Number(rawLat)) : null;
+    const lng = hasCoords ? (useSim ? cfg.longitude : Number(rawLng)) : null;
+    const jarakMeter =
+      hasCoords && lat !== null && lng !== null
+        ? useSim
+          ? 0
+          : calculateHaversineDistanceMeters(lat, lng, cfg.latitude, cfg.longitude)
+        : null;
+
+    if (!useSim && jarakMeter !== null && jarakMeter > cfg.radius_meter) {
+      throw new Error(
+        `Di luar jangkauan geofencing! Jarak Anda ${jarakMeter.toLocaleString('id-ID')} meter dari ${cfg.nama_lokasi} (maksimal ${cfg.radius_meter} meter). Dekati lokasi kantor atau aktifkan Mode Simulasi Lokasi Kantor.`
+      );
+    }
+
+    const customLokasi = typeof body.lokasi === 'string' ? body.lokasi.trim() : '';
+    const lokasiPulangLabel = customLokasi
+      ? customLokasi
+      : useSim
+        ? `${cfg.nama_lokasi} (Simulasi)`
+        : lat !== null && lng !== null
+          ? jarakMeter !== null && jarakMeter <= cfg.radius_meter
+            ? `${cfg.nama_lokasi} (${lat.toFixed(5)}, ${lng.toFixed(5)})`
+            : `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+          : 'Lokasi tidak tersedia (GPS nonaktif)';
+
+    const updatePayload: Record<string, unknown> = {
       jam_pulang: jam,
-      lat_pulang: lat,
-      lng_pulang: lng,
-      jarak_pulang_meter: jarakMeter,
-    });
-    await insertAuditLog(
-      currentUser,
-      'UPDATE',
-      'Absensi GPS',
+      lokasi_pulang: lokasiPulangLabel,
+    };
+    if (lat !== null && lng !== null) {
+      updatePayload.lat_pulang = lat;
+      updatePayload.lng_pulang = lng;
+    }
+    if (jarakMeter !== null) {
+      updatePayload.jarak_pulang_meter = jarakMeter;
+    }
+
+    const updated = await safeUpdateRow(
+      ['absensi', 'absensi_karyawan'],
+      'id',
       String(existingToday.id),
-      `Absen Pulang ${currentUser.nama_lengkap} pukul ${jam} WIB (jarak ${jarakMeter}m${useSim ? ' [Simulasi]' : ''})`
+      updatePayload
     );
-    return { ...updated, nama_karyawan: currentUser.nama_lengkap } as T;
+
+    try {
+      await insertAuditLog(
+        currentUser,
+        'UPDATE',
+        'Absensi GPS',
+        String(existingToday.id),
+        `Absen Pulang ${displayName} pukul ${jam} WIB (${jarakMeter !== null ? `jarak ${jarakMeter}m` : 'Tanpa GPS'}${useSim ? ' [Simulasi]' : ''})`
+      );
+    } catch {
+      // Jangan menggagalkan penyimpanan absensi hanya karena log audit gagal
+    }
+
+    return {
+      ...updated,
+      id: String(updated.id || existingToday.id),
+      tanggal,
+      karyawan_id: karId,
+      user_id: userUuid || undefined,
+      nama_karyawan: displayName,
+      divisi: displayDivisi,
+      jam_masuk: String(updated.jam_masuk || existingToday.jam_masuk),
+      jam_pulang: String(updated.jam_pulang || jam),
+      lokasi_pulang: String(updated.lokasi_pulang || lokasiPulangLabel),
+      jarak_pulang_meter:
+        updated.jarak_pulang_meter !== null && updated.jarak_pulang_meter !== undefined
+          ? Number(updated.jarak_pulang_meter)
+          : jarakMeter ?? undefined,
+      status: String(updated.status || existingToday.status || (existingToday.status_masuk === 'Tepat Waktu' ? 'Hadir' : existingToday.status_masuk || 'Hadir')),
+      status_masuk: String(updated.status_masuk || existingToday.status_masuk || 'Tepat Waktu'),
+      created_at: String(updated.created_at || existingToday.created_at || new Date().toISOString()),
+    } as T;
   }
 
   if (url === '/api/pengaturan-absensi' && method === 'PUT') {

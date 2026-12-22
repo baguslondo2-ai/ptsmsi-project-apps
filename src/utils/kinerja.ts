@@ -21,8 +21,12 @@ export function computeEmployeePerformance(
 ): EmployeePerformanceSummary {
   const empAttendance = absensiList.filter((a) => a.karyawan_id === karyawan.id && a.jam_masuk);
   const totalHadir = empAttendance.length;
-  const tepatWaktuCount = empAttendance.filter((a) => a.status_masuk === 'Tepat Waktu').length;
-  const terlambatCount = empAttendance.filter((a) => a.status_masuk === 'Terlambat').length;
+  const tepatWaktuCount = empAttendance.filter(
+    (a) => a.status_masuk === 'Tepat Waktu' || (!a.status_masuk && a.status === 'Hadir')
+  ).length;
+  const terlambatCount = empAttendance.filter(
+    (a) => a.status_masuk === 'Terlambat' || (!a.status_masuk && a.status === 'Terlambat')
+  ).length;
 
   const kedisiplinan =
     totalHadir > 0 ? Math.round((tepatWaktuCount / totalHadir) * 1000) / 10 : 85;
