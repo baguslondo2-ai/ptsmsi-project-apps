@@ -4,7 +4,9 @@ import {
   Award,
   Camera,
   CheckCircle2,
+  ClipboardList,
   Clock,
+  Crown,
   Fuel,
   Loader2,
   LogIn,
@@ -12,12 +14,31 @@ import {
   MapPin,
   Navigation,
   RefreshCw,
+  Truck,
   UserCheck,
+  Users,
   Wallet,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import type { AbsensiRecord, AppDataset, KinerjaKaryawan, UserProfile } from '../../types';
-import { formatRupiah, formatTanggal, NAMA_BULAN } from '../../utils/format';
+import {
+  DAILY_FIELD_ROLES,
+  DAILY_FIELD_ROLE_LABELS,
+  isFieldWorkerRole,
+  type AbsensiRecord,
+  type AppDataset,
+  type DailyFieldRole,
+  type KinerjaKaryawan,
+  type ModuleId,
+  type PenugasanHarianEntry,
+  type UserProfile,
+} from '../../types';
+import {
+  DAILY_ROLE_BADGE_STYLES,
+  DAILY_ROLE_DESCRIPTIONS,
+  DAILY_ROLE_SOURCE_LABELS,
+  resolveEffectiveDailyRole,
+} from '../../utils/dailyRole';
+import { formatJamWib, formatRupiah, formatTanggal, NAMA_BULAN } from '../../utils/format';
 import { calculateHaversineDistanceMeters } from '../../utils/geofencing';
 import { computeEmployeePerformance } from '../../utils/kinerja';
 import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
@@ -33,6 +54,9 @@ interface DashboardKaryawanModuleProps {
   user: UserProfile;
   onRefresh: () => Promise<void>;
   onUserUpdated: (updated: UserProfile) => void;
+  effectiveDailyRole?: DailyFieldRole;
+  dailyRoleEntry?: PenugasanHarianEntry;
+  onNavigate?: (mod: ModuleId) => void;
 }
 
 function getWibClockInfo(): { dateStr: string; timeStr: string } {
@@ -62,6 +86,9 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
   user,
   onRefresh,
   onUserUpdated,
+  effectiveDailyRole: propDailyRole,
+  dailyRoleEntry: propDailyRoleEntry,
+  onNavigate,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [clock, setClock] = useState(getWibClockInfo);
@@ -80,6 +107,53 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
   const [error, setError] = useState<string | null>(null);
   const [historyTab, setHistoryTab] = useState<'GAJI' | 'MAKAN_BBM'>('GAJI');
   const { toasts, showToast, dismiss } = useToast();
+
+  const resolvedDaily = useMemo(
+    () =>
+      propDailyRole
+        ? { role: propDailyRole, entry: propDailyRoleEntry }
+        : resolveEffectiveDailyRole(user, data.rotasi_mandor, data.pekerja_lapangan),
+    [propDailyRole, propDailyRoleEntry, user, data.rotasi_mandor, data.pekerja_lapangan]
+  );
+  const activeDailyRole = resolvedDaily.role;
+  const activeDailyEntry = resolvedDaily.entry;
+  const isFieldWorker = isFieldWorkerRole(user.role);
+
+  const [selectedDailyRole, setSelectedDailyRole] = useState<DailyFieldRole>(activeDailyRole);
+  const [savingSelfRole, setSavingSelfRole] = useState(false);
+
+  useEffect(() => {
+    setSelectedDailyRole(activeDailyRole);
+  }, [activeDailyRole]);
+
+  const handleApplySelfDailyRole = async () => {
+    if (!isFieldWorker || selectedDailyRole === activeDailyRole) return;
+    setSavingSelfRole(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiFetch('/api/penugasan-harian', {
+        method: 'POST',
+        token,
+        body: {
+          peran_hari_ini: selectedDailyRole,
+          mode: 'self_assign',
+          catatan: 'Pergantian tugas cepat oleh pekerja lapangan',
+        },
+      });
+      onUserUpdated({ ...user, peran_hari_ini: selectedDailyRole });
+      await onRefresh();
+      const msg = `Peran tugas hari ini diperbarui menjadi ${DAILY_FIELD_ROLE_LABELS[selectedDailyRole]}. Tab dashboard otomatis menyesuaikan!`;
+      setFeedback(msg);
+      showToast('success', msg, 'Peran Harian Diperbarui');
+    } catch (err) {
+      const msg = (err as Error).message || 'Gagal memperbarui peran tugas hari ini.';
+      setError(msg);
+      showToast('error', msg, 'Gagal Ubah Peran');
+    } finally {
+      setSavingSelfRole(false);
+    }
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -254,42 +328,133 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
     }
   };
 
-  const buildLokasiLabel = (): string | undefined => {
-    if (simulasiKantor) return `${settings.nama_lokasi} (Simulasi)`;
-    if (!gpsCoords) return undefined;
-    if (jarakAktualMeter !== null && jarakAktualMeter <= settings.radius_meter) {
-      return `${settings.nama_lokasi} (${gpsCoords.lat.toFixed(5)}, ${gpsCoords.lng.toFixed(5)})`;
+  const getCurrentGpsPosition = (): Promise<{ lat: number; lng: number; accuracy?: number }> =>
+    new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(
+          new Error(
+            'Browser tidak mendukung GPS. Aktifkan Mode Simulasi Lokasi Kantor untuk demo.'
+          )
+        );
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          resolve({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            accuracy: Math.round(pos.coords.accuracy),
+          });
+        },
+        (err) => {
+          reject(
+            new Error(
+              err.code === 1
+                ? 'Izin lokasi GPS ditolak perangkat. Izinkan lokasi atau aktifkan Mode Simulasi Lokasi Kantor.'
+                : err.code === 3
+                  ? 'Waktu pencarian sinyal GPS habis (timeout 10 detik). Pastikan GPS aktif di area terbuka atau gunakan Mode Simulasi Lokasi Kantor.'
+                  : 'Gagal mendapatkan sinyal GPS akurat. Anda dapat mengaktifkan Mode Simulasi Lokasi Kantor.'
+            )
+          );
+        },
+        { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      );
+    });
+
+  const buildLokasiLabel = (
+    coords: { lat: number; lng: number } | null,
+    jarak: number | null
+  ): string | undefined => {
+    if (simulasiKantor) {
+      return `${settings.nama_lokasi} (Simulasi · 0 m · ${settings.latitude.toFixed(5)}, ${settings.longitude.toFixed(5)})`;
     }
-    return `${gpsCoords.lat.toFixed(6)}, ${gpsCoords.lng.toFixed(6)}`;
+    if (!coords) return undefined;
+    if (jarak !== null && jarak <= settings.radius_meter) {
+      return `${settings.nama_lokasi} (${jarak} m · ${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)})`;
+    }
+    return `${coords.lat.toFixed(6)}, ${coords.lng.toFixed(6)}${jarak !== null ? ` (${jarak} m)` : ''}`;
+  };
+
+  const resolveFreshCoordsAndValidate = async (): Promise<{
+    lat: number;
+    lng: number;
+    jarak: number;
+    lokasiLabel?: string;
+  } | null> => {
+    if (simulasiKantor) {
+      return {
+        lat: settings.latitude,
+        lng: settings.longitude,
+        jarak: 0,
+        lokasiLabel: buildLokasiLabel({ lat: settings.latitude, lng: settings.longitude }, 0),
+      };
+    }
+
+    setGpsLoading(true);
+    setGpsError(null);
+    let freshCoords: { lat: number; lng: number; accuracy?: number };
+    try {
+      freshCoords = await getCurrentGpsPosition();
+      setGpsCoords(freshCoords);
+    } catch (gpsErr) {
+      const gpsMsg = (gpsErr as Error).message || 'Gagal mengambil koordinat GPS terkini.';
+      setGpsError(gpsMsg);
+      setError(gpsMsg);
+      showToast('error', gpsMsg, 'Validasi GPS Gagal');
+      return null;
+    } finally {
+      setGpsLoading(false);
+    }
+
+    const jarak = calculateHaversineDistanceMeters(
+      freshCoords.lat,
+      freshCoords.lng,
+      settings.latitude,
+      settings.longitude
+    );
+    if (jarak > settings.radius_meter) {
+      const msg = `Posisi Anda ${jarak.toLocaleString('id-ID')} meter dari ${settings.nama_lokasi} (batas ${settings.radius_meter} meter). Dekati area kantor atau aktifkan Mode Simulasi Lokasi Kantor.`;
+      setError(msg);
+      showToast('warning', msg, 'Di Luar Radius Absensi');
+      return null;
+    }
+
+    return {
+      lat: freshCoords.lat,
+      lng: freshCoords.lng,
+      jarak,
+      lokasiLabel: buildLokasiLabel(freshCoords, jarak),
+    };
   };
 
   const handleCheckIn = async () => {
     setError(null);
     setFeedback(null);
     if (todayRecord?.jam_masuk) {
-      const msg = `Anda sudah melakukan Absen Masuk hari ini pada pukul ${todayRecord.jam_masuk} WIB.`;
+      const msg = `Anda sudah melakukan Absen Masuk hari ini pada pukul ${formatJamWib(todayRecord.jam_masuk)} WIB.`;
       setError(msg);
       showToast('info', msg, 'Sudah Absen Masuk');
       return;
     }
-    if (!simulasiKantor && gpsCoords && jarakAktualMeter !== null && jarakAktualMeter > settings.radius_meter) {
-      const msg = `Posisi Anda ${jarakAktualMeter.toLocaleString('id-ID')} meter dari ${settings.nama_lokasi} (batas ${settings.radius_meter} meter). Dekati area kantor atau aktifkan Mode Simulasi Lokasi Kantor.`;
-      setError(msg);
-      showToast('warning', msg, 'Di Luar Radius Absensi');
-      return;
-    }
     setAbsenBusy('IN');
     try {
+      const geo = await resolveFreshCoordsAndValidate();
+      if (!geo) return;
+
       const res = await apiFetch<AbsensiRecord>('/api/absensi/check-in', {
         method: 'POST',
         token,
         body: {
-          latitude: simulasiKantor ? settings.latitude : gpsCoords?.lat ?? null,
-          longitude: simulasiKantor ? settings.longitude : gpsCoords?.lng ?? null,
-          lokasi: buildLokasiLabel(),
+          latitude: geo.lat,
+          longitude: geo.lng,
+          lokasi: geo.lokasiLabel,
           mode_simulasi: simulasiKantor,
+          peran_hari_ini: isFieldWorker ? selectedDailyRole : undefined,
         },
       });
+      if (isFieldWorker) {
+        onUserUpdated({ ...user, peran_hari_ini: selectedDailyRole });
+      }
       const updatedRecord: AbsensiRecord = {
         ...res,
         tanggal: res.tanggal || clock.dateStr,
@@ -298,6 +463,10 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
         nama_karyawan: res.nama_karyawan || myKaryawan?.nama || user.nama_lengkap,
         status: res.status || (res.status_masuk === 'Terlambat' ? 'Terlambat' : 'Hadir'),
         status_masuk: res.status_masuk || 'Tepat Waktu',
+        lokasi_masuk: res.lokasi_masuk || geo.lokasiLabel,
+        jarak_masuk_meter:
+          res.jarak_masuk_meter !== undefined ? res.jarak_masuk_meter : geo.jarak,
+        peran_hari_ini: res.peran_hari_ini || (isFieldWorker ? selectedDailyRole : undefined),
         created_at: res.created_at || new Date().toISOString(),
       };
       setLocalTodayOverride(updatedRecord);
@@ -305,8 +474,12 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
       const jarakText =
         updatedRecord.jarak_masuk_meter !== undefined
           ? `, jarak ${updatedRecord.jarak_masuk_meter} meter`
-          : ' (tanpa koordinat GPS)';
-      const msg = `Absen Masuk berhasil tercatat pukul ${updatedRecord.jam_masuk} WIB (${displayStatus}${jarakText}).`;
+          : '';
+      const roleText =
+        isFieldWorker && updatedRecord.peran_hari_ini
+          ? ` · Tugas: ${DAILY_FIELD_ROLE_LABELS[updatedRecord.peran_hari_ini]}`
+          : '';
+      const msg = `Absen Masuk berhasil tercatat pukul ${formatJamWib(updatedRecord.jam_masuk)} WIB (${displayStatus}${jarakText}${roleText}).`;
       setFeedback(msg);
       showToast('success', msg, 'Absen Masuk Berhasil');
       void onRefresh();
@@ -329,26 +502,23 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
       return;
     }
     if (todayRecord.jam_pulang) {
-      const msg = `Anda sudah melakukan Absen Pulang hari ini pada pukul ${todayRecord.jam_pulang} WIB.`;
+      const msg = `Anda sudah melakukan Absen Pulang hari ini pada pukul ${formatJamWib(todayRecord.jam_pulang)} WIB.`;
       setError(msg);
       showToast('info', msg, 'Sudah Absen Pulang');
       return;
     }
-    if (!simulasiKantor && gpsCoords && jarakAktualMeter !== null && jarakAktualMeter > settings.radius_meter) {
-      const msg = `Posisi Anda ${jarakAktualMeter.toLocaleString('id-ID')} meter dari ${settings.nama_lokasi} (batas ${settings.radius_meter} meter). Dekati area kantor atau aktifkan Mode Simulasi Lokasi Kantor.`;
-      setError(msg);
-      showToast('warning', msg, 'Di Luar Radius Absensi');
-      return;
-    }
     setAbsenBusy('OUT');
     try {
+      const geo = await resolveFreshCoordsAndValidate();
+      if (!geo) return;
+
       const res = await apiFetch<AbsensiRecord>('/api/absensi/check-out', {
         method: 'POST',
         token,
         body: {
-          latitude: simulasiKantor ? settings.latitude : gpsCoords?.lat ?? null,
-          longitude: simulasiKantor ? settings.longitude : gpsCoords?.lng ?? null,
-          lokasi: buildLokasiLabel(),
+          latitude: geo.lat,
+          longitude: geo.lng,
+          lokasi: geo.lokasiLabel,
           mode_simulasi: simulasiKantor,
         },
       });
@@ -357,14 +527,16 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
         ...res,
         jam_masuk: res.jam_masuk || todayRecord.jam_masuk,
         jam_pulang: res.jam_pulang,
-        lokasi_pulang: res.lokasi_pulang || buildLokasiLabel(),
+        lokasi_pulang: res.lokasi_pulang || geo.lokasiLabel,
+        jarak_pulang_meter:
+          res.jarak_pulang_meter !== undefined ? res.jarak_pulang_meter : geo.jarak,
       };
       setLocalTodayOverride(updatedRecord);
       const jarakText =
         updatedRecord.jarak_pulang_meter !== undefined
           ? ` (jarak ${updatedRecord.jarak_pulang_meter} meter)`
-          : ' (tanpa koordinat GPS)';
-      const msg = `Absen Pulang berhasil tercatat pukul ${updatedRecord.jam_pulang} WIB${jarakText}.`;
+          : '';
+      const msg = `Absen Pulang berhasil tercatat pukul ${formatJamWib(updatedRecord.jam_pulang)} WIB${jarakText}.`;
       setFeedback(msg);
       showToast('success', msg, 'Absen Pulang Berhasil');
       void onRefresh();
@@ -395,6 +567,97 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
           user={user}
         />
       </BentoCard>
+
+      {/* Banner Dinamis: Peran Tugas Hari Ini & Akses Cepat Fitur Aktif */}
+      {isFieldWorker && (
+        <BentoCard className="silver-frame-3d">
+          <div className="neu-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <div
+                className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${DAILY_ROLE_BADGE_STYLES[activeDailyRole]}`}
+              >
+                {activeDailyRole === 'mandor' ? (
+                  <Crown className="w-5 h-5" />
+                ) : activeDailyRole === 'laden' ? (
+                  <ClipboardList className="w-5 h-5" />
+                ) : activeDailyRole === 'driver' ? (
+                  <Truck className="w-5 h-5" />
+                ) : (
+                  <UserCheck className="w-5 h-5" />
+                )}
+              </div>
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#94A3B8]">
+                    Peran Tugas Hari Ini
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-lg border text-[11px] font-extrabold ${DAILY_ROLE_BADGE_STYLES[activeDailyRole]}`}
+                  >
+                    {DAILY_FIELD_ROLE_LABELS[activeDailyRole]}
+                  </span>
+                  {activeDailyEntry?.source && (
+                    <span className="text-[10px] text-[#94A3B8]">
+                      · Diatur oleh {DAILY_ROLE_SOURCE_LABELS[activeDailyEntry.source]}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#CBD5E1]">
+                  {DAILY_ROLE_DESCRIPTIONS[activeDailyRole]}
+                </p>
+                <p className="text-[11px] text-[#94A3B8]">
+                  Fitur dasar Absensi Harian, Uang Makan, dan Gaji Bulanan selalu aktif untuk akun Anda.
+                </p>
+              </div>
+            </div>
+
+            {onNavigate && activeDailyRole !== 'karyawan_lapangan' && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {activeDailyRole === 'mandor' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('rotasi_mandor')}
+                      className="btn-silver-neu-3d min-h-[40px] px-3.5 py-2 !rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Users className="w-4 h-4 shrink-0" />
+                      <span>Kelola Tim (8 Orang)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('laporan_laden')}
+                      className="btn-neu min-h-[40px] px-3.5 py-2 !rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ClipboardList className="w-4 h-4 text-amber-400 shrink-0" />
+                      <span>Laporan Mandor</span>
+                    </button>
+                  </>
+                )}
+                {activeDailyRole === 'laden' && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('laporan_laden')}
+                    className="btn-silver-neu-3d min-h-[40px] px-3.5 py-2 !rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ClipboardList className="w-4 h-4 shrink-0" />
+                    <span>Laporan Progres Proyek Real-Time</span>
+                  </button>
+                )}
+                {activeDailyRole === 'driver' && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('driver_armada')}
+                    className="btn-silver-neu-3d min-h-[40px] px-3.5 py-2 !rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Truck className="w-4 h-4 shrink-0" />
+                    <span>Pilih Armada &amp; Cek Oli/Ban/Crane</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </BentoCard>
+      )}
 
       {/* 1. Kartu Profil & Foto Karyawan */}
       <BentoCard className="silver-frame-3d">
@@ -593,6 +856,52 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
             )}
           </div>
 
+          {/* Pilihan Tugas Cepat saat Absen Masuk (Self-Assign) */}
+          {isFieldWorker && (
+            <div className="neu-inset p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#F8FAFC]">
+                    Peran Tugas Hari Ini (Self-Assign)
+                  </p>
+                  <p className="text-[10px] text-[#94A3B8]">
+                    Default mengikuti penugasan Kepala Mandor · dapat disesuaikan jika ada pergantian mendadak
+                  </p>
+                </div>
+                {selectedDailyRole !== activeDailyRole && (
+                  <button
+                    type="button"
+                    disabled={savingSelfRole}
+                    onClick={handleApplySelfDailyRole}
+                    className="btn-silver-neu-3d px-3 py-1.5 !rounded-xl text-[11px] font-extrabold cursor-pointer flex items-center gap-1.5"
+                  >
+                    {savingSelfRole && <Loader2 className="w-3 h-3 animate-spin" />}
+                    <span>Terapkan Peran</span>
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {DAILY_FIELD_ROLES.map((rOpt) => {
+                  const isSelected = selectedDailyRole === rOpt;
+                  return (
+                    <button
+                      key={rOpt}
+                      type="button"
+                      onClick={() => setSelectedDailyRole(rOpt)}
+                      className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold cursor-pointer text-center ${
+                        isSelected
+                          ? DAILY_ROLE_BADGE_STYLES[rOpt]
+                          : 'bg-transparent border-slate-500/25 text-[#94A3B8] hover:text-[#F8FAFC]'
+                      }`}
+                    >
+                      {DAILY_FIELD_ROLE_LABELS[rOpt]}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* 2 Tombol Besar White Neumorphism 3D */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <button
@@ -607,7 +916,9 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                 <LogIn className="w-5 h-5 shrink-0" />
               )}
               <span>
-                {todayRecord?.jam_masuk ? `Masuk (${todayRecord.jam_masuk})` : 'ABSEN MASUK'}
+                {todayRecord?.jam_masuk
+                  ? `Masuk (${formatJamWib(todayRecord.jam_masuk)} WIB)`
+                  : 'ABSEN MASUK'}
               </span>
             </button>
 
@@ -627,7 +938,9 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                 <LogOut className="w-5 h-5 shrink-0" />
               )}
               <span>
-                {todayRecord?.jam_pulang ? `Pulang (${todayRecord.jam_pulang})` : 'ABSEN PULANG'}
+                {todayRecord?.jam_pulang
+                  ? `Pulang (${formatJamWib(todayRecord.jam_pulang)} WIB)`
+                  : 'ABSEN PULANG'}
               </span>
             </button>
           </div>
@@ -646,9 +959,9 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                     }`}
                   >
                     {todayRecord.status || todayRecord.status_masuk || 'Hadir'} · Masuk{' '}
-                    {todayRecord.jam_masuk}
+                    {formatJamWib(todayRecord.jam_masuk)} WIB
                     {todayRecord.jam_pulang
-                      ? ` · Pulang ${todayRecord.jam_pulang}`
+                      ? ` · Pulang ${formatJamWib(todayRecord.jam_pulang)} WIB`
                       : ' · Belum Pulang'}
                   </span>
                 ) : (
@@ -984,7 +1297,8 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                     <div className="min-w-0">
                       <p className="font-bold text-[#F8FAFC]">{formatTanggal(abs.tanggal)}</p>
                       <p className="font-mono-num text-[11px] text-[#94A3B8]">
-                        Masuk: {abs.jam_masuk || '-'} · Pulang: {abs.jam_pulang || '-'}
+                        Masuk: {abs.jam_masuk ? `${formatJamWib(abs.jam_masuk)} WIB` : '-'} · Pulang:{' '}
+                        {abs.jam_pulang ? `${formatJamWib(abs.jam_pulang)} WIB` : '-'}
                       </p>
                       {(abs.lokasi_masuk || abs.lokasi) && (
                         <p className="text-[10px] text-[#94A3B8] truncate max-w-[200px]">

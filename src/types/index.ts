@@ -115,6 +115,44 @@ export function isFleetAlertRecipient(role: UserRole): boolean {
   );
 }
 
+export type DailyFieldRole = 'karyawan_lapangan' | 'mandor' | 'laden' | 'driver';
+
+export const DAILY_FIELD_ROLES: DailyFieldRole[] = [
+  'karyawan_lapangan',
+  'mandor',
+  'laden',
+  'driver',
+];
+
+export const DAILY_FIELD_ROLE_LABELS: Record<DailyFieldRole, string> = {
+  karyawan_lapangan: 'Karyawan Lapangan',
+  mandor: 'Mandor',
+  laden: 'Laden',
+  driver: 'Driver',
+};
+
+export function isFieldWorkerRole(role: UserRole): role is DailyFieldRole {
+  return (
+    role === 'karyawan_lapangan' ||
+    role === 'mandor' ||
+    role === 'laden' ||
+    role === 'driver'
+  );
+}
+
+export function normalizeDailyFieldRole(raw: unknown): DailyFieldRole | undefined {
+  const key = String(raw || '').trim().toLowerCase();
+  if (
+    key === 'karyawan_lapangan' ||
+    key === 'mandor' ||
+    key === 'laden' ||
+    key === 'driver'
+  ) {
+    return key;
+  }
+  return undefined;
+}
+
 export type ModuleId =
   | 'dashboard'
   | 'proyek'
@@ -238,6 +276,7 @@ export interface UserProfile {
   status_akun: AccountStatus;
   karyawan_id?: string;
   foto_profil_url?: string;
+  peran_hari_ini?: DailyFieldRole;
   password_plain?: string;
   created_at: string;
 }
@@ -509,6 +548,7 @@ export interface AbsensiRecord {
   status_masuk?: AbsensiStatus;
   catatan?: string;
   keterangan?: string;
+  peran_hari_ini?: DailyFieldRole;
   created_at: string;
 }
 
@@ -610,8 +650,38 @@ export interface AnggotaTimMandor {
   no_hp: string;
   profile_id?: string;
   is_mandor_aktif: boolean;
-  peran_normal: 'karyawan_lapangan' | 'laden';
+  peran_normal: DailyFieldRole;
+  peran_hari_ini?: DailyFieldRole;
   tanggal_ditunjuk?: string;
+}
+
+export interface PenugasanHarianEntry {
+  key: string;
+  email: string;
+  profile_id?: string;
+  anggota_id?: string;
+  nama: string;
+  peran_hari_ini: DailyFieldRole;
+  tanggal: string;
+  updated_at: string;
+  updated_by: string;
+  source: 'kepala_mandor' | 'admin_kantor' | 'direktur_utama' | 'self_assign' | 'mandor';
+}
+
+export interface FieldWorkerAssignment {
+  key: string;
+  profile_id?: string;
+  anggota_id?: string;
+  nama: string;
+  email: string;
+  keahlian: string;
+  no_hp?: string;
+  base_role: DailyFieldRole;
+  peran_hari_ini: DailyFieldRole;
+  tanggal?: string;
+  updated_at?: string;
+  updated_by?: string;
+  source?: PenugasanHarianEntry['source'];
 }
 
 export interface RotasiMandorLog {
@@ -629,6 +699,7 @@ export interface RotasiMandorState {
   nama_tim: string;
   anggota: AnggotaTimMandor[];
   riwayat: RotasiMandorLog[];
+  penugasan_harian?: Record<string, PenugasanHarianEntry>;
   updated_at: string;
 }
 
@@ -688,4 +759,5 @@ export interface AppDataset {
   rotasi_mandor: RotasiMandorState;
   laporan_laden: LaporanLaden[];
   notifikasi: NotifikasiSistem[];
+  pekerja_lapangan?: FieldWorkerAssignment[];
 }

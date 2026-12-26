@@ -6,15 +6,21 @@ import http from 'http';
 import path from 'path';
 import {
   ALL_ROLES,
+  DAILY_FIELD_ROLE_LABELS,
   DEFAULT_ROLE_PERMISSIONS,
   OPERATIONAL_MODULES,
   OPERATIONAL_ROLES,
   ROLE_LABELS,
+  isFieldWorkerRole,
   isFullAccessRole,
   isDirectorRole,
+  normalizeDailyFieldRole,
   normalizeRole,
+  type DailyFieldRole,
+  type FieldWorkerAssignment,
   type ModuleId,
   type OperationalModuleId,
+  type PenugasanHarianEntry,
   type UserProfile,
   type UserRole,
 } from './src/types/index.ts';
@@ -827,8 +833,8 @@ async function startServer() {
         : db.makan_bbm,
       material: isEmployeeScopedOnly ? [] : db.material,
       material_transaksi: isEmployeeScopedOnly ? [] : db.material_transaksi,
-      armada: isEmployeeScopedOnly && role !== 'driver' ? [] : db.armada,
-      servis_armada: isEmployeeScopedOnly && role !== 'driver' ? [] : db.servis_armada,
+      armada: isEmployeeScopedOnly && role !== 'driver' && req.currentUser!.peran_hari_ini !== 'driver' ? [] : db.armada,
+      servis_armada: isEmployeeScopedOnly && role !== 'driver' && req.currentUser!.peran_hari_ini !== 'driver' ? [] : db.servis_armada,
       payroll: canView('payroll')
         ? db.payroll
         : myKaryawanId
@@ -852,6 +858,73 @@ async function startServer() {
           : [],
       role_permissions: db.role_permissions,
       pending_user_count: pendingUserCount,
+      proyek: db.proyek || [],
+      pengajuan_alat: db.pengajuan_alat || [],
+      inventaris_fasilitas: db.inventaris_fasilitas || [],
+      rotasi_mandor: db.rotasi_mandor,
+      laporan_laden: db.laporan_laden || [],
+      notifikasi: db.notifikasi || [],
+      pekerja_lapangan: (() => {
+        const canViewAllWorkers =
+          isFullAccessRole(role) ||
+          role === 'kepala_mandor' ||
+          role === 'direktur_teknik' ||
+          role === 'mandor';
+        const penugasanMap = db.rotasi_mandor?.penugasan_harian || {};
+        const today = getWibNow().tanggal;
+        const list: FieldWorkerAssignment[] = [];
+        const seen = new Set<string>();
+        for (const u of db.users) {
+          if (u.status_akun !== 'Aktif' || !isFieldWorkerRole(u.role)) continue;
+          if (!canViewAllWorkers && u.id !== req.currentUser!.id) continue;
+          const key = (u.email || u.id).trim().toLowerCase();
+          seen.add(key);
+          const assigned = penugasanMap[key];
+          list.push({
+            key,
+            profile_id: u.id,
+            nama: u.nama_lengkap,
+            email: u.email,
+            keahlian: u.jabatan || DAILY_FIELD_ROLE_LABELS[u.role],
+            base_role: u.role,
+            peran_hari_ini:
+              assigned && assigned.tanggal === today
+                ? assigned.peran_hari_ini
+                : u.peran_hari_ini || u.role,
+            tanggal: assigned?.tanggal,
+            updated_at: assigned?.updated_at,
+            updated_by: assigned?.updated_by,
+            source: assigned?.source,
+          });
+        }
+        if (canViewAllWorkers) {
+          for (const member of db.rotasi_mandor?.anggota || []) {
+            const key = (member.email || member.nama).trim().toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const assigned = penugasanMap[key];
+            list.push({
+              key,
+              profile_id: member.profile_id,
+              anggota_id: member.id,
+              nama: member.nama,
+              email: member.email,
+              keahlian: member.keahlian,
+              no_hp: member.no_hp,
+              base_role: member.peran_normal,
+              peran_hari_ini:
+                assigned && assigned.tanggal === today
+                  ? assigned.peran_hari_ini
+                  : member.peran_hari_ini || (member.is_mandor_aktif ? 'mandor' : member.peran_normal),
+              tanggal: assigned?.tanggal || member.tanggal_ditunjuk,
+              updated_at: assigned?.updated_at,
+              updated_by: assigned?.updated_by,
+              source: assigned?.source,
+            });
+          }
+        }
+        return list;
+      })(),
     };
     res.json(dataset);
   });
@@ -1751,11 +1824,12 @@ async function startServer() {
   });
 
   app.post('/api/absensi/check-in', requireAuth(), (req: AuthedRequest, res) => {
-    const { latitude, longitude, mode_simulasi, lokasi } = req.body as {
+    const { latitude, longitude, mode_simulasi, lokasi, peran_hari_ini } = req.body as {
       latitude?: number | null;
       longitude?: number | null;
       mode_simulasi?: boolean;
       lokasi?: string;
+      peran_hari_ini?: DailyFieldRole;
     };
     const db = loadDatabase();
     const user = db.users.find((u) => u.id === req.currentUser!.id);
@@ -1796,20 +1870,21 @@ async function startServer() {
     const customLokasi = typeof lokasi === 'string' ? lokasi.trim() : '';
     const lokasiMasuk = customLokasi
       ? customLokasi
-      : useSim
-        ? `${cfg.nama_lokasi} (Simulasi)`
+      : useSim && lat !== undefined && lng !== undefined
+        ? `${cfg.nama_lokasi} (Simulasi · 0 m · ${lat.toFixed(5)}, ${lng.toFixed(5)})`
         : lat !== undefined && lng !== undefined
           ? jarakMeter !== undefined && jarakMeter <= cfg.radius_meter
-            ? `${cfg.nama_lokasi} (${lat.toFixed(5)}, ${lng.toFixed(5)})`
+            ? `${cfg.nama_lokasi} (${jarakMeter} m · ${lat.toFixed(5)}, ${lng.toFixed(5)})`
             : `${lat.toFixed(6)}, ${lng.toFixed(6)}`
           : 'Lokasi tidak tersedia (GPS nonaktif)';
 
     const { tanggal, jam, totalMinutes } = getWibNow();
+    const nowIso = new Date().toISOString();
     const existingToday = db.absensi.find(
       (a) => (a.karyawan_id === karId || a.user_id === user.id) && a.tanggal === tanggal
     );
     if (existingToday && existingToday.jam_masuk) {
-      res.status(400).json({ error: `Anda sudah melakukan Absen Masuk hari ini pada pukul ${existingToday.jam_masuk}.` });
+      res.status(400).json({ error: `Anda sudah melakukan Absen Masuk hari ini.` });
       return;
     }
 
@@ -1817,6 +1892,7 @@ async function startServer() {
     const isOnTime = totalMinutes <= batasMinutes;
     const statusMasuk = isOnTime ? ('Tepat Waktu' as const) : ('Terlambat' as const);
     const statusSimple = isOnTime ? ('Hadir' as const) : ('Terlambat' as const);
+    const selectedDailyRole = normalizeDailyFieldRole(peran_hari_ini);
 
     const record = {
       id: existingToday?.id || `abs-${crypto.randomUUID().slice(0, 8)}`,
@@ -1825,7 +1901,7 @@ async function startServer() {
       user_id: user.id,
       nama_karyawan: kar?.nama || user.nama_lengkap,
       divisi: kar?.divisi || 'Operasional Jaringan',
-      jam_masuk: jam,
+      jam_masuk: nowIso,
       lat_masuk: lat,
       lng_masuk: lng,
       jarak_masuk_meter: jarakMeter,
@@ -1834,12 +1910,40 @@ async function startServer() {
       mode_simulasi: useSim,
       status: statusSimple,
       status_masuk: statusMasuk,
-      created_at: existingToday?.created_at || new Date().toISOString(),
+      peran_hari_ini: selectedDailyRole,
+      created_at: existingToday?.created_at || nowIso,
     };
     if (existingToday) {
       Object.assign(existingToday, record);
     } else {
       db.absensi.unshift(record);
+    }
+    if (selectedDailyRole && db.rotasi_mandor) {
+      user.peran_hari_ini = selectedDailyRole;
+      if (!db.rotasi_mandor.penugasan_harian) db.rotasi_mandor.penugasan_harian = {};
+      const key = (user.email || user.id).trim().toLowerCase();
+      db.rotasi_mandor.penugasan_harian[key] = {
+        key,
+        email: user.email,
+        profile_id: user.id,
+        nama: user.nama_lengkap,
+        peran_hari_ini: selectedDailyRole,
+        tanggal,
+        updated_at: nowIso,
+        updated_by: `${user.nama_lengkap} (Absen Masuk)`,
+        source: 'self_assign',
+      };
+      db.rotasi_mandor.anggota = (db.rotasi_mandor.anggota || []).map((a) =>
+        a.email.trim().toLowerCase() === key
+          ? {
+              ...a,
+              peran_hari_ini: selectedDailyRole,
+              is_mandor_aktif: selectedDailyRole === 'mandor',
+              tanggal_ditunjuk: selectedDailyRole === 'mandor' ? tanggal : a.tanggal_ditunjuk,
+            }
+          : a
+      );
+      db.rotasi_mandor.updated_at = nowIso;
     }
     appendAuditLog(
       db,
@@ -1847,7 +1951,7 @@ async function startServer() {
       existingToday ? 'UPDATE' : 'CREATE',
       'Absensi GPS',
       record.id,
-      `Absen Masuk ${record.nama_karyawan} pukul ${jam} WIB (${statusSimple}${jarakMeter !== undefined ? `, jarak ${jarakMeter}m` : ' [Tanpa GPS]'}${useSim ? ' [Simulasi]' : ''})`
+      `Absen Masuk ${record.nama_karyawan} pukul ${jam} WIB (${statusSimple}${selectedDailyRole ? `, tugas: ${DAILY_FIELD_ROLE_LABELS[selectedDailyRole]}` : ''}${jarakMeter !== undefined ? `, jarak ${jarakMeter}m` : ' [Tanpa GPS]'}${useSim ? ' [Simulasi]' : ''})`
     );
     saveDatabase(db);
     res.status(201).json(record);
@@ -1869,6 +1973,7 @@ async function startServer() {
     const karId = ensureLinkedKaryawan(db, user);
     const cfg = db.pengaturan_absensi;
     const { tanggal, jam } = getWibNow();
+    const nowIso = new Date().toISOString();
 
     const record = db.absensi.find(
       (a) => (a.karyawan_id === karId || a.user_id === user.id) && a.tanggal === tanggal
@@ -1878,7 +1983,7 @@ async function startServer() {
       return;
     }
     if (record.jam_pulang) {
-      res.status(400).json({ error: `Anda sudah melakukan Absen Pulang hari ini pada pukul ${record.jam_pulang}.` });
+      res.status(400).json({ error: `Anda sudah melakukan Absen Pulang hari ini.` });
       return;
     }
 
@@ -1911,15 +2016,15 @@ async function startServer() {
     const customLokasi = typeof lokasi === 'string' ? lokasi.trim() : '';
     const lokasiPulang = customLokasi
       ? customLokasi
-      : useSim
-        ? `${cfg.nama_lokasi} (Simulasi)`
+      : useSim && lat !== undefined && lng !== undefined
+        ? `${cfg.nama_lokasi} (Simulasi · 0 m · ${lat.toFixed(5)}, ${lng.toFixed(5)})`
         : lat !== undefined && lng !== undefined
           ? jarakMeter !== undefined && jarakMeter <= cfg.radius_meter
-            ? `${cfg.nama_lokasi} (${lat.toFixed(5)}, ${lng.toFixed(5)})`
+            ? `${cfg.nama_lokasi} (${jarakMeter} m · ${lat.toFixed(5)}, ${lng.toFixed(5)})`
             : `${lat.toFixed(6)}, ${lng.toFixed(6)}`
           : 'Lokasi tidak tersedia (GPS nonaktif)';
 
-    record.jam_pulang = jam;
+    record.jam_pulang = nowIso;
     record.lat_pulang = lat;
     record.lng_pulang = lng;
     record.jarak_pulang_meter = jarakMeter;
@@ -2046,6 +2151,129 @@ async function startServer() {
     );
     saveDatabase(db);
     res.json(existing);
+  });
+
+  app.post('/api/penugasan-harian', requireAuth(), (req: AuthedRequest, res) => {
+    const body = (req.body || {}) as {
+      email?: string;
+      profile_id?: string;
+      anggota_id?: string;
+      nama?: string;
+      peran_hari_ini?: string;
+      mode?: 'assign' | 'self_assign';
+      catatan?: string;
+    };
+    const nextRole = normalizeDailyFieldRole(body.peran_hari_ini);
+    if (!nextRole) {
+      res.status(400).json({ error: 'Peran harian tidak valid.' });
+      return;
+    }
+    const current = req.currentUser!;
+    const mode = body.mode === 'self_assign' ? 'self_assign' : 'assign';
+    const db = loadDatabase();
+    if (!db.rotasi_mandor.penugasan_harian) db.rotasi_mandor.penugasan_harian = {};
+    const selfEmailKey = (current.email || current.id).trim().toLowerCase();
+    const isActiveDailyMandor =
+      db.rotasi_mandor.penugasan_harian[selfEmailKey]?.peran_hari_ini === 'mandor' ||
+      (db.rotasi_mandor.anggota || []).some(
+        (a) =>
+          (a.is_mandor_aktif || a.peran_hari_ini === 'mandor') &&
+          a.email.trim().toLowerCase() === selfEmailKey
+      );
+    const isManager =
+      current.role === 'kepala_mandor' ||
+      current.role === 'admin_kantor' ||
+      current.role === 'direktur_utama' ||
+      current.role === 'mandor' ||
+      isActiveDailyMandor;
+    if (mode === 'assign' && !isManager) {
+      res.status(403).json({
+        error: 'Hanya Kepala Mandor, Admin Kantor, atau Direktur Utama yang dapat mengatur penugasan harian.',
+      });
+      return;
+    }
+
+    const targetEmail = String(mode === 'self_assign' ? current.email : body.email || '').trim();
+    const targetProfileId = String(mode === 'self_assign' ? current.id : body.profile_id || '').trim();
+    const targetAnggotaId = String(body.anggota_id || '').trim();
+    const targetNama = String(
+      mode === 'self_assign' ? current.nama_lengkap : body.nama || targetEmail || 'Pekerja Lapangan'
+    ).trim();
+    const key = (targetEmail || targetProfileId || targetNama).trim().toLowerCase();
+    const { tanggal: today } = getWibNow();
+    const now = new Date().toISOString();
+
+    const prevEntry = db.rotasi_mandor.penugasan_harian[key];
+    const source: PenugasanHarianEntry['source'] =
+      mode === 'self_assign'
+        ? 'self_assign'
+        : current.role === 'kepala_mandor'
+          ? 'kepala_mandor'
+          : current.role === 'admin_kantor'
+            ? 'admin_kantor'
+            : current.role === 'mandor'
+              ? 'mandor'
+              : 'direktur_utama';
+
+    const entry: PenugasanHarianEntry = {
+      key,
+      email: targetEmail || key,
+      profile_id: targetProfileId || prevEntry?.profile_id,
+      anggota_id: targetAnggotaId || prevEntry?.anggota_id,
+      nama: targetNama,
+      peran_hari_ini: nextRole,
+      tanggal: today,
+      updated_at: now,
+      updated_by: `${current.nama_lengkap} (${mode === 'self_assign' ? 'Self-Assign' : ROLE_LABELS[current.role]})`,
+      source,
+    };
+    db.rotasi_mandor.penugasan_harian[key] = entry;
+    db.rotasi_mandor.anggota = (db.rotasi_mandor.anggota || []).map((a) => {
+      const aKey = (a.email || a.nama).trim().toLowerCase();
+      const matched =
+        (Boolean(targetAnggotaId) && a.id === targetAnggotaId) ||
+        aKey === key ||
+        a.nama.trim().toLowerCase() === targetNama.toLowerCase();
+      if (!matched) return a;
+      entry.anggota_id = a.id;
+      return {
+        ...a,
+        peran_hari_ini: nextRole,
+        is_mandor_aktif: nextRole === 'mandor',
+        tanggal_ditunjuk: nextRole === 'mandor' ? today : a.tanggal_ditunjuk,
+      };
+    });
+    const matchedUser = db.users.find(
+      (u) =>
+        (Boolean(targetProfileId) && u.id === targetProfileId) ||
+        (Boolean(targetEmail) && u.email.trim().toLowerCase() === targetEmail.toLowerCase())
+    );
+    if (matchedUser) {
+      matchedUser.peran_hari_ini = nextRole;
+    }
+    db.rotasi_mandor.riwayat.unshift({
+      id: `rot-${crypto.randomUUID().slice(0, 8)}`,
+      tanggal: today,
+      nama_tim: db.rotasi_mandor.nama_tim,
+      mandor_baru_nama: `${targetNama} → ${DAILY_FIELD_ROLE_LABELS[nextRole]}`,
+      mandor_sebelumnya_nama: prevEntry
+        ? DAILY_FIELD_ROLE_LABELS[prevEntry.peran_hari_ini]
+        : 'Tugas Awal',
+      ditunjuk_oleh: entry.updated_by,
+      catatan: String(body.catatan || '').trim() || `Penugasan harian diubah menjadi ${DAILY_FIELD_ROLE_LABELS[nextRole]}`,
+      created_at: now,
+    });
+    db.rotasi_mandor.updated_at = now;
+    appendAuditLog(
+      db,
+      current,
+      'UPDATE',
+      'Rotasi Peran Harian',
+      entry.profile_id || entry.anggota_id || key,
+      `${targetNama} ditetapkan sebagai ${DAILY_FIELD_ROLE_LABELS[nextRole]}`
+    );
+    saveDatabase(db);
+    res.json({ entry, rotasi_mandor: db.rotasi_mandor });
   });
 
   // Vite / Static Frontend

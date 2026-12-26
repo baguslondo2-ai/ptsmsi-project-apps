@@ -56,16 +56,20 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { buildFleetAlerts } from './utils/fleetMaintenance';
 import { showOsNotification } from './utils/pushNotifications';
 import {
+  DAILY_FIELD_ROLE_LABELS,
   DEFAULT_ROLE_PERMISSIONS,
   isDirectorRole,
+  isFieldWorkerRole,
   isFleetAlertRecipient,
   isFullAccessRole,
+  normalizeDailyFieldRole,
   normalizeRole,
   type AppDataset,
   type ModuleId,
   type UserProfile,
   type UserRole,
 } from './types';
+import { resolveEffectiveDailyRole } from './utils/dailyRole';
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard & Laporan', shortLabel: 'Dashboard', icon: LayoutDashboard },
@@ -130,11 +134,60 @@ export default function App() {
     return () => window.removeEventListener('gmp-quota-exceeded', handleQuotaExceeded);
   }, []);
 
+  const dailyRoleState = useMemo(() => {
+    if (!user || !isFieldWorkerRole(user.role)) return null;
+    return resolveEffectiveDailyRole(user, data?.rotasi_mandor, data?.pekerja_lapangan);
+  }, [user, data?.rotasi_mandor, data?.pekerja_lapangan]);
+
+  const effectiveDailyRole = dailyRoleState?.role;
+  const prevDailyRoleRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!user || !isFieldWorkerRole(user.role) || !effectiveDailyRole) {
+      prevDailyRoleRef.current = null;
+      return;
+    }
+    if (prevDailyRoleRef.current && prevDailyRoleRef.current !== effectiveDailyRole) {
+      showToast(
+        `Peran tugas hari ini diperbarui menjadi ${DAILY_FIELD_ROLE_LABELS[effectiveDailyRole]}.`,
+        'success'
+      );
+    }
+    prevDailyRoleRef.current = effectiveDailyRole;
+  }, [user, effectiveDailyRole, showToast]);
+
   const allowedNavItems = useMemo(() => {
     if (!user) return [];
     if (isFullAccessRole(user.role)) {
       return NAV_ITEMS.filter((item) => item.id !== 'dashboard_karyawan');
     }
+    // Pekerja lapangan: fitur dasar Absensi, Uang Makan & Gaji Bulanan selalu aktif,
+    // sementara tab tambahan mengikuti field peran_hari_ini secara dinamis & real-time.
+    if (isFieldWorkerRole(user.role)) {
+      const activeRole = effectiveDailyRole || user.role;
+      const baseItem = NAV_ITEMS.find((i) => i.id === 'dashboard_karyawan');
+      const items: NavItem[] = baseItem
+        ? [{ ...baseItem, label: 'Absensi, Makan & Gaji', shortLabel: 'Absen' }]
+        : [];
+      if (activeRole === 'mandor') {
+        const timItem = NAV_ITEMS.find((i) => i.id === 'rotasi_mandor');
+        const lapItem = NAV_ITEMS.find((i) => i.id === 'laporan_laden');
+        if (timItem) items.push({ ...timItem, label: 'Kelola Tim (8 Orang)', shortLabel: 'Tim 8 Org' });
+        if (lapItem) items.push({ ...lapItem, label: 'Laporan Mandor', shortLabel: 'Laporan' });
+      } else if (activeRole === 'laden') {
+        const lapItem = NAV_ITEMS.find((i) => i.id === 'laporan_laden');
+        if (lapItem) {
+          items.push({ ...lapItem, label: 'Laporan Progres Proyek', shortLabel: 'Progres' });
+        }
+      } else if (activeRole === 'driver') {
+        const drvItem = NAV_ITEMS.find((i) => i.id === 'driver_armada');
+        if (drvItem) {
+          items.push({ ...drvItem, label: 'Armada & Oli/Ban/Crane', shortLabel: 'Armada' });
+        }
+      }
+      return items;
+    }
+
     const allowed = rolePermissions[user.role] || DEFAULT_ROLE_PERMISSIONS[user.role];
     return NAV_ITEMS.filter(
       (item) =>
@@ -143,7 +196,7 @@ export default function App() {
         (allowed.includes(item.id) ||
           (isDirectorRole(user.role) && item.id === 'absensi_karyawan'))
     );
-  }, [user, rolePermissions]);
+  }, [user, rolePermissions, effectiveDailyRole]);
 
   useEffect(() => {
     if (!user || allowedNavItems.length === 0) return;
@@ -193,12 +246,10 @@ export default function App() {
       setUser(safeUser);
       if (isFullAccessRole(safeRole)) {
         setActiveModule('dashboard');
-      } else if (safeRole === 'driver') {
-        setActiveModule('driver_armada');
-      } else if (safeRole === 'laden') {
-        setActiveModule('laporan_laden');
-      } else if (safeRole === 'karyawan_lapangan') {
+      } else if (isFieldWorkerRole(safeRole)) {
         setActiveModule('dashboard_karyawan');
+      } else if (safeRole === 'kepala_mandor') {
+        setActiveModule('rotasi_mandor');
       } else {
         const allowed = (
           effectivePermissions[safeRole] || DEFAULT_ROLE_PERMISSIONS[safeRole]
@@ -326,6 +377,8 @@ export default function App() {
                     nama_lengkap: String(liveProfile.nama_lengkap || prev.nama_lengkap),
                     role: normalizeRole(liveProfile.role || prev.role),
                     jabatan: String(liveProfile.jabatan || prev.jabatan),
+                    peran_hari_ini:
+                      normalizeDailyFieldRole(liveProfile.peran_hari_ini) || prev.peran_hari_ini,
                     status_akun: 'Aktif',
                   }
                 : prev
@@ -485,6 +538,7 @@ export default function App() {
           onSelectModule={handleSelectModule}
           onSyncData={() => fetchData(token)}
           onLogout={handleLogout}
+          dailyRole={effectiveDailyRole}
         />
 
         {/* Main Content Area: FeatureHeader langsung menempel di paling atas halaman */}
@@ -516,6 +570,9 @@ export default function App() {
                   data={data}
                   user={user}
                   onNavigate={handleSelectModule}
+                  token={token}
+                  onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
                 />
               )}
               {activeModule === 'proyek' && (
@@ -584,6 +641,7 @@ export default function App() {
                   user={user}
                   onRefresh={() => fetchData(token)}
                   onNotify={showToast}
+                  effectiveDailyRole={effectiveDailyRole}
                 />
               )}
               {activeModule === 'laporan_laden' && (
@@ -642,6 +700,9 @@ export default function App() {
                   user={user}
                   onRefresh={() => fetchData(token)}
                   onUserUpdated={(updated) => setUser(updated)}
+                  effectiveDailyRole={effectiveDailyRole}
+                  dailyRoleEntry={dailyRoleState?.entry}
+                  onNavigate={handleSelectModule}
                 />
               )}
               {activeModule === 'kelola_pengguna' && isFullAccessRole(user.role) && (

@@ -13,7 +13,14 @@ import {
   X,
 } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
-import { ROLE_LABELS, type ModuleId, type UserProfile } from '../types';
+import {
+  DAILY_FIELD_ROLE_LABELS,
+  ROLE_LABELS,
+  isFieldWorkerRole,
+  type DailyFieldRole,
+  type ModuleId,
+  type UserProfile,
+} from '../types';
 import { CompanyLogo } from './CompanyLogo';
 
 export interface NavItem {
@@ -32,6 +39,7 @@ interface AppNavbarProps {
   onSelectModule: (id: ModuleId) => void;
   onSyncData: () => void;
   onLogout: () => void;
+  dailyRole?: DailyFieldRole;
 }
 
 interface MobileBarSlot {
@@ -52,6 +60,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   onSelectModule,
   onSyncData,
   onLogout,
+  dailyRole,
 }) => {
   const { isDark } = useTheme();
   const [capsuleOpen, setCapsuleOpen] = useState(false);
@@ -341,7 +350,9 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                   PT SMSI
                 </p>
                 <p className={`text-[10px] font-medium leading-tight truncate ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                  {ROLE_LABELS[user.role]}
+                  {isFieldWorkerRole(user.role) && dailyRole
+                    ? `Tugas: ${DAILY_FIELD_ROLE_LABELS[dailyRole]}`
+                    : ROLE_LABELS[user.role]}
                 </p>
               </div>
             </button>
@@ -629,7 +640,9 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
               <div className="neu-inset p-4 space-y-1.5 text-xs">
                 <p className="text-sm font-extrabold text-[#F8FAFC]">{user.nama_lengkap}</p>
                 <p className="font-bold text-[#F8FAFC]">
-                  {ROLE_LABELS[user.role]} · {user.jabatan}
+                  {isFieldWorkerRole(user.role) && dailyRole
+                    ? `Peran Hari Ini: ${DAILY_FIELD_ROLE_LABELS[dailyRole]}`
+                    : `${ROLE_LABELS[user.role]} · ${user.jabatan}`}
                 </p>
                 <p className="text-[#94A3B8]">{user.email}</p>
                 <p className="text-[11px] font-semibold text-[#22C55E]">

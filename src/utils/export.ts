@@ -1,7 +1,7 @@
 import { jsPDF } from 'jspdf';
 import * as XLSX from 'xlsx';
 import type { AppDataset } from '../types';
-import { formatRupiah, NAMA_BULAN } from './format';
+import { formatJamWib, formatRupiah, NAMA_BULAN } from './format';
 
 export function exportLaporanBulananExcel(
   data: AppDataset,
@@ -288,8 +288,8 @@ export function exportLaporanGabunganDivisiExcel(data: AppDataset) {
   const absRows = (data.absensi || []).slice(0, 100).map((a) => ({
     Tanggal: a.tanggal,
     Karyawan: a.nama_karyawan,
-    Masuk: a.jam_masuk || '-',
-    Pulang: a.jam_pulang || '-',
+    Masuk: a.jam_masuk ? `${formatJamWib(a.jam_masuk)} WIB` : '-',
+    Pulang: a.jam_pulang ? `${formatJamWib(a.jam_pulang)} WIB` : '-',
     Status: a.status_masuk || a.status || '-',
     Lokasi: a.lokasi_masuk || a.lokasi || '-',
   }));

@@ -10,10 +10,12 @@ import { apiFetch } from '../../lib/api';
 import {
   isFullAccessRole,
   type AppDataset,
+  type DailyFieldRole,
   type UserProfile,
 } from '../../types';
 import { formatTanggal } from '../../utils/format';
 import { FeatureHeader } from '../FeatureHeader';
+import { PenugasanHarianPanel } from '../PenugasanHarianPanel';
 
 interface RotasiMandorModuleProps {
   token: string;
@@ -21,6 +23,7 @@ interface RotasiMandorModuleProps {
   data: AppDataset;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, type?: 'success' | 'error') => void;
+  effectiveDailyRole?: DailyFieldRole;
 }
 
 export const RotasiMandorModule: React.FC<RotasiMandorModuleProps> = ({
@@ -29,6 +32,7 @@ export const RotasiMandorModule: React.FC<RotasiMandorModuleProps> = ({
   data,
   onRefresh,
   onNotify,
+  effectiveDailyRole,
 }) => {
   const rotasi = data.rotasi_mandor;
   const anggota = useMemo(() => rotasi?.anggota || [], [rotasi?.anggota]);
@@ -37,7 +41,10 @@ export const RotasiMandorModule: React.FC<RotasiMandorModuleProps> = ({
   const [savingId, setSavingId] = useState<string | null>(null);
 
   const canRotate =
-    isFullAccessRole(user.role) || user.role === 'kepala_mandor';
+    isFullAccessRole(user.role) ||
+    user.role === 'kepala_mandor' ||
+    user.role === 'mandor' ||
+    effectiveDailyRole === 'mandor';
 
   const activeMandor = anggota.find((a) => a.is_mandor_aktif) || null;
 
@@ -64,10 +71,20 @@ export const RotasiMandorModule: React.FC<RotasiMandorModuleProps> = ({
   return (
     <div className="space-y-6">
       <FeatureHeader
-        title="Rotasi Dinamis Mandor (8 Anggota)"
-        subtitle="Sistem pergantian otomatis hak akses peran Mandor harian untuk 1 dari 8 anggota tim lapangan"
+        title="Penugasan Harian & Rotasi Tim (8 Anggota)"
+        subtitle="Atur peran harian pekerja lapangan (Mandor, Laden, Driver, Karyawan Lapangan) secara real-time dengan 1 akun tetap"
         icon={RefreshCcw}
         user={user}
+      />
+
+      {/* A. Panel Penugasan Harian Tim Lapangan (Real-Time Dropdown) */}
+      <PenugasanHarianPanel
+        token={token}
+        user={user}
+        data={data}
+        onRefresh={onRefresh}
+        onNotify={onNotify}
+        effectiveDailyRole={effectiveDailyRole}
       />
 
       {/* Highlight Mandor Aktif Hari Ini */}

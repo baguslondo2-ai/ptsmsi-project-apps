@@ -36,6 +36,29 @@ export function formatWaktu(dateStr?: string): string {
   }).format(d);
 }
 
+export function formatJamWib(raw?: string | null): string {
+  if (!raw) return '-';
+  const trimmed = String(raw).trim();
+  if (!trimmed || trimmed === '-') return '-';
+  if (/^\d{2}:\d{2}(:\d{2})?$/.test(trimmed)) {
+    return trimmed;
+  }
+  const d = new Date(trimmed);
+  if (Number.isNaN(d.getTime())) return trimmed;
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Jakarta',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const map: Record<string, string> = {};
+  for (const p of parts) map[p.type] = p.value;
+  const hour = map.hour === '24' ? '00' : map.hour;
+  if (!hour || !map.minute || !map.second) return trimmed;
+  return `${hour}:${map.minute}:${map.second}`;
+}
+
 export const NAMA_BULAN = [
   'Januari',
   'Februari',

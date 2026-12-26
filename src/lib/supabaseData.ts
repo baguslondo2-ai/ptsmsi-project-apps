@@ -1,10 +1,13 @@
 import {
   ALL_ROLES,
+  DAILY_FIELD_ROLE_LABELS,
   DEFAULT_ROLE_PERMISSIONS,
   OPERATIONAL_MODULES,
   OPERATIONAL_ROLES,
   ROLE_LABELS,
+  isFieldWorkerRole,
   isFullAccessRole,
+  normalizeDailyFieldRole,
   normalizeRole,
   type AbsensiRecord,
   type AppDataset,
@@ -13,6 +16,8 @@ import {
   type AuditAction,
   type AuditLog,
   type CraneCondition,
+  type DailyFieldRole,
+  type FieldWorkerAssignment,
   type InventarisFasilitas,
   type Karyawan,
   type KategoriPengeluaran,
@@ -28,6 +33,7 @@ import {
   type PengajuanAlat,
   type PengaturanAbsensi,
   type Pengeluaran,
+  type PenugasanHarianEntry,
   type Piutang,
   type Proyek,
   type Rekening,
@@ -45,6 +51,7 @@ import {
   createInitialRotasiMandor,
 } from '../utils/divisionSeeds';
 import { buildFleetAlerts, createDefault12FleetUnits } from '../utils/fleetMaintenance';
+import { formatJamWib } from '../utils/format';
 import { calculateHaversineDistanceMeters } from '../utils/geofencing';
 import { loadCloudDoc, saveCloudDoc } from './cloudModuleStore';
 import { isSupabaseConfigured, supabase } from './supabase';
@@ -319,6 +326,7 @@ function mapProfileRow(row: Record<string, unknown>): UserProfile {
     status_akun: normalizeAccountStatus(row.status_akun),
     karyawan_id: row.karyawan_id ? String(row.karyawan_id) : undefined,
     foto_profil_url: row.foto_profil_url ? String(row.foto_profil_url) : undefined,
+    peran_hari_ini: normalizeDailyFieldRole(row.peran_hari_ini),
     password_plain: row.password_plain ? String(row.password_plain) : undefined,
     created_at: String(row.created_at || new Date().toISOString()),
   };
@@ -1223,6 +1231,66 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     (b.created_at || '').localeCompare(a.created_at || '')
   );
 
+  // Susun daftar pekerja lapangan (Mandor, Laden, Driver, Karyawan Lapangan) untuk Panel Rotasi Harian
+  const canViewAllWorkers =
+    fullAccess || role === 'kepala_mandor' || role === 'direktur_teknik' || role === 'mandor';
+  const penugasanMap = rotasiMandorState.penugasan_harian || {};
+  const pekerjaLapangan: FieldWorkerAssignment[] = [];
+  const seenWorkerEmails = new Set<string>();
+  const { tanggal: todayWib } = getWibNow();
+  for (const prof of profileMap.values()) {
+    if (prof.status_akun !== 'Aktif') continue;
+    if (!isFieldWorkerRole(prof.role)) continue;
+    if (!canViewAllWorkers && prof.id !== currentUser.id) continue;
+    const emailKey = (prof.email || prof.id).trim().toLowerCase();
+    seenWorkerEmails.add(emailKey);
+    const assigned = penugasanMap[emailKey];
+    const effectiveRole: DailyFieldRole =
+      assigned && assigned.tanggal === todayWib
+        ? assigned.peran_hari_ini
+        : prof.peran_hari_ini || prof.role;
+    pekerjaLapangan.push({
+      key: emailKey,
+      profile_id: prof.id,
+      nama: prof.nama_lengkap,
+      email: prof.email,
+      keahlian: prof.jabatan || DAILY_FIELD_ROLE_LABELS[prof.role],
+      base_role: prof.role,
+      peran_hari_ini: effectiveRole,
+      tanggal: assigned?.tanggal,
+      updated_at: assigned?.updated_at,
+      updated_by: assigned?.updated_by,
+      source: assigned?.source,
+    });
+  }
+  if (canViewAllWorkers) {
+    for (const member of rotasiMandorState.anggota || []) {
+      const emailKey = (member.email || member.nama).trim().toLowerCase();
+      if (seenWorkerEmails.has(emailKey)) continue;
+      seenWorkerEmails.add(emailKey);
+      const assigned = penugasanMap[emailKey];
+      const memberRole: DailyFieldRole =
+        assigned && assigned.tanggal === todayWib
+          ? assigned.peran_hari_ini
+          : member.peran_hari_ini || (member.is_mandor_aktif ? 'mandor' : member.peran_normal);
+      pekerjaLapangan.push({
+        key: emailKey,
+        profile_id: member.profile_id,
+        anggota_id: member.id,
+        nama: member.nama,
+        email: member.email,
+        keahlian: member.keahlian,
+        no_hp: member.no_hp,
+        base_role: member.peran_normal,
+        peran_hari_ini: memberRole,
+        tanggal: assigned?.tanggal || member.tanggal_ditunjuk,
+        updated_at: assigned?.updated_at,
+        updated_by: assigned?.updated_by,
+        source: assigned?.source,
+      });
+    }
+  }
+
   return {
     rekening: isEmployeeScopedOnly ? [] : rekeningList,
     arus_kas: canView('dashboard') || canView('arus_kas') ? arusKasList : [],
@@ -1269,6 +1337,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     rotasi_mandor: rotasiMandorState,
     laporan_laden: laporanLadenList,
     notifikasi: finalNotifikasi,
+    pekerja_lapangan: pekerjaLapangan,
   };
 }
 
@@ -2637,15 +2706,16 @@ export async function handleSupabaseRequest<T>(
     const customLokasi = typeof body.lokasi === 'string' ? body.lokasi.trim() : '';
     const lokasiMasukLabel = customLokasi
       ? customLokasi
-      : useSim
-        ? `${cfg.nama_lokasi} (Simulasi)`
+      : useSim && lat !== null && lng !== null
+        ? `${cfg.nama_lokasi} (Simulasi · 0 m · ${lat.toFixed(5)}, ${lng.toFixed(5)})`
         : lat !== null && lng !== null
           ? jarakMeter !== null && jarakMeter <= cfg.radius_meter
-            ? `${cfg.nama_lokasi} (${lat.toFixed(5)}, ${lng.toFixed(5)})`
+            ? `${cfg.nama_lokasi} (${jarakMeter} m · ${lat.toFixed(5)}, ${lng.toFixed(5)})`
             : `${lat.toFixed(6)}, ${lng.toFixed(6)}`
           : 'Lokasi tidak tersedia (GPS nonaktif)';
 
     const { tanggal, jam, totalMinutes } = getWibNow();
+    const nowIso = new Date().toISOString();
     const userUuid = toNullableUuid(currentUser.id);
     const absTable = await resolveTable(['absensi', 'absensi_karyawan']);
     const { data: todayRows } = await sb
@@ -2662,7 +2732,7 @@ export async function handleSupabaseRequest<T>(
 
     if (existingToday?.jam_masuk) {
       throw new Error(
-        `Anda sudah melakukan Absen Masuk hari ini pada pukul ${String(existingToday.jam_masuk)}.`
+        `Anda sudah melakukan Absen Masuk hari ini pada pukul ${formatJamWib(String(existingToday.jam_masuk))} WIB.`
       );
     }
 
@@ -2678,7 +2748,7 @@ export async function handleSupabaseRequest<T>(
       user_id: userUuid,
       nama_karyawan: displayName,
       divisi: displayDivisi,
-      jam_masuk: jam,
+      jam_masuk: nowIso,
       lokasi_masuk: lokasiMasukLabel,
       lokasi: lokasiMasukLabel,
       mode_simulasi: useSim,
@@ -2698,8 +2768,72 @@ export async function handleSupabaseRequest<T>(
       : await safeInsertRow(['absensi', 'absensi_karyawan'], {
           id: newUuid(),
           ...rowPayload,
-          created_at: new Date().toISOString(),
+          created_at: nowIso,
         });
+
+    // Sinkronisasi peran_hari_ini jika pekerja memilih tugas cepat saat Absen Masuk (self-assign)
+    const selectedDailyRole = normalizeDailyFieldRole(body.peran_hari_ini);
+    if (selectedDailyRole) {
+      try {
+        const state = await loadCloudDoc<RotasiMandorState>('rotasi_mandor', createInitialRotasiMandor);
+        const emailKey = (currentUser.email || currentUser.id).trim().toLowerCase();
+        if (!state.penugasan_harian) state.penugasan_harian = {};
+        const prevEntry = state.penugasan_harian[emailKey];
+        const entry: PenugasanHarianEntry = {
+          key: emailKey,
+          email: currentUser.email,
+          profile_id: currentUser.id,
+          nama: displayName,
+          peran_hari_ini: selectedDailyRole,
+          tanggal,
+          updated_at: nowIso,
+          updated_by: `${displayName} (Absen Masuk)`,
+          source: 'self_assign',
+        };
+        state.penugasan_harian[emailKey] = entry;
+        state.anggota = (state.anggota || []).map((a) => {
+          const isMatch =
+            (Boolean(a.profile_id) && a.profile_id === currentUser.id) ||
+            a.email.trim().toLowerCase() === emailKey ||
+            a.nama.trim().toLowerCase() === displayName.trim().toLowerCase();
+          if (!isMatch) return a;
+          entry.anggota_id = a.id;
+          return {
+            ...a,
+            peran_hari_ini: selectedDailyRole,
+            is_mandor_aktif: selectedDailyRole === 'mandor',
+            tanggal_ditunjuk: selectedDailyRole === 'mandor' ? tanggal : a.tanggal_ditunjuk,
+          };
+        });
+        if (!prevEntry || prevEntry.peran_hari_ini !== selectedDailyRole || prevEntry.tanggal !== tanggal) {
+          state.riwayat.unshift({
+            id: `rot-${newUuid().slice(0, 8)}`,
+            tanggal,
+            nama_tim: state.nama_tim,
+            mandor_baru_nama: `${displayName} → ${DAILY_FIELD_ROLE_LABELS[selectedDailyRole]}`,
+            mandor_sebelumnya_nama: prevEntry
+              ? DAILY_FIELD_ROLE_LABELS[prevEntry.peran_hari_ini]
+              : 'Belum Ditugaskan',
+            ditunjuk_oleh: `${displayName} (Self-Assign Absen Masuk)`,
+            catatan: 'Pilihan tugas cepat saat melakukan Absen Masuk lapangan',
+            created_at: nowIso,
+          });
+        }
+        state.updated_at = nowIso;
+        await saveCloudDoc('rotasi_mandor', state);
+        if (isUuid(currentUser.id)) {
+          try {
+            await safeUpdateRow(['profiles'], 'id', currentUser.id, {
+              peran_hari_ini: selectedDailyRole,
+            });
+          } catch {
+            // Kolom opsional peran_hari_ini pada tabel profiles mungkin belum dimigrasi
+          }
+        }
+      } catch {
+        // Jangan menggagalkan penyimpanan absensi jika sinkronisasi peran harian mengalami kendala
+      }
+    }
 
     try {
       await insertAuditLog(
@@ -2707,7 +2841,7 @@ export async function handleSupabaseRequest<T>(
         existingToday?.id ? 'UPDATE' : 'CREATE',
         'Absensi GPS',
         String(saved.id),
-        `Absen Masuk ${displayName} pukul ${jam} WIB (${statusSimple}${jarakMeter !== null ? `, jarak ${jarakMeter}m` : ' [Tanpa GPS]'}${useSim ? ' [Simulasi]' : ''})`
+        `Absen Masuk ${displayName} pukul ${jam} WIB (${statusSimple}${selectedDailyRole ? `, tugas: ${DAILY_FIELD_ROLE_LABELS[selectedDailyRole]}` : ''}${jarakMeter !== null ? `, jarak ${jarakMeter}m` : ' [Tanpa GPS]'}${useSim ? ' [Simulasi]' : ''})`
       );
     } catch {
       // Jangan menggagalkan penyimpanan absensi hanya karena log audit gagal
@@ -2721,7 +2855,7 @@ export async function handleSupabaseRequest<T>(
       user_id: userUuid || undefined,
       nama_karyawan: displayName,
       divisi: displayDivisi,
-      jam_masuk: String(saved.jam_masuk || jam),
+      jam_masuk: String(saved.jam_masuk || nowIso),
       status: statusSimple,
       status_masuk: statusMasuk,
       lokasi_masuk: String(saved.lokasi_masuk || lokasiMasukLabel),
@@ -2731,7 +2865,8 @@ export async function handleSupabaseRequest<T>(
           ? Number(saved.jarak_masuk_meter)
           : jarakMeter ?? undefined,
       mode_simulasi: useSim,
-      created_at: String(saved.created_at || new Date().toISOString()),
+      peran_hari_ini: selectedDailyRole,
+      created_at: String(saved.created_at || nowIso),
     } as T;
   }
 
@@ -2760,6 +2895,7 @@ export async function handleSupabaseRequest<T>(
       : DEFAULT_PENGATURAN_ABSENSI;
 
     const { tanggal, jam } = getWibNow();
+    const nowIso = new Date().toISOString();
     const userUuid = toNullableUuid(currentUser.id);
     const absTable = await resolveTable(['absensi', 'absensi_karyawan']);
     const { data: todayRows } = await sb
@@ -2779,7 +2915,7 @@ export async function handleSupabaseRequest<T>(
     }
     if (existingToday.jam_pulang) {
       throw new Error(
-        `Anda sudah melakukan Absen Pulang hari ini pada pukul ${String(existingToday.jam_pulang)}.`
+        `Anda sudah melakukan Absen Pulang hari ini pada pukul ${formatJamWib(String(existingToday.jam_pulang))} WIB.`
       );
     }
 
@@ -2815,16 +2951,16 @@ export async function handleSupabaseRequest<T>(
     const customLokasi = typeof body.lokasi === 'string' ? body.lokasi.trim() : '';
     const lokasiPulangLabel = customLokasi
       ? customLokasi
-      : useSim
-        ? `${cfg.nama_lokasi} (Simulasi)`
+      : useSim && lat !== null && lng !== null
+        ? `${cfg.nama_lokasi} (Simulasi · 0 m · ${lat.toFixed(5)}, ${lng.toFixed(5)})`
         : lat !== null && lng !== null
           ? jarakMeter !== null && jarakMeter <= cfg.radius_meter
-            ? `${cfg.nama_lokasi} (${lat.toFixed(5)}, ${lng.toFixed(5)})`
+            ? `${cfg.nama_lokasi} (${jarakMeter} m · ${lat.toFixed(5)}, ${lng.toFixed(5)})`
             : `${lat.toFixed(6)}, ${lng.toFixed(6)}`
           : 'Lokasi tidak tersedia (GPS nonaktif)';
 
     const updatePayload: Record<string, unknown> = {
-      jam_pulang: jam,
+      jam_pulang: nowIso,
       lokasi_pulang: lokasiPulangLabel,
     };
     if (lat !== null && lng !== null) {
@@ -2863,7 +2999,7 @@ export async function handleSupabaseRequest<T>(
       nama_karyawan: displayName,
       divisi: displayDivisi,
       jam_masuk: String(updated.jam_masuk || existingToday.jam_masuk),
-      jam_pulang: String(updated.jam_pulang || jam),
+      jam_pulang: String(updated.jam_pulang || nowIso),
       lokasi_pulang: String(updated.lokasi_pulang || lokasiPulangLabel),
       jarak_pulang_meter:
         updated.jarak_pulang_meter !== null && updated.jarak_pulang_meter !== undefined
@@ -2871,7 +3007,7 @@ export async function handleSupabaseRequest<T>(
           : jarakMeter ?? undefined,
       status: String(updated.status || existingToday.status || (existingToday.status_masuk === 'Tepat Waktu' ? 'Hadir' : existingToday.status_masuk || 'Hadir')),
       status_masuk: String(updated.status_masuk || existingToday.status_masuk || 'Tepat Waktu'),
-      created_at: String(updated.created_at || existingToday.created_at || new Date().toISOString()),
+      created_at: String(updated.created_at || existingToday.created_at || nowIso),
     } as T;
   }
 
@@ -3206,8 +3342,50 @@ export async function handleSupabaseRequest<T>(
     state.anggota = state.anggota.map((a) => ({
       ...a,
       is_mandor_aktif: a.id === nextMandor.id,
+      peran_hari_ini:
+        a.id === nextMandor.id
+          ? 'mandor'
+          : a.id === prevMandor?.id
+            ? a.peran_normal
+            : a.peran_hari_ini || a.peran_normal,
       tanggal_ditunjuk: a.id === nextMandor.id ? today : a.tanggal_ditunjuk,
     }));
+
+    if (!state.penugasan_harian) state.penugasan_harian = {};
+    const nowSource: PenugasanHarianEntry['source'] =
+      currentUser.role === 'kepala_mandor'
+        ? 'kepala_mandor'
+        : currentUser.role === 'admin_kantor'
+          ? 'admin_kantor'
+          : 'direktur_utama';
+    const nextEmailKey = (nextMandor.email || nextMandor.nama).trim().toLowerCase();
+    state.penugasan_harian[nextEmailKey] = {
+      key: nextEmailKey,
+      email: nextMandor.email,
+      profile_id: nextMandor.profile_id,
+      anggota_id: nextMandor.id,
+      nama: nextMandor.nama,
+      peran_hari_ini: 'mandor',
+      tanggal: today,
+      updated_at: now,
+      updated_by: `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`,
+      source: nowSource,
+    };
+    if (prevMandor && prevMandor.id !== nextMandor.id) {
+      const prevEmailKey = (prevMandor.email || prevMandor.nama).trim().toLowerCase();
+      state.penugasan_harian[prevEmailKey] = {
+        key: prevEmailKey,
+        email: prevMandor.email,
+        profile_id: prevMandor.profile_id,
+        anggota_id: prevMandor.id,
+        nama: prevMandor.nama,
+        peran_hari_ini: prevMandor.peran_normal,
+        tanggal: today,
+        updated_at: now,
+        updated_by: `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`,
+        source: nowSource,
+      };
+    }
 
     state.riwayat.unshift({
       id: `rot-${newUuid().slice(0, 8)}`,
@@ -3222,7 +3400,7 @@ export async function handleSupabaseRequest<T>(
     state.updated_at = now;
     await saveCloudDoc('rotasi_mandor', state);
 
-    // Sinkronkan role di tabel profiles Supabase agar akses Mandor otomatis berpindah real-time
+    // Sinkronkan peran_hari_ini di tabel profiles Supabase agar dashboard pekerja berubah real-time
     try {
       const profiles = await fetchOrderedProfiles();
       if (prevMandor && prevMandor.id !== nextMandor.id) {
@@ -3233,9 +3411,7 @@ export async function handleSupabaseRequest<T>(
         );
         if (prevProf?.id) {
           await safeUpdateRow(['profiles'], 'id', String(prevProf.id), {
-            role: prevMandor.peran_normal,
-            jabatan:
-              prevMandor.peran_normal === 'laden' ? 'Laden Lapangan' : 'Karyawan Lapangan',
+            peran_hari_ini: prevMandor.peran_normal,
           });
         }
       }
@@ -3246,12 +3422,11 @@ export async function handleSupabaseRequest<T>(
       );
       if (nextProf?.id) {
         await safeUpdateRow(['profiles'], 'id', String(nextProf.id), {
-          role: 'mandor',
-          jabatan: 'Mandor Aktif (Tim A)',
+          peran_hari_ini: 'mandor',
         });
       }
     } catch {
-      // Tetap lanjut jika enum Supabase lama menolak update role 'mandor'
+      // Tetap lanjut jika kolom peran_hari_ini belum ada di tabel profiles Supabase
     }
 
     const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
@@ -3268,6 +3443,167 @@ export async function handleSupabaseRequest<T>(
     await saveCloudDoc('notifikasi', notifs.slice(0, 80));
 
     return state as T;
+  }
+
+  // PENUGASAN HARIAN DINAMIS PERAN PEKERJA LAPANGAN (KEPALA MANDOR / ADMIN KANTOR / SELF-ASSIGN)
+  if (url === '/api/penugasan-harian' && method === 'POST') {
+    const nextRole = normalizeDailyFieldRole(body.peran_hari_ini);
+    if (!nextRole) {
+      throw new Error('Peran harian tidak valid. Pilih: karyawan_lapangan, mandor, laden, atau driver.');
+    }
+
+    const mode = body.mode === 'self_assign' ? 'self_assign' : 'assign';
+    const state = await loadCloudDoc<RotasiMandorState>('rotasi_mandor', createInitialRotasiMandor);
+    if (!state.penugasan_harian) state.penugasan_harian = {};
+    const selfEmailKey = (currentUser.email || currentUser.id).trim().toLowerCase();
+    const isActiveDailyMandor =
+      state.penugasan_harian[selfEmailKey]?.peran_hari_ini === 'mandor' ||
+      (state.anggota || []).some(
+        (a) =>
+          (a.is_mandor_aktif || a.peran_hari_ini === 'mandor') &&
+          ((Boolean(a.profile_id) && a.profile_id === currentUser.id) ||
+            a.email.trim().toLowerCase() === selfEmailKey)
+      );
+    const isManager =
+      currentUser.role === 'kepala_mandor' ||
+      currentUser.role === 'admin_kantor' ||
+      currentUser.role === 'direktur_utama' ||
+      currentUser.role === 'mandor' ||
+      isActiveDailyMandor;
+
+    if (mode === 'assign' && !isManager) {
+      throw new Error('Hanya Kepala Mandor, Admin Kantor, atau Direktur Utama yang dapat mengatur penugasan harian tim.');
+    }
+
+    const targetEmail = String(
+      mode === 'self_assign' ? currentUser.email : body.email || ''
+    ).trim();
+    const targetProfileId = String(
+      mode === 'self_assign' ? currentUser.id : body.profile_id || ''
+    ).trim();
+    const targetAnggotaId = String(body.anggota_id || '').trim();
+    const targetNama = String(
+      mode === 'self_assign' ? currentUser.nama_lengkap : body.nama || targetEmail || 'Pekerja Lapangan'
+    ).trim();
+    const catatan = String(body.catatan || '').trim();
+    const key = (targetEmail || targetProfileId || targetNama).trim().toLowerCase();
+
+    if (!key) {
+      throw new Error('Identitas pekerja lapangan wajib diisi.');
+    }
+
+    const { tanggal: today } = getWibNow();
+    const now = new Date().toISOString();
+
+    const prevEntry = state.penugasan_harian[key];
+    const source: PenugasanHarianEntry['source'] =
+      mode === 'self_assign'
+        ? 'self_assign'
+        : currentUser.role === 'kepala_mandor'
+          ? 'kepala_mandor'
+          : currentUser.role === 'admin_kantor'
+            ? 'admin_kantor'
+            : currentUser.role === 'mandor'
+              ? 'mandor'
+              : 'direktur_utama';
+
+    const entry: PenugasanHarianEntry = {
+      key,
+      email: targetEmail || key,
+      profile_id: targetProfileId || prevEntry?.profile_id,
+      anggota_id: targetAnggotaId || prevEntry?.anggota_id,
+      nama: targetNama,
+      peran_hari_ini: nextRole,
+      tanggal: today,
+      updated_at: now,
+      updated_by: `${currentUser.nama_lengkap} (${mode === 'self_assign' ? 'Self-Assign' : ROLE_LABELS[currentUser.role]})`,
+      source,
+    };
+
+    state.penugasan_harian[key] = entry;
+    state.anggota = (state.anggota || []).map((a) => {
+      const aKey = (a.email || a.nama).trim().toLowerCase();
+      const matched =
+        (Boolean(targetAnggotaId) && a.id === targetAnggotaId) ||
+        (Boolean(targetProfileId) && a.profile_id === targetProfileId) ||
+        aKey === key ||
+        a.nama.trim().toLowerCase() === targetNama.toLowerCase();
+      if (!matched) return a;
+      entry.anggota_id = a.id;
+      return {
+        ...a,
+        peran_hari_ini: nextRole,
+        is_mandor_aktif: nextRole === 'mandor',
+        tanggal_ditunjuk: nextRole === 'mandor' ? today : a.tanggal_ditunjuk,
+      };
+    });
+
+    state.riwayat.unshift({
+      id: `rot-${newUuid().slice(0, 8)}`,
+      tanggal: today,
+      nama_tim: state.nama_tim,
+      mandor_baru_nama: `${targetNama} → ${DAILY_FIELD_ROLE_LABELS[nextRole]}`,
+      mandor_sebelumnya_nama: prevEntry
+        ? DAILY_FIELD_ROLE_LABELS[prevEntry.peran_hari_ini]
+        : 'Tugas Awal',
+      ditunjuk_oleh: entry.updated_by,
+      catatan:
+        catatan ||
+        (mode === 'self_assign'
+          ? 'Penyesuaian tugas lapangan saat Absen Masuk'
+          : `Penugasan harian diubah menjadi ${DAILY_FIELD_ROLE_LABELS[nextRole]}`),
+      created_at: now,
+    });
+    state.updated_at = now;
+    await saveCloudDoc('rotasi_mandor', state);
+
+    // Best-effort sinkron ke kolom peran_hari_ini pada tabel profiles Supabase
+    try {
+      const profiles = await fetchOrderedProfiles();
+      const matchedProf = profiles.find(
+        (p) =>
+          (Boolean(targetProfileId) && String(p.id) === targetProfileId) ||
+          (Boolean(targetEmail) && String(p.email || '').trim().toLowerCase() === targetEmail.toLowerCase()) ||
+          String(p.nama_lengkap || '').trim().toLowerCase() === targetNama.toLowerCase()
+      );
+      if (matchedProf?.id) {
+        await safeUpdateRow(['profiles'], 'id', String(matchedProf.id), {
+          peran_hari_ini: nextRole,
+        });
+      }
+    } catch {
+      // Tetap lanjut jika kolom peran_hari_ini belum ada di tabel profiles Supabase
+    }
+
+    const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
+    notifs.unshift({
+      id: `notif-task-${Date.now()}`,
+      tipe: 'ROTASI_MANDOR',
+      judul: `Tugas Harian · ${targetNama}: ${DAILY_FIELD_ROLE_LABELS[nextRole]}`,
+      pesan:
+        mode === 'self_assign'
+          ? `${targetNama} menyesuaikan peran tugas hari ini menjadi ${DAILY_FIELD_ROLE_LABELS[nextRole]}.`
+          : `${currentUser.nama_lengkap} menugaskan ${targetNama} sebagai ${DAILY_FIELD_ROLE_LABELS[nextRole]} hari ini.`,
+      severity: 'info',
+      target_roles: ['direktur_utama', 'direktur_teknik', 'kepala_mandor', 'admin_kantor', 'mandor'],
+      is_read: false,
+      created_at: now,
+    });
+    await saveCloudDoc('notifikasi', notifs.slice(0, 80));
+
+    try {
+      await insertAuditLog(
+        currentUser,
+        'UPDATE',
+        'Rotasi Peran Harian',
+        entry.profile_id || entry.anggota_id || key,
+        `${targetNama} ditetapkan sebagai ${DAILY_FIELD_ROLE_LABELS[nextRole]} (${mode === 'self_assign' ? 'Self-Assign' : ROLE_LABELS[currentUser.role]})`
+      );
+    } catch {
+      // Abaikan jika log audit gagal
+    }
+
+    return { entry, rotasi_mandor: state } as T;
   }
 
   // LAPORAN PROGRES LAPANGAN LADEN (REAL-TIME -> KEPALA MANDOR & DIRTEK + UPDATE PROYEK)

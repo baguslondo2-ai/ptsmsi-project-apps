@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../../lib/supabase';
 import type { AbsensiRecord, AppDataset, Karyawan, UserProfile } from '../../types';
-import { formatTanggal } from '../../utils/format';
+import { formatJamWib, formatTanggal } from '../../utils/format';
 import { BentoCard, BentoContainer } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 import { ToastContainer, useToast } from '../ToastNotification';
@@ -238,7 +238,7 @@ export const AbsensiKaryawanModule: React.FC<AbsensiKaryawanModuleProps> = ({
               const statusText = classifyAttendanceStatus(incoming).label;
               showToast(
                 'info',
-                `${incoming.nama_karyawan} tercatat ${statusText}${incoming.jam_masuk ? ` pukul ${incoming.jam_masuk} WIB` : ''}.`,
+                `${incoming.nama_karyawan} tercatat ${statusText}${incoming.jam_masuk ? ` pukul ${formatJamWib(incoming.jam_masuk)} WIB` : ''}.`,
                 'Pembaruan Absensi'
               );
             }
@@ -258,7 +258,7 @@ export const AbsensiKaryawanModule: React.FC<AbsensiKaryawanModuleProps> = ({
               if (updated.jam_pulang) {
                 showToast(
                   'success',
-                  `${updated.nama_karyawan} baru saja Absen Pulang pukul ${updated.jam_pulang} WIB.`,
+                  `${updated.nama_karyawan} baru saja Absen Pulang pukul ${formatJamWib(updated.jam_pulang)} WIB.`,
                   'Pembaruan Absensi'
                 );
               } else {
@@ -351,8 +351,8 @@ export const AbsensiKaryawanModule: React.FC<AbsensiKaryawanModuleProps> = ({
           userId: rec.user_id,
           namaKaryawan: emp.nama || rec.nama_karyawan,
           divisi: emp.divisi || rec.divisi || '-',
-          jamMasuk: rec.jam_masuk || '-',
-          jamPulang: rec.jam_pulang || '-',
+          jamMasuk: formatJamWib(rec.jam_masuk),
+          jamPulang: formatJamWib(rec.jam_pulang),
           lokasi: formatRecordLokasi(rec),
           lokasiPulang: rec.lokasi_pulang,
           status: bucket,
@@ -391,8 +391,8 @@ export const AbsensiKaryawanModule: React.FC<AbsensiKaryawanModuleProps> = ({
         userId: rec.user_id,
         namaKaryawan: rec.nama_karyawan || 'Karyawan',
         divisi: rec.divisi || '-',
-        jamMasuk: rec.jam_masuk || '-',
-        jamPulang: rec.jam_pulang || '-',
+        jamMasuk: formatJamWib(rec.jam_masuk),
+        jamPulang: formatJamWib(rec.jam_pulang),
         lokasi: formatRecordLokasi(rec),
         lokasiPulang: rec.lokasi_pulang,
         status: bucket,
@@ -634,10 +634,10 @@ export const AbsensiKaryawanModule: React.FC<AbsensiKaryawanModuleProps> = ({
                         {row.divisi}
                       </td>
                       <td className="py-3.5 px-4 font-mono-num font-bold text-[#F8FAFC] whitespace-nowrap">
-                        {row.jamMasuk}
+                        {row.jamMasuk !== '-' ? `${row.jamMasuk} WIB` : '-'}
                       </td>
                       <td className="py-3.5 px-4 font-mono-num font-semibold text-[#CBD5E1] whitespace-nowrap">
-                        {row.jamPulang}
+                        {row.jamPulang !== '-' ? `${row.jamPulang} WIB` : '-'}
                       </td>
                       <td className="py-3.5 px-4 max-w-[280px]">
                         {row.lokasi !== '-' ? (
@@ -701,11 +701,15 @@ export const AbsensiKaryawanModule: React.FC<AbsensiKaryawanModuleProps> = ({
                   <div className="grid grid-cols-2 gap-2 pt-1 border-t border-slate-400/15">
                     <div>
                       <p className="text-[10px] text-[#94A3B8]">Jam Masuk</p>
-                      <p className="font-mono-num font-bold text-[#F8FAFC]">{row.jamMasuk}</p>
+                      <p className="font-mono-num font-bold text-[#F8FAFC]">
+                        {row.jamMasuk !== '-' ? `${row.jamMasuk} WIB` : '-'}
+                      </p>
                     </div>
                     <div>
                       <p className="text-[10px] text-[#94A3B8]">Jam Pulang</p>
-                      <p className="font-mono-num font-semibold text-[#CBD5E1]">{row.jamPulang}</p>
+                      <p className="font-mono-num font-semibold text-[#CBD5E1]">
+                        {row.jamPulang !== '-' ? `${row.jamPulang} WIB` : '-'}
+                      </p>
                     </div>
                   </div>
                   {row.lokasi !== '-' && (

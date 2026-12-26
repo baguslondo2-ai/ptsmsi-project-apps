@@ -48,6 +48,7 @@ import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { CompanyLogo } from '../CompanyLogo';
 import { FeatureHeader } from '../FeatureHeader';
 import { DonutRing3DChart } from '../DonutRing3DChart';
+import { PenugasanHarianPanel } from '../PenugasanHarianPanel';
 import { StatusLabel } from '../StatusLabel';
 import { TiltCard3D } from '../TiltCard3D';
 
@@ -55,6 +56,9 @@ interface DashboardModuleProps {
   data: AppDataset;
   user: UserProfile;
   onNavigate: (mod: ModuleId) => void;
+  token?: string;
+  onRefresh?: () => Promise<void>;
+  onNotify?: (msg: string, type?: 'success' | 'error') => void;
 }
 
 const EXPENSE_CATEGORIES = [
@@ -84,6 +88,9 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   data,
   user,
   onNavigate,
+  token,
+  onRefresh,
+  onNotify,
 }) => {
   const now = new Date();
   const [bulan, setBulan] = useState<number>(now.getMonth() + 1);
@@ -443,6 +450,23 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           </div>
         </BentoCard>
       )}
+
+      {/* Panel Penugasan Harian Tim Lapangan (Admin Kantor & Direktur Utama) */}
+      {(user.role === 'admin_kantor' || user.role === 'direktur_utama') &&
+        token &&
+        onRefresh &&
+        onNotify && (
+          <BentoCard className="no-print">
+            <PenugasanHarianPanel
+              token={token}
+              user={user}
+              data={data}
+              onRefresh={onRefresh}
+              onNotify={onNotify}
+              compact
+            />
+          </BentoCard>
+        )}
 
       {/* Ringkasan KPI Proyek Skala Rp Miliar */}
       {proyekSummary.count > 0 && (
