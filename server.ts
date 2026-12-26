@@ -16,8 +16,14 @@ import {
   isDirectorRole,
   normalizeDailyFieldRole,
   normalizeRole,
+  type AlatDibawaItem,
+  type AlatDibawaKondisi,
+  type AlatDibawaLog,
+  type AlatDibawaStatus,
   type DailyFieldRole,
   type FieldWorkerAssignment,
+  type ManifestKeberangkatan,
+  type ManifestStatus,
   type ModuleId,
   type OperationalModuleId,
   type PenugasanHarianEntry,
@@ -408,10 +414,11 @@ async function startServer() {
       UserRole,
       { email: string; nama: string; jabatan: string; karyawan_id?: string }
     > = {
-      direktur_utama: { email: 'dirut@smsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur Utama' },
+      admin_aplikasi: { email: 'superadmin@smsi.co.id', nama: 'Super Admin PT SMSI', jabatan: 'Admin Aplikasi (Super Admin)' },
+      direktur_utama: { email: 'dirut@smsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur Utama (Executive Report View)' },
       direktur_teknik: { email: 'dirtek@smsi.co.id', nama: 'Ir. Bagus Pratama', jabatan: 'Direktur Teknik' },
       direktur_keuangan: { email: 'dirkeu@smsi.co.id', nama: 'Rina Wijaya', jabatan: 'Direktur Keuangan' },
-      admin_kantor: { email: 'admin@smsi.co.id', nama: 'Admin Sistem PT SMSI', jabatan: 'Admin Kantor / Admin Aplikasi' },
+      admin_kantor: { email: 'admin@smsi.co.id', nama: 'Admin Kantor PT SMSI', jabatan: 'Admin Kantor (Rekap Laporan)' },
       kepala_gudang: { email: 'kapgudang@smsi.co.id', nama: 'Siti Aminah', jabatan: 'Kepala Gudang' },
       staf_gudang: { email: 'stafgudang@smsi.co.id', nama: 'Rizky Maulana', jabatan: 'Staf Gudang' },
       kepala_mandor: { email: 'kapmandor@smsi.co.id', nama: 'Budi Santoso', jabatan: 'Kepala Mandor' },
@@ -524,8 +531,8 @@ async function startServer() {
     res.json({ user: toSafeUser(req.currentUser!), role_permissions: db.role_permissions });
   });
 
-  // --- KELOLA PENGGUNA & RBAC (ADMIN KANTOR & DIREKTUR UTAMA) ---
-  app.get('/api/users', requireAuth(['admin_kantor', 'direktur_utama']), (_req, res) => {
+  // --- KELOLA PENGGUNA & RBAC (ADMIN APLIKASI / SUPER ADMIN) ---
+  app.get('/api/users', requireAuth(['admin_aplikasi', 'admin_kantor']), (_req, res) => {
     const db = loadDatabase();
     res.json({
       users: db.users.map(toAdminManagedUser),
@@ -533,7 +540,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/users', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
+  app.post('/api/users', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
     const { email, password, nama_lengkap, role, jabatan, status_akun } = req.body as {
       email?: string;
       password?: string;
@@ -589,7 +596,7 @@ async function startServer() {
     res.status(201).json({ user: toAdminManagedUser(newUser) });
   });
 
-  app.patch('/api/users/:id', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
+  app.patch('/api/users/:id', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
     const { nama_lengkap, email, password, jabatan, role, status_akun, action } = req.body as {
       nama_lengkap?: string;
       email?: string;
@@ -691,7 +698,7 @@ async function startServer() {
     res.json({ user: toAdminManagedUser(target) });
   });
 
-  app.delete('/api/users/:id', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
+  app.delete('/api/users/:id', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
     const db = loadDatabase();
     const idx = db.users.findIndex((u) => u.id === req.params.id);
     if (idx === -1) {
@@ -716,7 +723,7 @@ async function startServer() {
     res.json({ deletedId: target.id });
   });
 
-  app.put('/api/rbac', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
+  app.put('/api/rbac', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
     const { role_permissions } = req.body as {
       role_permissions?: Partial<Record<UserRole, ModuleId[]>>;
     };
@@ -735,6 +742,7 @@ async function startServer() {
         db.role_permissions[r] = Array.from(new Set(sanitized));
       }
     }
+    db.role_permissions.admin_aplikasi = [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi];
     db.role_permissions.admin_kantor = [...DEFAULT_ROLE_PERMISSIONS.admin_kantor];
     db.role_permissions.direktur_utama = [...DEFAULT_ROLE_PERMISSIONS.direktur_utama];
 
@@ -798,10 +806,10 @@ async function startServer() {
     const role = normalizeRole(req.currentUser!.role);
     const allowedModules = db.role_permissions?.[role] || DEFAULT_ROLE_PERMISSIONS[role];
     const canView = (mod: OperationalModuleId) =>
-      isFullAccessRole(role) || allowedModules.includes(mod);
+      isFullAccessRole(role) || role === 'direktur_utama' || role === 'admin_kantor' || allowedModules.includes(mod);
 
     const pendingUserCount =
-      isFullAccessRole(role)
+      role === 'admin_aplikasi' || role === 'admin_kantor'
         ? db.users.filter((u) => u.status_akun === 'Pending').length
         : 0;
 
@@ -818,7 +826,7 @@ async function startServer() {
       !canView('makan_bbm');
 
     const canViewAllPerformance =
-      isFullAccessRole(role) || isDirectorRole(role) || canView('dashboard');
+      isFullAccessRole(role) || isDirectorRole(role) || role === 'admin_kantor' || canView('dashboard');
 
     const dataset = {
       rekening: isEmployeeScopedOnly ? [] : db.rekening,
@@ -863,13 +871,18 @@ async function startServer() {
       inventaris_fasilitas: db.inventaris_fasilitas || [],
       rotasi_mandor: db.rotasi_mandor,
       laporan_laden: db.laporan_laden || [],
+      manifest_keberangkatan: db.manifest_keberangkatan || [],
+      alat_dibawa: db.alat_dibawa || [],
       notifikasi: db.notifikasi || [],
       pekerja_lapangan: (() => {
         const canViewAllWorkers =
           isFullAccessRole(role) ||
+          role === 'admin_kantor' ||
+          role === 'direktur_utama' ||
           role === 'kepala_mandor' ||
           role === 'direktur_teknik' ||
-          role === 'mandor';
+          role === 'mandor' ||
+          role === 'driver';
         const penugasanMap = db.rotasi_mandor?.penugasan_harian || {};
         const today = getWibNow().tanggal;
         const list: FieldWorkerAssignment[] = [];
@@ -2041,7 +2054,7 @@ async function startServer() {
     res.json(record);
   });
 
-  app.put('/api/pengaturan-absensi', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
+  app.put('/api/pengaturan-absensi', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
     const {
       jam_masuk,
       toleransi_terlambat_menit,
@@ -2101,7 +2114,7 @@ async function startServer() {
     res.json(db.pengaturan_absensi);
   });
 
-  app.put('/api/kinerja-karyawan/:karyawanId', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
+  app.put('/api/kinerja-karyawan/:karyawanId', requireAuth(['admin_aplikasi', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { skor_produktivitas, skor_k3_nota, catatan_penilai } = req.body as {
       skor_produktivitas?: number;
       skor_k3_nota?: number;
@@ -2181,14 +2194,14 @@ async function startServer() {
           a.email.trim().toLowerCase() === selfEmailKey
       );
     const isManager =
+      current.role === 'admin_aplikasi' ||
       current.role === 'kepala_mandor' ||
       current.role === 'admin_kantor' ||
-      current.role === 'direktur_utama' ||
       current.role === 'mandor' ||
       isActiveDailyMandor;
     if (mode === 'assign' && !isManager) {
       res.status(403).json({
-        error: 'Hanya Kepala Mandor, Admin Kantor, atau Direktur Utama yang dapat mengatur penugasan harian.',
+        error: 'Hanya Admin Aplikasi, Kepala Mandor, Admin Kantor, atau Mandor Aktif yang dapat mengatur penugasan harian.',
       });
       return;
     }
@@ -2207,13 +2220,13 @@ async function startServer() {
     const source: PenugasanHarianEntry['source'] =
       mode === 'self_assign'
         ? 'self_assign'
-        : current.role === 'kepala_mandor'
-          ? 'kepala_mandor'
-          : current.role === 'admin_kantor'
-            ? 'admin_kantor'
-            : current.role === 'mandor'
-              ? 'mandor'
-              : 'direktur_utama';
+        : current.role === 'admin_aplikasi'
+          ? 'admin_aplikasi'
+          : current.role === 'kepala_mandor'
+            ? 'kepala_mandor'
+            : current.role === 'admin_kantor'
+              ? 'admin_kantor'
+              : 'mandor';
 
     const entry: PenugasanHarianEntry = {
       key,
@@ -2274,6 +2287,154 @@ async function startServer() {
     );
     saveDatabase(db);
     res.json({ entry, rotasi_mandor: db.rotasi_mandor });
+  });
+
+  app.post('/api/manifest-keberangkatan', requireAuth(), (req: AuthedRequest, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const namaArmada = String(body.nama_armada || '').trim();
+    const mandorNama = String(body.mandor_nama || '').trim();
+    const tujuanProyek = String(body.tujuan_proyek || '').trim();
+    if (!namaArmada || !mandorNama || !tujuanProyek) {
+      res.status(400).json({ error: 'Armada, Mandor, dan tujuan proyek wajib diisi.' });
+      return;
+    }
+    const db = loadDatabase();
+    if (!Array.isArray(db.manifest_keberangkatan)) db.manifest_keberangkatan = [];
+    const { tanggal, jam } = getWibNow();
+    const now = new Date().toISOString();
+    const entry: ManifestKeberangkatan = {
+      id: `mnf-${crypto.randomUUID().slice(0, 8)}`,
+      tanggal: String(body.tanggal || tanggal),
+      waktu_berangkat: String(body.waktu_berangkat || `${jam.slice(0, 5)} WIB`),
+      armada_id: String(body.armada_id || ''),
+      nama_armada: namaArmada,
+      plat_nomor: String(body.plat_nomor || '').trim(),
+      driver_nama: String(body.driver_nama || req.currentUser!.nama_lengkap).trim(),
+      mandor_nama: mandorNama,
+      laden_list: Array.isArray(body.laden_list) ? body.laden_list.map((v) => String(v).trim()).filter(Boolean) : [],
+      karyawan_list: Array.isArray(body.karyawan_list) ? body.karyawan_list.map((v) => String(v).trim()).filter(Boolean) : [],
+      proyek_id: body.proyek_id ? String(body.proyek_id) : undefined,
+      tujuan_proyek: tujuanProyek,
+      status: (['Siap Berangkat', 'Di Lapangan', 'Kembali'].includes(String(body.status))
+        ? body.status
+        : 'Siap Berangkat') as ManifestStatus,
+      catatan: String(body.catatan || '').trim(),
+      created_by: req.currentUser!.nama_lengkap,
+      created_by_role: req.currentUser!.role,
+      created_at: now,
+      updated_at: now,
+    };
+    db.manifest_keberangkatan.unshift(entry);
+    saveDatabase(db);
+    res.status(201).json(entry);
+  });
+
+  app.patch('/api/manifest-keberangkatan/:id', requireAuth(), (req: AuthedRequest, res) => {
+    const db = loadDatabase();
+    if (!Array.isArray(db.manifest_keberangkatan)) db.manifest_keberangkatan = [];
+    const target = db.manifest_keberangkatan.find((m) => m.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Manifest tidak ditemukan.' });
+      return;
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    if (['Siap Berangkat', 'Di Lapangan', 'Kembali'].includes(String(body.status))) {
+      target.status = body.status as ManifestStatus;
+    }
+    if (body.catatan !== undefined) target.catatan = String(body.catatan).trim();
+    if (body.mandor_nama !== undefined && String(body.mandor_nama).trim()) {
+      target.mandor_nama = String(body.mandor_nama).trim();
+    }
+    target.updated_at = new Date().toISOString();
+    saveDatabase(db);
+    res.json(target);
+  });
+
+  app.post('/api/alat-dibawa', requireAuth(), (req: AuthedRequest, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const namaProyek = String(body.nama_proyek || '').trim();
+    const rawItems = Array.isArray(body.items) ? body.items : [];
+    const items: AlatDibawaItem[] = rawItems
+      .map((raw, idx) => {
+        const obj = (raw || {}) as Record<string, unknown>;
+        return {
+          id: `alt-item-${Date.now().toString(36)}-${idx}`,
+          nama_alat: String(obj.nama_alat || '').trim(),
+          qty: Math.max(1, Number(obj.qty || 1)),
+          satuan: String(obj.satuan || 'Unit').trim() || 'Unit',
+          kondisi_awal: (['Baik', 'Perlu Dicek', 'Rusak', 'Hilang'].includes(String(obj.kondisi_awal))
+            ? obj.kondisi_awal
+            : 'Baik') as AlatDibawaKondisi,
+        };
+      })
+      .filter((i) => Boolean(i.nama_alat));
+    if (!namaProyek || items.length === 0) {
+      res.status(400).json({ error: 'Pilih proyek dan masukkan minimal 1 alat.' });
+      return;
+    }
+    const db = loadDatabase();
+    if (!Array.isArray(db.alat_dibawa)) db.alat_dibawa = [];
+    const { tanggal, jam } = getWibNow();
+    const now = new Date().toISOString();
+    const entry: AlatDibawaLog = {
+      id: `alt-${crypto.randomUUID().slice(0, 8)}`,
+      tanggal: String(body.tanggal || tanggal),
+      waktu: `${jam.slice(0, 5)} WIB`,
+      proyek_id: body.proyek_id ? String(body.proyek_id) : undefined,
+      nama_proyek: namaProyek,
+      armada_nama: String(body.armada_nama || '-').trim(),
+      mandor_nama: String(body.mandor_nama || '-').trim(),
+      pelapor_nama: req.currentUser!.nama_lengkap,
+      pelapor_role: req.currentUser!.role,
+      items,
+      status: 'Menunggu Konfirmasi',
+      catatan: String(body.catatan || '').trim(),
+      created_at: now,
+      updated_at: now,
+    };
+    db.alat_dibawa.unshift(entry);
+    saveDatabase(db);
+    res.status(201).json(entry);
+  });
+
+  app.patch('/api/alat-dibawa/:id', requireAuth(), (req: AuthedRequest, res) => {
+    const db = loadDatabase();
+    if (!Array.isArray(db.alat_dibawa)) db.alat_dibawa = [];
+    const target = db.alat_dibawa.find((a) => a.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Catatan alat dibawa tidak ditemukan.' });
+      return;
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const now = new Date().toISOString();
+    if (['Menunggu Konfirmasi', 'Keluar di Lapangan', 'Dikembalikan'].includes(String(body.status))) {
+      const nextStatus = body.status as AlatDibawaStatus;
+      target.status = nextStatus;
+      if (nextStatus === 'Keluar di Lapangan') {
+        target.dikonfirmasi_oleh = `${req.currentUser!.nama_lengkap} (${ROLE_LABELS[req.currentUser!.role]})`;
+        target.dikonfirmasi_at = now;
+      } else if (nextStatus === 'Dikembalikan') {
+        target.dikembalikan_oleh = `${req.currentUser!.nama_lengkap} (${ROLE_LABELS[req.currentUser!.role]})`;
+        target.dikembalikan_at = now;
+      }
+    }
+    if (Array.isArray(body.items)) {
+      const incoming = body.items as Array<Record<string, unknown>>;
+      target.items = target.items.map((item) => {
+        const found = incoming.find((i) => String(i.id || '') === item.id);
+        if (!found) return item;
+        return {
+          ...item,
+          kondisi_akhir: (['Baik', 'Perlu Dicek', 'Rusak', 'Hilang'].includes(String(found.kondisi_akhir))
+            ? found.kondisi_akhir
+            : item.kondisi_akhir) as AlatDibawaKondisi | undefined,
+          catatan_kondisi: found.catatan_kondisi !== undefined ? String(found.catatan_kondisi).trim() : item.catatan_kondisi,
+        };
+      });
+    }
+    target.updated_at = now;
+    saveDatabase(db);
+    res.json(target);
   });
 
   // Vite / Static Frontend

@@ -12,8 +12,10 @@ import {
   OPERATIONAL_ROLES,
 } from '../types';
 import {
+  createInitialAlatDibawa,
   createInitialInventarisFasilitas,
   createInitialLaporanLaden,
+  createInitialManifestKeberangkatan,
   createInitialPengajuanAlat,
   createInitialProyekList,
   createInitialRotasiMandor,
@@ -47,10 +49,11 @@ function createSeedUsers(): UserProfile[] {
   const now = new Date().toISOString();
   const demoPass = 'Smsi2026!';
   const defs: Record<UserRole, { email: string; nama: string; jabatan: string; karyawan_id?: string }> = {
-    direktur_utama: { email: 'dirut@smsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur Utama (Super Executive)' },
+    admin_aplikasi: { email: 'superadmin@smsi.co.id', nama: 'Super Admin PT SMSI', jabatan: 'Admin Aplikasi (Super Admin)' },
+    direktur_utama: { email: 'dirut@smsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur Utama (Executive Report View)' },
     direktur_teknik: { email: 'dirtek@smsi.co.id', nama: 'Ir. Bagus Pratama', jabatan: 'Direktur Teknik' },
     direktur_keuangan: { email: 'dirkeu@smsi.co.id', nama: 'Rina Maharani', jabatan: 'Direktur Keuangan' },
-    admin_kantor: { email: 'admin@smsi.co.id', nama: 'Dewi Lestari', jabatan: 'Admin Kantor / Admin Aplikasi' },
+    admin_kantor: { email: 'admin@smsi.co.id', nama: 'Dewi Lestari', jabatan: 'Admin Kantor (Rekap Laporan)' },
     kepala_gudang: { email: 'kapgudang@smsi.co.id', nama: 'Budi Santoso', jabatan: 'Kepala Gudang' },
     staf_gudang: { email: 'stafgudang@smsi.co.id', nama: 'Andi Saputra', jabatan: 'Staf Gudang' },
     kepala_mandor: { email: 'kapmandor@smsi.co.id', nama: 'Hendra Wijaya', jabatan: 'Kepala Mandor' },
@@ -67,7 +70,7 @@ function createSeedUsers(): UserProfile[] {
     jabatan: defs[role].jabatan,
     karyawan_id: defs[role].karyawan_id,
     status_akun: 'Aktif' as const,
-    password_plain: role === 'admin_kantor' ? 'Admin2026!' : demoPass,
+    password_plain: role === 'admin_aplikasi' || role === 'admin_kantor' ? 'Admin2026!' : demoPass,
     created_at: now,
   }));
 }
@@ -91,6 +94,7 @@ export function getLocalRbac(): Record<UserRole, ModuleId[]> {
   return {
     ...structuredClone(DEFAULT_ROLE_PERMISSIONS),
     ...memoryRbac,
+    admin_aplikasi: [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi],
     admin_kantor: [...DEFAULT_ROLE_PERMISSIONS.admin_kantor],
     direktur_utama: [...DEFAULT_ROLE_PERMISSIONS.direktur_utama],
   };
@@ -100,6 +104,7 @@ export function saveLocalRbac(rbac: Record<UserRole, ModuleId[]>): void {
   memoryRbac = {
     ...structuredClone(DEFAULT_ROLE_PERMISSIONS),
     ...rbac,
+    admin_aplikasi: [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi],
     admin_kantor: [...DEFAULT_ROLE_PERMISSIONS.admin_kantor],
     direktur_utama: [...DEFAULT_ROLE_PERMISSIONS.direktur_utama],
   };
@@ -322,6 +327,8 @@ function createFallbackOperationalData(users: UserProfile[], rbac: Record<UserRo
     inventaris_fasilitas: createInitialInventarisFasilitas(),
     rotasi_mandor: createInitialRotasiMandor(),
     laporan_laden: createInitialLaporanLaden(),
+    manifest_keberangkatan: createInitialManifestKeberangkatan(),
+    alat_dibawa: createInitialAlatDibawa(),
     notifikasi: buildFleetAlerts(createDefault12FleetUnits()),
   };
 }
@@ -552,6 +559,7 @@ export async function handleLocalFallback<T>(
           );
         }
       }
+      next.admin_aplikasi = [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi];
       next.admin_kantor = [...DEFAULT_ROLE_PERMISSIONS.admin_kantor];
       next.direktur_utama = [...DEFAULT_ROLE_PERMISSIONS.direktur_utama];
       saveLocalRbac(next);

@@ -16,8 +16,10 @@ import {
   type UserRole,
 } from '../src/types/index.ts';
 import {
+  createInitialAlatDibawa,
   createInitialInventarisFasilitas,
   createInitialLaporanLaden,
+  createInitialManifestKeberangkatan,
   createInitialPengajuanAlat,
   createInitialProyekList,
   createInitialRotasiMandor,
@@ -80,11 +82,18 @@ function buildSeedUsers(now: string): StoredUser[] {
     karyawan_id?: string;
   }> = [
     {
+      id: 'usr-demo-admin_aplikasi',
+      email: 'superadmin@smsi.co.id',
+      nama_lengkap: 'Super Admin PT SMSI',
+      role: 'admin_aplikasi',
+      jabatan: 'Admin Aplikasi (Super Admin)',
+    },
+    {
       id: 'usr-demo-direktur_utama',
       email: 'dirut@smsi.co.id',
       nama_lengkap: 'Adib Setiawan',
       role: 'direktur_utama',
-      jabatan: 'Direktur Utama',
+      jabatan: 'Direktur Utama (Executive Report View)',
     },
     {
       id: 'usr-demo-direktur_teknik',
@@ -103,9 +112,9 @@ function buildSeedUsers(now: string): StoredUser[] {
     {
       id: 'usr-demo-admin_kantor',
       email: 'admin@smsi.co.id',
-      nama_lengkap: 'Admin Sistem PT SMSI',
+      nama_lengkap: 'Admin Kantor PT SMSI',
       role: 'admin_kantor',
-      jabatan: 'Admin Kantor / Admin Aplikasi',
+      jabatan: 'Admin Kantor (Rekap Laporan)',
     },
     {
       id: 'usr-demo-kepala_gudang',
@@ -160,7 +169,8 @@ function buildSeedUsers(now: string): StoredUser[] {
   ];
 
   return specs.map((s) => {
-    const defaultDemoPass = s.role === 'admin_kantor' ? 'Admin2026!' : 'Smsi2026!';
+    const defaultDemoPass =
+      s.role === 'admin_aplikasi' || s.role === 'admin_kantor' ? 'Admin2026!' : 'Smsi2026!';
     const { salt, hash } = hashPassword(defaultDemoPass);
     return {
       ...s,
@@ -661,6 +671,8 @@ function createInitialSeed(): DatabaseState {
     inventaris_fasilitas: createInitialInventarisFasilitas(),
     rotasi_mandor: createInitialRotasiMandor(),
     laporan_laden: createInitialLaporanLaden(),
+    manifest_keberangkatan: createInitialManifestKeberangkatan(),
+    alat_dibawa: createInitialAlatDibawa(),
     notifikasi: buildFleetAlerts(createDefault12FleetUnits()),
   };
 }
@@ -810,6 +822,7 @@ export function loadDatabase(): DatabaseState {
         dirty = true;
       }
     }
+    parsed.role_permissions.admin_aplikasi = [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi];
     parsed.role_permissions.admin_kantor = [...DEFAULT_ROLE_PERMISSIONS.admin_kantor];
     parsed.role_permissions.direktur_utama = [...DEFAULT_ROLE_PERMISSIONS.direktur_utama];
   }
@@ -826,6 +839,14 @@ export function loadDatabase(): DatabaseState {
   }
   if (!Array.isArray(parsed.kinerja_karyawan)) {
     parsed.kinerja_karyawan = buildSeedKinerja(now);
+    dirty = true;
+  }
+  if (!Array.isArray(parsed.manifest_keberangkatan)) {
+    parsed.manifest_keberangkatan = createInitialManifestKeberangkatan();
+    dirty = true;
+  }
+  if (!Array.isArray(parsed.alat_dibawa)) {
+    parsed.alat_dibawa = createInitialAlatDibawa();
     dirty = true;
   }
 
@@ -853,7 +874,8 @@ export function loadDatabase(): DatabaseState {
         dirty = true;
       }
       if (existing.id.startsWith('usr-demo-') && !existing.password_plain) {
-        const defaultDemoPass = existing.role === 'admin_kantor' ? 'Admin2026!' : 'Smsi2026!';
+        const defaultDemoPass =
+          existing.role === 'admin_aplikasi' || existing.role === 'admin_kantor' ? 'Admin2026!' : 'Smsi2026!';
         const creds = hashPassword(defaultDemoPass);
         existing.password_salt = creds.salt;
         existing.password_hash = creds.hash;

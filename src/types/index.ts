@@ -1,4 +1,5 @@
 export type UserRole =
+  | 'admin_aplikasi'
   | 'direktur_utama'
   | 'direktur_teknik'
   | 'direktur_keuangan'
@@ -12,6 +13,7 @@ export type UserRole =
   | 'driver';
 
 export const ALL_ROLES: UserRole[] = [
+  'admin_aplikasi',
   'direktur_utama',
   'direktur_teknik',
   'direktur_keuangan',
@@ -26,6 +28,7 @@ export const ALL_ROLES: UserRole[] = [
 ];
 
 export const ROLE_LABELS: Record<UserRole, string> = {
+  admin_aplikasi: 'Admin Aplikasi',
   direktur_utama: 'Direktur Utama',
   direktur_teknik: 'Direktur Teknik',
   direktur_keuangan: 'Direktur Keuangan',
@@ -40,20 +43,21 @@ export const ROLE_LABELS: Record<UserRole, string> = {
 };
 
 export const ROLE_DESCRIPTIONS: Record<UserRole, string> = {
-  direktur_utama: 'Super Executive · Kontrol penuh proyek miliaran & semua divisi',
+  admin_aplikasi: 'Super Admin · Kendali penuh, RBAC & input manual seluruh modul',
+  direktur_utama: 'Executive Report View · Ringkasan & laporan read-only seluruh divisi',
   direktur_teknik: 'Detail teknis sub-pekerjaan, laporan Laden/Mandor & armada',
   direktur_keuangan: 'Arus kas miliaran, realisasi dana, pengajuan alat & payroll',
-  admin_kantor: 'Admin aplikasi, kelola user RBAC & laporan gabungan PDF/Excel',
-  kepala_gudang: 'Keluar-masuk alat proyek, permintaan & pembelian alat baru',
-  staf_gudang: 'Pemeliharaan fasilitas & pendataan kondisi alat perusahaan',
-  kepala_mandor: 'Pantau sub-pekerjaan, laporan Mandor & rotasi tim 8 orang',
-  mandor: 'Koordinasi lapangan harian (rotasi aktif dari 8 anggota tim)',
-  laden: 'Pelaporan progres lapangan real-time (foto/catatan/persen)',
+  admin_kantor: 'Verifikasi & rekap laporan semua divisi, cetak PDF/Excel rapi',
+  kepala_gudang: 'Keluar-masuk alat proyek, pengembalian & pengajuan alat baru',
+  staf_gudang: 'Pemeliharaan fasilitas & pemantauan kondisi alat lapangan',
+  kepala_mandor: 'Pantau sub-pekerjaan, laporan Mandor/Laden & rotasi tim 8 orang',
+  mandor: 'Koordinasi keberangkatan tim, armada & alat lapangan harian',
+  laden: 'Laporan progres real-time & input alat yang dibawa ke lapangan',
   karyawan_lapangan: 'Absensi harian GPS, uang makan & slip gaji bulanan',
-  driver: 'Monitoring 12 armada, umur oli/ban & kondisi crane H-7',
+  driver: 'Monitoring 12 armada, oli/ban/crane H-7 & manifest keberangkatan',
 };
 
-export type OperationalRole = Exclude<UserRole, 'admin_kantor'>;
+export type OperationalRole = Exclude<UserRole, 'admin_aplikasi' | 'admin_kantor'>;
 
 export const OPERATIONAL_ROLES: OperationalRole[] = [
   'direktur_utama',
@@ -69,6 +73,9 @@ export const OPERATIONAL_ROLES: OperationalRole[] = [
 ];
 
 const LEGACY_ROLE_MAP: Record<string, UserRole> = {
+  admin_aplikasi: 'admin_aplikasi',
+  super_admin: 'admin_aplikasi',
+  superadmin: 'admin_aplikasi',
   direktur_utama: 'direktur_utama',
   direktur_teknik: 'direktur_teknik',
   direktur_keuangan: 'direktur_keuangan',
@@ -80,9 +87,8 @@ const LEGACY_ROLE_MAP: Record<string, UserRole> = {
   laden: 'laden',
   karyawan_lapangan: 'karyawan_lapangan',
   driver: 'driver',
-  // Legacy mapping dari skema 7-role sebelumnya agar migrasi aman
+  // Legacy mapping dari skema lama agar migrasi aman
   direktur: 'direktur_utama',
-  admin_aplikasi: 'admin_kantor',
   admin_keuangan: 'direktur_keuangan',
   supervisor: 'kepala_mandor',
   staff_gudang: 'staf_gudang',
@@ -95,8 +101,24 @@ export function normalizeRole(raw: unknown): UserRole {
   return LEGACY_ROLE_MAP[key] || 'karyawan_lapangan';
 }
 
+export function isSuperAdminRole(role: UserRole): boolean {
+  return role === 'admin_aplikasi';
+}
+
+export function isExecutiveReportOnly(role: UserRole): boolean {
+  return role === 'direktur_utama';
+}
+
+export function isOfficeOrSuperAdmin(role: UserRole): boolean {
+  return role === 'admin_aplikasi' || role === 'admin_kantor';
+}
+
+export function isGlobalViewerRole(role: UserRole): boolean {
+  return role === 'admin_aplikasi' || role === 'admin_kantor' || role === 'direktur_utama';
+}
+
 export function isFullAccessRole(role: UserRole): boolean {
-  return role === 'direktur_utama' || role === 'admin_kantor';
+  return role === 'admin_aplikasi';
 }
 
 export function isDirectorRole(role: UserRole): boolean {
@@ -109,6 +131,7 @@ export function isDirectorRole(role: UserRole): boolean {
 
 export function isFleetAlertRecipient(role: UserRole): boolean {
   return (
+    role === 'admin_aplikasi' ||
     role === 'direktur_utama' ||
     role === 'direktur_keuangan' ||
     role === 'direktur_teknik'
@@ -214,8 +237,27 @@ const ALL_DIVISION_MODULES: ModuleId[] = [
   'pengaturan_absensi',
 ];
 
+const EXECUTIVE_REPORT_MODULES: ModuleId[] = [
+  'dashboard',
+  'proyek',
+  'arus_kas',
+  'pengeluaran',
+  'makan_bbm',
+  'material',
+  'gudang_pengajuan',
+  'inventaris_fasilitas',
+  'rotasi_mandor',
+  'laporan_laden',
+  'armada',
+  'driver_armada',
+  'payroll',
+  'piutang',
+  'absensi_karyawan',
+];
+
 export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, ModuleId[]> = {
-  direktur_utama: [...ALL_DIVISION_MODULES],
+  admin_aplikasi: [...ALL_DIVISION_MODULES],
+  direktur_utama: [...EXECUTIVE_REPORT_MODULES],
   direktur_teknik: [
     'dashboard',
     'proyek',
@@ -238,7 +280,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, ModuleId[]> = {
     'armada',
     'driver_armada',
   ],
-  admin_kantor: [...ALL_DIVISION_MODULES],
+  admin_kantor: [...EXECUTIVE_REPORT_MODULES],
   kepala_gudang: [
     'material',
     'gudang_pengajuan',
@@ -665,7 +707,7 @@ export interface PenugasanHarianEntry {
   tanggal: string;
   updated_at: string;
   updated_by: string;
-  source: 'kepala_mandor' | 'admin_kantor' | 'direktur_utama' | 'self_assign' | 'mandor';
+  source: 'admin_aplikasi' | 'kepala_mandor' | 'admin_kantor' | 'direktur_utama' | 'self_assign' | 'mandor';
 }
 
 export interface FieldWorkerAssignment {
@@ -719,7 +761,71 @@ export interface LaporanLaden {
   created_at: string;
 }
 
-export type NotifikasiTipe = 'ARMADA_H7' | 'CRANE_ALERT' | 'PROGRES_LAPANGAN' | 'PENGAJUAN_ALAT' | 'ROTASI_MANDOR';
+export type ManifestStatus = 'Siap Berangkat' | 'Di Lapangan' | 'Kembali';
+
+export interface ManifestKeberangkatan {
+  id: string;
+  tanggal: string;
+  waktu_berangkat: string;
+  armada_id: string;
+  nama_armada: string;
+  plat_nomor: string;
+  driver_nama: string;
+  mandor_nama: string;
+  laden_list: string[];
+  karyawan_list: string[];
+  proyek_id?: string;
+  tujuan_proyek: string;
+  status: ManifestStatus;
+  catatan: string;
+  created_by: string;
+  created_by_role: UserRole;
+  created_at: string;
+  updated_at: string;
+}
+
+export type AlatDibawaKondisi = 'Baik' | 'Perlu Dicek' | 'Rusak' | 'Hilang';
+export type AlatDibawaStatus = 'Menunggu Konfirmasi' | 'Keluar di Lapangan' | 'Dikembalikan';
+
+export interface AlatDibawaItem {
+  id: string;
+  nama_alat: string;
+  qty: number;
+  satuan: string;
+  kondisi_awal: AlatDibawaKondisi;
+  kondisi_akhir?: AlatDibawaKondisi;
+  catatan_kondisi?: string;
+}
+
+export interface AlatDibawaLog {
+  id: string;
+  tanggal: string;
+  waktu: string;
+  proyek_id?: string;
+  nama_proyek: string;
+  armada_nama: string;
+  mandor_nama: string;
+  pelapor_nama: string;
+  pelapor_role: UserRole;
+  items: AlatDibawaItem[];
+  status: AlatDibawaStatus;
+  catatan: string;
+  dikonfirmasi_oleh?: string;
+  dikonfirmasi_at?: string;
+  dikembalikan_oleh?: string;
+  dikembalikan_at?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type NotifikasiTipe =
+  | 'ARMADA_H7'
+  | 'CRANE_ALERT'
+  | 'PROGRES_LAPANGAN'
+  | 'PENGAJUAN_ALAT'
+  | 'ROTASI_MANDOR'
+  | 'MANIFEST_LAPANGAN'
+  | 'ALAT_DIBAWA';
 
 export interface NotifikasiSistem {
   id: string;
@@ -758,6 +864,8 @@ export interface AppDataset {
   inventaris_fasilitas: InventarisFasilitas[];
   rotasi_mandor: RotasiMandorState;
   laporan_laden: LaporanLaden[];
+  manifest_keberangkatan?: ManifestKeberangkatan[];
+  alat_dibawa?: AlatDibawaLog[];
   notifikasi: NotifikasiSistem[];
   pekerja_lapangan?: FieldWorkerAssignment[];
 }

@@ -1,6 +1,8 @@
 import type {
+  AlatDibawaLog,
   InventarisFasilitas,
   LaporanLaden,
+  ManifestKeberangkatan,
   PengajuanAlat,
   Proyek,
   RotasiMandorState,
@@ -362,6 +364,80 @@ export function createInitialLaporanLaden(): LaporanLaden[] {
       pelapor_nama: 'Slamet Riyadi',
       pelapor_role: 'laden',
       created_at: now,
+    },
+  ];
+}
+
+export function createInitialManifestKeberangkatan(): ManifestKeberangkatan[] {
+  const now = new Date().toISOString();
+  const today = now.slice(0, 10);
+  return [
+    {
+      id: 'mnf-001',
+      tanggal: today,
+      waktu_berangkat: '07:15 WIB',
+      armada_id: 'arm-001',
+      nama_armada: 'Truk Crane Hino 500',
+      plat_nomor: 'B 9412 SMS',
+      driver_nama: 'Dedi Kurniawan',
+      mandor_nama: 'Joko Susilo',
+      laden_list: ['Slamet Riyadi'],
+      karyawan_list: ['Ahmad Fauzi', 'Eko Prasetyo', 'Rudi Hartono'],
+      proyek_id: 'pry-001',
+      tujuan_proyek: 'Pembangunan Jaringan SUTM 20kV Penyulang Merak – Cikokol',
+      status: 'Di Lapangan',
+      catatan: 'Muatan tiang beton segmen 40–42 dan perlengkapan stringing.',
+      created_by: 'Dedi Kurniawan',
+      created_by_role: 'driver',
+      created_at: now,
+      updated_at: now,
+    },
+  ];
+}
+
+export function createInitialAlatDibawa(): AlatDibawaLog[] {
+  const now = new Date().toISOString();
+  const today = now.slice(0, 10);
+  return [
+    {
+      id: 'alt-001',
+      tanggal: today,
+      waktu: '07:20 WIB',
+      proyek_id: 'pry-001',
+      nama_proyek: 'Pembangunan Jaringan SUTM 20kV Penyulang Merak – Cikokol',
+      armada_nama: 'Truk Crane Hino 500 (B 9412 SMS)',
+      mandor_nama: 'Joko Susilo',
+      pelapor_nama: 'Slamet Riyadi',
+      pelapor_role: 'laden',
+      items: [
+        {
+          id: 'alt-item-1',
+          nama_alat: 'Hydraulic Cable Crimper 240mm²',
+          qty: 2,
+          satuan: 'Unit',
+          kondisi_awal: 'Baik',
+        },
+        {
+          id: 'alt-item-2',
+          nama_alat: 'Chain Hoist / Katrol 3 Ton',
+          qty: 2,
+          satuan: 'Unit',
+          kondisi_awal: 'Baik',
+        },
+        {
+          id: 'alt-item-3',
+          nama_alat: 'Set Full Body Harness & Helm 20kV',
+          qty: 6,
+          satuan: 'Set',
+          kondisi_awal: 'Baik',
+        },
+      ],
+      status: 'Keluar di Lapangan',
+      catatan: 'Dibawa Tim A untuk pemancangan & stringing tiang 40–42.',
+      dikonfirmasi_oleh: 'Budi Santoso (Kepala Gudang)',
+      dikonfirmasi_at: now,
+      created_at: now,
+      updated_at: now,
     },
   ];
 }

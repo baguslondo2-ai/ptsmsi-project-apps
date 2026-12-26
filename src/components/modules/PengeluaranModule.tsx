@@ -31,6 +31,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
   onRefresh,
 }) => {
   const canApproveOrPay =
+    user.role === 'admin_aplikasi' ||
     user.role === 'direktur_utama' ||
     user.role === 'direktur_keuangan' ||
     user.role === 'admin_kantor';

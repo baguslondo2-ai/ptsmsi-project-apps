@@ -62,6 +62,7 @@ import {
   isFieldWorkerRole,
   isFleetAlertRecipient,
   isFullAccessRole,
+  isGlobalViewerRole,
   normalizeDailyFieldRole,
   normalizeRole,
   type AppDataset,
@@ -244,10 +245,19 @@ export default function App() {
       const safeUser: UserProfile = { ...newUser, role: safeRole };
       setToken(newToken);
       setUser(safeUser);
-      if (isFullAccessRole(safeRole)) {
+      if (isGlobalViewerRole(safeRole)) {
         setActiveModule('dashboard');
       } else if (isFieldWorkerRole(safeRole)) {
-        setActiveModule('dashboard_karyawan');
+        const chosenRole = normalizeDailyFieldRole(safeUser.peran_hari_ini) || safeRole;
+        if (chosenRole === 'driver') {
+          setActiveModule('driver_armada');
+        } else if (chosenRole === 'laden') {
+          setActiveModule('laporan_laden');
+        } else if (chosenRole === 'mandor') {
+          setActiveModule('rotasi_mandor');
+        } else {
+          setActiveModule('dashboard_karyawan');
+        }
       } else if (safeRole === 'kepala_mandor') {
         setActiveModule('rotasi_mandor');
       } else {

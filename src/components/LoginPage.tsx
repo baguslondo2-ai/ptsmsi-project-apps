@@ -36,9 +36,13 @@ import { getLocalRbac } from '../lib/localUsersDb';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { preloadSupabaseProfiles } from '../lib/supabaseData';
 import {
+  DAILY_FIELD_ROLES,
+  DAILY_FIELD_ROLE_LABELS,
   ROLE_DESCRIPTIONS,
   ROLE_LABELS,
+  isFieldWorkerRole,
   normalizeRole,
+  type DailyFieldRole,
   type ModuleId,
   type UserProfile,
   type UserRole,
@@ -65,6 +69,12 @@ interface DemoRoleOption {
 
 const DEMO_ROLES: DemoRoleOption[] = [
   {
+    role: 'admin_aplikasi',
+    title: 'Admin Aplikasi (Super Admin)',
+    subtitle: ROLE_DESCRIPTIONS.admin_aplikasi,
+    icon: Shield,
+  },
+  {
     role: 'direktur_utama',
     title: 'Adib Setiawan (Direktur Utama)',
     subtitle: ROLE_DESCRIPTIONS.direktur_utama,
@@ -84,9 +94,9 @@ const DEMO_ROLES: DemoRoleOption[] = [
   },
   {
     role: 'admin_kantor',
-    title: 'Admin Kantor (Super Admin)',
+    title: 'Admin Kantor (Rekap & Verifikasi)',
     subtitle: ROLE_DESCRIPTIONS.admin_kantor,
-    icon: Shield,
+    icon: Users,
   },
   {
     role: 'kepala_gudang',
@@ -189,7 +199,39 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [demoLoadingRole, setDemoLoadingRole] = useState<UserRole | null>(null);
+  const [selectedDailyRole, setSelectedDailyRole] = useState<DailyFieldRole>('karyawan_lapangan');
+  const [pendingDemoFieldRole, setPendingDemoFieldRole] = useState<DailyFieldRole | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const emailLower = email.trim().toLowerCase();
+  const showManualDailyRoleSelector =
+    emailLower.includes('karyawan') ||
+    emailLower.includes('mandor') ||
+    emailLower.includes('laden') ||
+    emailLower.includes('driver') ||
+    emailLower.includes('lapangan');
+
+  const applySelfAssignedRole = async (
+    token: string,
+    user: UserProfile,
+    dailyRole: DailyFieldRole
+  ): Promise<UserProfile> => {
+    if (!isFieldWorkerRole(user.role)) return user;
+    try {
+      await apiFetch('/api/penugasan-harian', {
+        method: 'POST',
+        token,
+        body: {
+          mode: 'self_assign',
+          peran_hari_ini: dailyRole,
+          catatan: `Dipilih saat login: ${DAILY_FIELD_ROLE_LABELS[dailyRole]}`,
+        },
+      });
+    } catch {
+      // Tetap lanjut dengan peran harian terpilih di sisi klien
+    }
+    return { ...user, peran_hari_ini: dailyRole };
+  };
 
   useEffect(() => {
     if (isTransitionClone) return;
@@ -234,6 +276,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       setSheetView(modal);
     }
     setActiveModal(modal);
+    setPendingDemoFieldRole(null);
     setError(null);
     setRegSuccess(null);
   };
@@ -259,7 +302,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         method: 'POST',
         body: { email, password },
       });
-      onAuthenticated?.(res.token, res.user, res.role_permissions);
+      const finalUser =
+        showManualDailyRoleSelector && isFieldWorkerRole(res.user.role)
+          ? await applySelfAssignedRole(res.token, res.user, selectedDailyRole)
+          : res.user;
+      onAuthenticated?.(res.token, finalUser, res.role_permissions);
     } catch (err) {
       const cleanEmail = email.trim().toLowerCase();
       if (!isSupabaseConfigured && supabase && cleanEmail.includes('@')) {
@@ -325,7 +372,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
   };
 
-  const handleDemoLogin = async (role: UserRole) => {
+  const handleDemoLogin = async (role: UserRole, overrideDailyRole?: DailyFieldRole) => {
+    if (isFieldWorkerRole(role) && !overrideDailyRole) {
+      setPendingDemoFieldRole(role);
+      setSelectedDailyRole(role);
+      setError(null);
+      return;
+    }
     setError(null);
     setDemoLoadingRole(role);
     try {
@@ -337,7 +390,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         method: 'POST',
         body: { role },
       });
-      onAuthenticated?.(res.token, res.user, res.role_permissions);
+      const finalUser =
+        overrideDailyRole && isFieldWorkerRole(res.user.role)
+          ? await applySelfAssignedRole(res.token, res.user, overrideDailyRole)
+          : res.user;
+      onAuthenticated?.(res.token, finalUser, res.role_permissions);
     } catch (err) {
       setError((err as Error).message);
     } finally {
@@ -724,7 +781,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               onClick={() => openModal('demo')}
               className="mt-3 text-xs font-semibold text-slate-400 hover:text-white underline underline-offset-4 cursor-pointer transition-colors"
             >
-              Masuk Cepat Akun Demo (11 Peran)
+              Masuk Cepat Akun Demo (12 Peran)
             </button>
           )}
         </motion.div>
@@ -749,7 +806,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             ? 'Form Log in PT SMSI'
             : sheetView === 'register'
               ? 'Form Pendaftaran Akun Baru PT SMSI'
-              : 'Masuk Cepat Akun Demo 11 Peran'
+              : 'Masuk Cepat Akun Demo 12 Peran'
         }
         className={`smsi-bottom-sheet ${isSheetOpen ? 'smsi-bottom-sheet-open' : ''}`}
       >
@@ -777,8 +834,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 {sheetView === 'login'
                   ? 'Masukkan Email/Username dan Password Anda'
                   : sheetView === 'register'
-                    ? 'Pendaftaran masuk ke antrean persetujuan Admin Kantor'
-                    : 'Pilih salah satu dari 11 peran RBAC untuk masuk 1 klik'}
+                    ? 'Pendaftaran masuk ke antrean persetujuan Admin Aplikasi'
+                    : 'Pilih salah satu dari 12 peran RBAC untuk masuk 1 klik'}
               </p>
             </div>
             <button
@@ -847,6 +904,36 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 </div>
               </div>
 
+              {showManualDailyRoleSelector && (
+                <div className="rounded-2xl border border-white/12 bg-white/5 p-3 space-y-2">
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-slate-200">
+                    Sebagai apa Anda hari ini?
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {DAILY_FIELD_ROLES.map((r) => {
+                      const active = selectedDailyRole === r;
+                      return (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setSelectedDailyRole(r)}
+                          className={`min-h-[38px] rounded-xl px-2.5 py-2 text-[11px] font-bold border cursor-pointer transition-colors ${
+                            active
+                              ? 'btn-silver-neu-3d border-white/40 text-[#F8FAFC]'
+                              : 'border-white/12 bg-white/6 text-slate-300 hover:bg-white/12 hover:text-white'
+                          }`}
+                        >
+                          {DAILY_FIELD_ROLE_LABELS[r]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-slate-400">
+                    Fitur Absensi, Uang Makan &amp; Gaji Bulanan tetap aktif di semua pilihan.
+                  </p>
+                </div>
+              )}
+
               {error && (
                 <div className="text-xs font-semibold text-[#FCA5A5] bg-[#EF4444]/15 rounded-xl px-3.5 py-2.5 border border-[#EF4444]/35">
                   {error}
@@ -879,7 +966,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   onClick={() => openModal('demo')}
                   className={`font-bold underline underline-offset-4 cursor-pointer ${sheetMutedTone} hover:text-white`}
                 >
-                  Akun Demo (7 Peran)
+                  Akun Demo (12 Peran)
                 </button>
               </div>
             </form>
@@ -1018,43 +1105,113 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 gap-2">
-                {DEMO_ROLES.map((item) => {
-                  const Icon = item.icon;
-                  const isBusy = demoLoadingRole === item.role;
-                  return (
+              {pendingDemoFieldRole ? (
+                <div className="rounded-2xl border border-white/14 bg-white/6 p-3.5 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-extrabold text-[#F8FAFC]">
+                        Sebagai apa Anda hari ini?
+                      </p>
+                      <p className="text-[11px] text-slate-300/80 mt-0.5">
+                        Akun lapangan dipilih ({ROLE_LABELS[pendingDemoFieldRole]}). Tentukan tugas aktif hari ini:
+                      </p>
+                    </div>
                     <button
-                      key={item.role}
                       type="button"
-                      disabled={loading || demoLoadingRole !== null}
-                      onClick={() => handleDemoLogin(item.role)}
-                      className="min-h-[50px] rounded-2xl border border-white/12 bg-white/6 hover:bg-white/12 px-3.5 py-2 text-left flex items-center gap-3 cursor-pointer transition-colors disabled:opacity-50"
+                      onClick={() => setPendingDemoFieldRole(null)}
+                      className="text-[11px] font-bold text-slate-300 hover:text-white underline cursor-pointer shrink-0"
                     >
-                      <div
-                        className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white border border-slate-400/30"
-                        style={{
-                          background: 'linear-gradient(145deg, #1E222D 0%, #050507 100%)',
-                          boxShadow: '0 4px 10px -3px rgba(0, 0, 0, 0.7)',
-                        }}
-                      >
-                        {isBusy ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          <Icon className="w-4 h-4" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <p className={`text-xs font-extrabold truncate ${sheetLabelTone}`}>
-                          {item.title}
-                        </p>
-                        <p className={`text-[11px] truncate ${sheetMutedTone}`}>
-                          {item.subtitle}
-                        </p>
-                      </div>
+                      Kembali
                     </button>
-                  );
-                })}
-              </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {DAILY_FIELD_ROLES.map((r) => {
+                      const active = selectedDailyRole === r;
+                      return (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setSelectedDailyRole(r)}
+                          className={`min-h-[42px] rounded-xl px-3 py-2 text-xs font-bold border cursor-pointer transition-colors ${
+                            active
+                              ? 'btn-silver-neu-3d border-white/40 text-[#F8FAFC]'
+                              : 'border-white/12 bg-white/6 text-slate-300 hover:bg-white/12 hover:text-white'
+                          }`}
+                        >
+                          {DAILY_FIELD_ROLE_LABELS[r]}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-[10px] text-slate-400">
+                    Absensi Harian GPS, Uang Makan &amp; Slip Gaji Bulanan tetap tersedia.
+                  </p>
+
+                  <button
+                    type="button"
+                    disabled={demoLoadingRole !== null}
+                    onClick={() => handleDemoLogin(pendingDemoFieldRole, selectedDailyRole)}
+                    className="btn-login-tactile-3d w-full h-10 rounded-xl font-display font-extrabold text-xs tracking-wide flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                  >
+                    {demoLoadingRole !== null ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <KeyRound className="w-4 h-4" />
+                    )}
+                    <span>
+                      Masuk sebagai {DAILY_FIELD_ROLE_LABELS[selectedDailyRole]}
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-2">
+                  {DEMO_ROLES.map((item) => {
+                    const Icon = item.icon;
+                    const isBusy = demoLoadingRole === item.role;
+                    const isField = isFieldWorkerRole(item.role);
+                    return (
+                      <button
+                        key={item.role}
+                        type="button"
+                        disabled={loading || demoLoadingRole !== null}
+                        onClick={() => handleDemoLogin(item.role)}
+                        className="min-h-[50px] rounded-2xl border border-white/12 bg-white/6 hover:bg-white/12 px-3.5 py-2 text-left flex items-center justify-between gap-3 cursor-pointer transition-colors disabled:opacity-50"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-white border border-slate-400/30"
+                            style={{
+                              background: 'linear-gradient(145deg, #1E222D 0%, #050507 100%)',
+                              boxShadow: '0 4px 10px -3px rgba(0, 0, 0, 0.7)',
+                            }}
+                          >
+                            {isBusy ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <Icon className="w-4 h-4" />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className={`text-xs font-extrabold truncate ${sheetLabelTone}`}>
+                              {item.title}
+                            </p>
+                            <p className={`text-[11px] truncate ${sheetMutedTone}`}>
+                              {item.subtitle}
+                            </p>
+                          </div>
+                        </div>
+                        {isField && (
+                          <span className="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/35">
+                            Pilih Tugas
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
         </div>

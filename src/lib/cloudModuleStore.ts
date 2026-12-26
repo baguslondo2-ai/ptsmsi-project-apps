@@ -6,6 +6,8 @@ export type CloudDocKey =
   | 'inventaris_fasilitas'
   | 'rotasi_mandor'
   | 'laporan_laden'
+  | 'manifest_keberangkatan'
+  | 'alat_dibawa'
   | 'armada_meta'
   | 'notifikasi';
 

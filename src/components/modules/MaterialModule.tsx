@@ -11,9 +11,15 @@ import {
   Wrench,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import type { AppDataset, MaterialTransaksiTipe, UserProfile } from '../../types';
+import {
+  isFullAccessRole,
+  type AppDataset,
+  type MaterialTransaksiTipe,
+  type UserProfile,
+} from '../../types';
 import { resolveMaterialImage, saveLocalPhotoOverride } from '../../utils/assetMedia';
 import { formatRupiah, formatTanggal } from '../../utils/format';
+import { AlatDibawaPanel } from '../AlatDibawaPanel';
 import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 import { ReceiptUpload } from '../ReceiptUpload';
@@ -801,6 +807,23 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
           </div>
         </div>
       </BentoCard>
+
+      <AlatDibawaPanel
+        data={data}
+        token={token}
+        mode={
+          isFullAccessRole(user.role) || user.role === 'kepala_gudang'
+            ? 'kepala_gudang'
+            : user.role === 'staf_gudang'
+              ? 'staf_gudang'
+              : 'readonly'
+        }
+        compact
+        title="Alat Dibawa ke Lapangan (Terbaru)"
+        subtitle="Sinkron real-time dari laporan Laden untuk kontrol gudang."
+        onRefresh={onRefresh}
+        onToast={() => {}}
+      />
     </BentoContainer>
   );
 };

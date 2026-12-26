@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   BellRing,
   CheckCircle2,
+  ClipboardList,
   Droplets,
   Gauge,
   Save,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import {
+  isExecutiveReportOnly,
   type AppDataset,
   type CraneCondition,
   type UserProfile,
@@ -25,6 +27,7 @@ import {
   showOsNotification,
 } from '../../utils/pushNotifications';
 import { FeatureHeader } from '../FeatureHeader';
+import { ManifestTimPanel } from '../ManifestTimPanel';
 
 interface DriverArmadaModuleProps {
   token: string;
@@ -60,8 +63,10 @@ export const DriverArmadaModule: React.FC<DriverArmadaModuleProps> = ({
   const [tglBan, setTglBan] = useState<string>('');
   const [kondisiCrane, setKondisiCrane] = useState<CraneCondition>('Normal');
   const [catatanDriver, setCatatanDriver] = useState<string>('');
+  const [activeTab, setActiveTab] = useState<'armada' | 'manifest'>('armada');
   const [saving, setSaving] = useState(false);
   const [notifPerm, setNotifPerm] = useState(() => getNotificationPermission());
+  const readOnlyExec = isExecutiveReportOnly(user.role);
 
   const selectUnit = (unitId: string) => {
     setSelectedId(unitId);
@@ -150,6 +155,38 @@ export const DriverArmadaModule: React.FC<DriverArmadaModuleProps> = ({
         user={user}
       />
 
+      {/* Tab Switcher */}
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('armada')}
+          className={`${activeTab === 'armada' ? 'btn-silver-neu-3d' : 'btn-neu'} min-h-[40px] px-4 py-2 !rounded-xl text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer`}
+        >
+          <Truck className="w-4 h-4" />
+          <span>Armada &amp; Oli/Ban/Crane</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('manifest')}
+          className={`${activeTab === 'manifest' ? 'btn-silver-neu-3d' : 'btn-neu'} min-h-[40px] px-4 py-2 !rounded-xl text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer`}
+        >
+          <ClipboardList className="w-4 h-4" />
+          <span>Manifest Keberangkatan Hari Ini ({data.manifest_keberangkatan?.length || 0})</span>
+        </button>
+      </div>
+
+      {activeTab === 'manifest' ? (
+        <ManifestTimPanel
+          data={data}
+          user={user}
+          token={token}
+          canCreate={!readOnlyExec}
+          canUpdateStatus={!readOnlyExec}
+          onRefresh={onRefresh}
+          onToast={(type, text) => onNotify(text, type === 'error' ? 'error' : 'success')}
+        />
+      ) : (
+        <>
       {/* Top Alert Summary & Push Notification Toggle */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -395,6 +432,8 @@ export const DriverArmadaModule: React.FC<DriverArmadaModuleProps> = ({
             </div>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

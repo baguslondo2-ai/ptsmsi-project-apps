@@ -8,13 +8,15 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import {
-  isFullAccessRole,
+  isOfficeOrSuperAdmin,
   type AppDataset,
   type DailyFieldRole,
   type UserProfile,
 } from '../../types';
 import { formatTanggal } from '../../utils/format';
+import { AlatDibawaPanel } from '../AlatDibawaPanel';
 import { FeatureHeader } from '../FeatureHeader';
+import { ManifestTimPanel } from '../ManifestTimPanel';
 import { PenugasanHarianPanel } from '../PenugasanHarianPanel';
 
 interface RotasiMandorModuleProps {
@@ -41,7 +43,7 @@ export const RotasiMandorModule: React.FC<RotasiMandorModuleProps> = ({
   const [savingId, setSavingId] = useState<string | null>(null);
 
   const canRotate =
-    isFullAccessRole(user.role) ||
+    isOfficeOrSuperAdmin(user.role) ||
     user.role === 'kepala_mandor' ||
     user.role === 'mandor' ||
     effectiveDailyRole === 'mandor';
@@ -86,6 +88,32 @@ export const RotasiMandorModule: React.FC<RotasiMandorModuleProps> = ({
         onNotify={onNotify}
         effectiveDailyRole={effectiveDailyRole}
       />
+
+      {/* B. Manifest Keberangkatan & Alat Dibawa (Sinkron Real-Time Driver & Laden) */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+        <ManifestTimPanel
+          data={data}
+          user={user}
+          token={token}
+          canCreate={canRotate}
+          canUpdateStatus={canRotate}
+          compact
+          title="Tim & Armada Berangkat Hari Ini"
+          subtitle="Tersinkron otomatis dengan input Manifest Driver."
+          onRefresh={onRefresh}
+          onToast={(type, text) => onNotify(text, type === 'error' ? 'error' : 'success')}
+        />
+        <AlatDibawaPanel
+          data={data}
+          token={token}
+          mode="readonly"
+          compact
+          title="Alat Dibawa ke Lapangan (Input Laden)"
+          subtitle="Daftar alat kerja yang dibawa tim hari ini."
+          onRefresh={onRefresh}
+          onToast={(type, text) => onNotify(text, type === 'error' ? 'error' : 'success')}
+        />
+      </div>
 
       {/* Highlight Mandor Aktif Hari Ini */}
       <div className="silver-frame-3d">

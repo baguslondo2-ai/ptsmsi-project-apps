@@ -25,6 +25,7 @@ export const DAILY_ROLE_BADGE_STYLES: Record<DailyFieldRole, string> = {
 };
 
 export const DAILY_ROLE_SOURCE_LABELS: Record<PenugasanHarianEntry['source'], string> = {
+  admin_aplikasi: 'Admin Aplikasi',
   kepala_mandor: 'Kepala Mandor',
   admin_kantor: 'Admin Kantor',
   direktur_utama: 'Direktur Utama',

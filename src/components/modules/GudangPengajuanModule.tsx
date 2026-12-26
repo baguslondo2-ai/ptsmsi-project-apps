@@ -16,6 +16,7 @@ import {
   type UserProfile,
 } from '../../types';
 import { formatRupiah, formatTanggal } from '../../utils/format';
+import { AlatDibawaPanel } from '../AlatDibawaPanel';
 import { FeatureHeader } from '../FeatureHeader';
 
 interface GudangPengajuanModuleProps {
@@ -389,6 +390,16 @@ export const GudangPengajuanModule: React.FC<GudangPengajuanModuleProps> = ({
           ))
         )}
       </div>
+
+      <AlatDibawaPanel
+        data={data}
+        token={token}
+        mode={isFullAccessRole(user.role) || user.role === 'kepala_gudang' ? 'kepala_gudang' : 'readonly'}
+        title="Konfirmasi Keluar-Masuk Alat Lapangan (Input Laden)"
+        subtitle="Kepala Gudang dapat mengonfirmasi alat keluar proyek dan mencatat pengembalian."
+        onRefresh={onRefresh}
+        onToast={(type, text) => onNotify(text, type === 'error' ? 'error' : 'success')}
+      />
     </div>
   );
 };

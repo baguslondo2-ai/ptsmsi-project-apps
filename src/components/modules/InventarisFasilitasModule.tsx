@@ -16,6 +16,7 @@ import {
   type UserProfile,
 } from '../../types';
 import { formatTanggal } from '../../utils/format';
+import { AlatDibawaPanel } from '../AlatDibawaPanel';
 import { FeatureHeader } from '../FeatureHeader';
 
 interface InventarisFasilitasModuleProps {
@@ -337,6 +338,16 @@ export const InventarisFasilitasModule: React.FC<InventarisFasilitasModuleProps>
           </div>
         ))}
       </div>
+
+      <AlatDibawaPanel
+        data={data}
+        token={token}
+        mode={canManage ? 'staf_gudang' : 'readonly'}
+        title="Pemantauan Kondisi Alat Lapangan (Input Laden)"
+        subtitle="Staf Gudang dapat memperbarui kondisi terkini setiap alat saat keluar maupun kembali dari lapangan."
+        onRefresh={onRefresh}
+        onToast={(type, text) => onNotify(text, type === 'error' ? 'error' : 'success')}
+      />
     </div>
   );
 };

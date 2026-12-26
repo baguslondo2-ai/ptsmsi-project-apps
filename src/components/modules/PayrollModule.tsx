@@ -29,10 +29,12 @@ export const PayrollModule: React.FC<PayrollModuleProps> = ({
   onRefresh,
 }) => {
   const canManageKaryawan =
+    user.role === 'admin_aplikasi' ||
     user.role === 'direktur_utama' ||
     user.role === 'direktur_keuangan' ||
     user.role === 'admin_kantor';
   const canPayPayroll =
+    user.role === 'admin_aplikasi' ||
     user.role === 'direktur_utama' ||
     user.role === 'direktur_keuangan' ||
     user.role === 'admin_kantor';

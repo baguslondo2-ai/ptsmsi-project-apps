@@ -385,7 +385,7 @@ export function buildFleetAlerts(units: Armada[]): NotifikasiSistem[] {
         : `Jadwal Servis H-7 · ${h.unit.kode_unit} (${h.unit.plat_nomor})`,
       pesan: `${h.unit.nama_unit}: ${h.urgentReasons.join(', ')}.${h.unit.catatan_driver ? ` Catatan driver: ${h.unit.catatan_driver}` : ''}`,
       severity: isCritical ? 'critical' : 'warning',
-      target_roles: ['direktur_utama', 'direktur_keuangan', 'direktur_teknik'],
+      target_roles: ['admin_aplikasi', 'direktur_utama', 'direktur_keuangan', 'direktur_teknik'],
       referensi_id: h.unit.id,
       is_read: false,
       created_at: h.unit.updated_driver_at || now,

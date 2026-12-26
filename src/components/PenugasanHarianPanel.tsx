@@ -58,9 +58,9 @@ export const PenugasanHarianPanel: React.FC<PenugasanHarianPanelProps> = ({
   const todayWib = useMemo(() => getTodayWibDateStr(), []);
 
   const canManage =
+    user.role === 'admin_aplikasi' ||
     user.role === 'kepala_mandor' ||
     user.role === 'admin_kantor' ||
-    user.role === 'direktur_utama' ||
     user.role === 'mandor' ||
     effectiveDailyRole === 'mandor';
 

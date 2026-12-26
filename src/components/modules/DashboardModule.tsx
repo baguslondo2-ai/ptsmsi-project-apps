@@ -21,7 +21,13 @@ import {
   Wallet,
 } from 'lucide-react';
 import type { AppDataset, KinerjaKaryawan, ModuleId, UserProfile } from '../../types';
-import { ROLE_LABELS, isDirectorRole, isFullAccessRole } from '../../types';
+import {
+  ROLE_LABELS,
+  isDirectorRole,
+  isExecutiveReportOnly,
+  isGlobalViewerRole,
+  isOfficeOrSuperAdmin,
+} from '../../types';
 import {
   exportLaporanBulananExcel,
   exportLaporanBulananPdf,
@@ -47,7 +53,9 @@ import { AnimatedRupiahCounter } from '../AnimatedRupiahCounter';
 import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { CompanyLogo } from '../CompanyLogo';
 import { FeatureHeader } from '../FeatureHeader';
+import { AlatDibawaPanel } from '../AlatDibawaPanel';
 import { DonutRing3DChart } from '../DonutRing3DChart';
+import { ManifestTimPanel } from '../ManifestTimPanel';
 import { PenugasanHarianPanel } from '../PenugasanHarianPanel';
 import { StatusLabel } from '../StatusLabel';
 import { TiltCard3D } from '../TiltCard3D';
@@ -307,11 +315,28 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       <BentoCard className="no-print">
         <FeatureHeader
           icon={LayoutDashboard}
-          title="Dashboard & Laporan Eksekutif"
+          title={
+            isExecutiveReportOnly(user.role)
+              ? 'Executive Report View · Direktur Utama'
+              : 'Dashboard & Laporan Eksekutif'
+          }
           subtitle={`Periode ${NAMA_BULAN[bulan - 1]} ${tahun} · ${data.rekening.length} rekening aktif · ${arusKasBulan.length} mutasi kas bulan ini`}
           user={user}
         />
       </BentoCard>
+
+      {isExecutiveReportOnly(user.role) && (
+        <BentoCard className="silver-frame-3d no-print">
+          <div className="neu-surface px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <p className="font-bold text-[#F8FAFC]">
+              Mode Laporan Eksekutif (Read-Only)
+            </p>
+            <p className="text-[#94A3B8]">
+              Ringkasan proyek miliaran, serapan dana &amp; feed real-time seluruh divisi. Penginputan teknis dikelola Admin Aplikasi.
+            </p>
+          </div>
+        </BentoCard>
+      )}
 
       {/* Toolbar Filter Periode & Export Laporan dalam Frame 3D Silver */}
       <BentoCard className="silver-frame-3d no-print">
@@ -386,7 +411,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               <span>Cetak Laporan PDF</span>
             </button>
 
-            {isFullAccessRole(user.role) && (
+            {isGlobalViewerRole(user.role) && (
               <>
                 <button
                   type="button"
@@ -410,8 +435,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </div>
       </BentoCard>
 
-      {/* Pusat Navigasi Terpadu Multi-Divisi (DirUt & Admin Kantor) */}
-      {(isFullAccessRole(user.role) || isDirectorRole(user.role)) && (
+      {/* Pusat Navigasi Terpadu Multi-Divisi (DirUt, Admin Aplikasi & Admin Kantor) */}
+      {(isGlobalViewerRole(user.role) || isDirectorRole(user.role)) && (
         <BentoCard className="silver-frame-3d no-print">
           <div className="neu-surface p-4 sm:p-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -451,8 +476,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </BentoCard>
       )}
 
-      {/* Panel Penugasan Harian Tim Lapangan (Admin Kantor & Direktur Utama) */}
-      {(user.role === 'admin_kantor' || user.role === 'direktur_utama') &&
+      {/* Panel Penugasan Harian Tim Lapangan (Admin Aplikasi & Admin Kantor) */}
+      {isOfficeOrSuperAdmin(user.role) &&
         token &&
         onRefresh &&
         onNotify && (
@@ -504,8 +529,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </BentoCard>
       )}
 
-      {/* Peringatan Armada H-7 & Kondisi Crane (3 Direktur + Admin Kantor) */}
-      {(isDirectorRole(user.role) || isFullAccessRole(user.role)) && fleetAlerts.length > 0 && (
+      {/* Peringatan Armada H-7 & Kondisi Crane (3 Direktur + Admin Aplikasi & Admin Kantor) */}
+      {(isDirectorRole(user.role) || isOfficeOrSuperAdmin(user.role)) && fleetAlerts.length > 0 && (
         <BentoCard className="silver-frame-3d no-print">
           <div className="neu-surface p-4 sm:p-5 space-y-3 border-amber-500/35">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -574,6 +599,36 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 </div>
               ))}
             </div>
+          </div>
+        </BentoCard>
+      )}
+
+      {/* Sinkronisasi Real-Time Manifest Tim & Alat yang Dibawa ke Lapangan */}
+      {token && onRefresh && (
+        <BentoCard className="no-print">
+          <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+            <ManifestTimPanel
+              data={data}
+              user={user}
+              token={token}
+              canCreate={isOfficeOrSuperAdmin(user.role)}
+              canUpdateStatus={isOfficeOrSuperAdmin(user.role)}
+              compact
+              title="Manifest Keberangkatan Hari Ini"
+              subtitle="Update real-time Driver, Mandor & Laden di lapangan."
+              onRefresh={onRefresh}
+              onToast={(type, text) => onNotify?.(text, type === 'error' ? 'error' : 'success')}
+            />
+            <AlatDibawaPanel
+              data={data}
+              token={token}
+              mode={isOfficeOrSuperAdmin(user.role) ? 'kepala_gudang' : 'readonly'}
+              compact
+              title="Alat Dibawa ke Lapangan (Terbaru)"
+              subtitle="Rekap alat proyek yang dibawa tim dari input Laden."
+              onRefresh={onRefresh}
+              onToast={(type, text) => onNotify?.(text, type === 'error' ? 'error' : 'success')}
+            />
           </div>
         </BentoCard>
       )}

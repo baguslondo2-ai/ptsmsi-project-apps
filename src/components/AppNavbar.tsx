@@ -650,7 +650,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                 </p>
               </div>
 
-              {(user.role === 'admin_kantor' || user.role === 'direktur_utama') && (
+              {user.role === 'admin_aplikasi' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
