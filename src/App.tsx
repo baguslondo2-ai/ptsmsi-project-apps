@@ -321,7 +321,7 @@ export default function App() {
   const quotaBanner = quotaExceeded ? (
     <div
       role="alert"
-      className="bg-[#16181E]/95 border-b border-amber-400/35 text-amber-200 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm no-print backdrop-blur-md"
+      className="bg-[#16181E] border-b border-amber-400/35 text-amber-200 px-4 py-2.5 text-xs md:text-sm text-center sticky top-0 z-50 shadow-sm no-print"
     >
       Google Maps demo quota exceeded. To resolve, configure your own API key via Applet Secrets or{' '}
       <a

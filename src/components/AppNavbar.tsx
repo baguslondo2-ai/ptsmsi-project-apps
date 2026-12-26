@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, LayoutGroup, motion } from 'framer-motion';
 import {
   LayoutDashboard,
   LogOut,
@@ -67,11 +66,8 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   const [radialOpen, setRadialOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [mobileBarVisible, setMobileBarVisible] = useState(true);
-  const [isSettingsPulsing, setIsSettingsPulsing] = useState(false);
 
   const hideTimerRef = useRef<number | null>(null);
-  const pulseTimerRef = useRef<number | null>(null);
-  const pulseResetTimerRef = useRef<number | null>(null);
   const radialOpenRef = useRef(radialOpen);
   const settingsModalOpenRef = useRef(settingsModalOpen);
   radialOpenRef.current = radialOpen;
@@ -97,18 +93,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   }, []);
 
   const closeRadialWithPulse = useCallback(() => {
-    setRadialOpen((prev) => {
-      if (!prev) return false;
-      if (pulseTimerRef.current !== null) window.clearTimeout(pulseTimerRef.current);
-      if (pulseResetTimerRef.current !== null) window.clearTimeout(pulseResetTimerRef.current);
-      pulseTimerRef.current = window.setTimeout(() => {
-        setIsSettingsPulsing(true);
-        pulseResetTimerRef.current = window.setTimeout(() => {
-          setIsSettingsPulsing(false);
-        }, 420);
-      }, 240);
-      return false;
-    });
+    setRadialOpen(false);
   }, []);
 
   useEffect(() => {
@@ -148,8 +133,6 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
       window.removeEventListener('touchstart', handleTouchStart);
       window.removeEventListener('pointerdown', handlePointerDown);
       if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
-      if (pulseTimerRef.current !== null) window.clearTimeout(pulseTimerRef.current);
-      if (pulseResetTimerRef.current !== null) window.clearTimeout(pulseResetTimerRef.current);
     };
   }, [scheduleAutoHide]);
 
@@ -367,7 +350,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         aria-label="Navigasi Utama Desktop"
         className="hidden md:flex fixed left-4 top-1/2 -translate-y-1/2 z-50 no-print"
       >
-        <div className="group w-16 hover:w-60 transition-all duration-300 ease-out pill-nav-3d rounded-[32px] py-3.5 px-2.5 flex flex-col justify-between gap-2.5 overflow-hidden">
+        <div className="group w-16 hover:w-60 transition-[width] duration-150 ease-out pill-nav-3d rounded-[32px] py-3.5 px-2.5 flex flex-col justify-between gap-2.5 overflow-hidden">
           {/* Header Logo Mini PT SMSI */}
           <button
             type="button"
@@ -377,7 +360,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
             className="w-full flex items-center gap-3 px-0.5 cursor-pointer text-left"
           >
             <div
-              className={`w-10 h-10 rounded-full border shadow-md flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105 ${
+              className={`w-10 h-10 rounded-full border shadow-md flex items-center justify-center shrink-0 ${
                 isDark ? 'border-slate-200/45' : 'border-slate-300/80'
               }`}
               style={{
@@ -388,7 +371,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
             >
               <CompanyLogo size="sm" className="!h-7 !w-7" />
             </div>
-            <div className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-200 min-w-0">
+            <div className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-150 min-w-0">
               <p className={`font-display font-extrabold text-sm leading-tight ${isDark ? 'text-white' : 'text-[#050507]'}`}>
                 PT SMSI
               </p>
@@ -418,7 +401,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                   aria-current={isActive ? 'page' : undefined}
                   className={`relative w-full ${
                     isCompactDesktop ? 'h-9' : 'h-10'
-                  } px-2.5 rounded-full flex items-center gap-3 cursor-pointer transition-all duration-200 ${
+                  } px-2.5 rounded-full flex items-center gap-3 cursor-pointer ${
                     isActive
                       ? 'pill-item-active font-extrabold'
                       : isDark
@@ -429,16 +412,16 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                   <span className="relative w-6 h-6 flex items-center justify-center shrink-0">
                     <Icon className="w-[18px] h-[18px]" />
                     {showBadge && (
-                      <span className="group-hover:opacity-0 transition-opacity duration-150 absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[9px] font-extrabold font-mono-num flex items-center justify-center border border-[#08080A]">
+                      <span className="group-hover:opacity-0 absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[9px] font-extrabold font-mono-num flex items-center justify-center border border-[#08080A]">
                         {pendingUserCount}
                       </span>
                     )}
                   </span>
-                  <span className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-200 text-xs font-bold flex-1 text-left truncate">
+                  <span className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-150 text-xs font-bold flex-1 text-left truncate">
                     {item.label}
                   </span>
                   {showBadge && (
-                    <span className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold font-mono-num shrink-0">
+                    <span className="opacity-0 group-hover:opacity-100 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold font-mono-num shrink-0">
                       {pendingUserCount}
                     </span>
                   )}
@@ -455,7 +438,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
               type="button"
               onClick={() => setSettingsModalOpen(true)}
               aria-label="Pengaturan & Profil Akun"
-              className={`w-full h-9 px-2.5 rounded-full flex items-center gap-3 cursor-pointer transition-colors ${
+              className={`w-full h-9 px-2.5 rounded-full flex items-center gap-3 cursor-pointer ${
                 isDark
                   ? 'text-slate-300 hover:text-white hover:bg-white/10'
                   : 'text-slate-700 hover:text-[#050507] hover:bg-slate-900/5'
@@ -464,7 +447,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
               <span className="w-6 h-6 flex items-center justify-center shrink-0">
                 <Settings className="w-[18px] h-[18px]" />
               </span>
-              <span className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-200 text-xs font-bold">
+              <span className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-150 text-xs font-bold">
                 Pengaturan &amp; Profil
               </span>
             </button>
@@ -473,7 +456,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
               type="button"
               onClick={onLogout}
               aria-label="Logout"
-              className={`w-full h-9 px-2.5 rounded-full flex items-center gap-3 cursor-pointer transition-colors ${
+              className={`w-full h-9 px-2.5 rounded-full flex items-center gap-3 cursor-pointer ${
                 isDark
                   ? 'text-red-300 hover:text-white hover:bg-red-600/30'
                   : 'text-red-600 hover:text-red-700 hover:bg-red-50'
@@ -482,7 +465,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
               <span className="w-6 h-6 flex items-center justify-center shrink-0">
                 <LogOut className="w-[18px] h-[18px]" />
               </span>
-              <span className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-200 text-xs font-bold">
+              <span className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-150 text-xs font-bold">
                 Logout
               </span>
             </button>
@@ -490,152 +473,85 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         </div>
       </aside>
 
-      {/* 2. MOBILE: ORBITAL ROTARY RADIAL MENU MELAYANG & BERPUTAR KONSTAN DI UDARA */}
-      <AnimatePresence>
-        {radialOpen && (
-          <>
-            <motion.div
-              key="radial-backdrop"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0, transition: { duration: 0.38 } }}
-              transition={{ duration: 0.25 }}
-              onClick={closeRadialWithPulse}
-              className="md:hidden fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm no-print"
-            />
+      {/* 2. MOBILE: RADIAL TAB BAR STATIS & STABIL (TANPA ROTASI / SPIN / BLUR) */}
+      {radialOpen && (
+        <>
+          <div
+            key="radial-backdrop"
+            onClick={closeRadialWithPulse}
+            className="md:hidden fixed inset-0 z-40 bg-slate-950/75 no-print"
+          />
 
-            {/* Pusat Ring 360° melayang tinggi di atas Bottom Tab Bar (radius 110px) agar bebas tabrakan */}
-            <div
-              role="dialog"
-              aria-label="Menu Radial Fitur Lainnya"
-              className="md:hidden fixed bottom-[256px] left-1/2 -translate-x-1/2 z-[45] no-print pointer-events-none"
-            >
-              {/* Layer A: Launch & Spin Into Air (scale 0.15->1, y 160->0, rotate -180->0, 0.7s) & Implode Exit */}
-              <motion.div
-                initial={{ y: 160, rotate: -180, scale: 0.15, opacity: 0 }}
-                animate={{ y: 0, rotate: 0, scale: 1, opacity: 1 }}
-                exit={{
-                  y: 160,
-                  rotate: 180,
-                  scale: 0.1,
-                  opacity: 0,
-                  transition: { duration: 0.58, ease: [0.32, 0, 0.67, 0] },
-                }}
-                transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                style={{ willChange: 'transform, opacity', transformOrigin: 'center center' }}
-                className="relative w-0 h-0"
-              >
-                {/* Lingkaran Pandu Orbit 360° (diameter 220px = radius 110px) */}
-                <div className="pointer-events-none absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 w-[220px] h-[220px] rounded-full border border-slate-300/25" />
+          {/* Pusat Ring 360° diam stabil di atas Bottom Tab Bar (radius 110px) agar mudah ditekan */}
+          <div
+            role="dialog"
+            aria-label="Menu Radial Fitur Lainnya"
+            className="md:hidden fixed bottom-[256px] left-1/2 -translate-x-1/2 z-[45] no-print pointer-events-none"
+          >
+            <div className="relative w-0 h-0">
+              {/* Lingkaran Pandu Orbit 360° (diameter 220px = radius 110px) */}
+              <div className="pointer-events-none absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 w-[220px] h-[220px] rounded-full border border-slate-300/25" />
 
-                {/* Emblem PT SMSI di pusat orbit (Counter-rotate fase launch agar tetap tegak) */}
-                <div className="pointer-events-none absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2">
-                  <motion.div
-                    initial={{ rotate: 180 }}
-                    animate={{ rotate: 0 }}
-                    exit={{
-                      rotate: -180,
-                      transition: { duration: 0.58, ease: [0.32, 0, 0.67, 0] },
-                    }}
-                    transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                    className="w-12 h-12 rounded-full border-2 border-slate-200/50 flex items-center justify-center p-1.5"
-                    style={{
-                      background: 'radial-gradient(circle at 50% 45%, #1E222D 0%, #090A0D 78%)',
-                      boxShadow:
-                        '0 12px 24px -6px rgba(0, 0, 0, 0.85), 0 0 14px rgba(226, 232, 240, 0.25)',
-                    }}
-                  >
-                    <CompanyLogo size="sm" className="!h-8 !w-8" />
-                  </motion.div>
-                </div>
-
-                {/* Layer B: Cincin Formasi Mengorbit Konstan 360° di Udara (22 detik per putaran) */}
-                <motion.div
-                  initial={{ rotate: 0 }}
-                  animate={{ rotate: 360 }}
-                  transition={{ repeat: Infinity, duration: 22, ease: 'linear' }}
-                  style={{ willChange: 'transform', transformOrigin: 'center center' }}
-                  className="relative w-0 h-0"
+              {/* Emblem PT SMSI di pusat orbit */}
+              <div className="pointer-events-none absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2">
+                <div
+                  className="w-12 h-12 rounded-full border-2 border-slate-200/50 flex items-center justify-center p-1.5"
+                  style={{
+                    background: 'radial-gradient(circle at 50% 45%, #1E222D 0%, #090A0D 78%)',
+                    boxShadow:
+                      '0 12px 24px -6px rgba(0, 0, 0, 0.85), 0 0 14px rgba(226, 232, 240, 0.25)',
+                  }}
                 >
-                  {radialItems.map((rItem, idx) => {
-                    const Icon = rItem.icon;
-                    const pos = radialPositions[idx] || { x: 0, y: -110 };
-                    return (
-                      <div
-                        key={rItem.key}
-                        style={{ left: pos.x, top: pos.y }}
-                        className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2"
-                      >
-                        {/* Counter-Rotation 1: Menetralkan putaran Launch/Exit (-180->0 / 0->180) */}
-                        <motion.div
-                          initial={{ rotate: 180 }}
-                          animate={{ rotate: 0 }}
-                          exit={{
-                            rotate: -180,
-                            transition: { duration: 0.58, ease: [0.32, 0, 0.67, 0] },
-                          }}
-                          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
-                          style={{ willChange: 'transform', transformOrigin: 'center center' }}
-                        >
-                          {/* Counter-Rotation 2: Menetralkan putaran Orbit Konstan (360deg -> -360deg) agar ikon & label selalu tegak lurus 0° */}
-                          <motion.div
-                            initial={{ rotate: 0 }}
-                            animate={{ rotate: -360 }}
-                            transition={{ repeat: Infinity, duration: 22, ease: 'linear' }}
-                            style={{ willChange: 'transform', transformOrigin: 'center center' }}
-                            className="flex flex-col items-center gap-1"
-                          >
-                            <motion.button
-                              type="button"
-                              onClick={() => {
-                                closeRadialWithPulse();
-                                rItem.onClick();
-                              }}
-                              whileHover={{
-                                scale: 1.12,
-                                boxShadow:
-                                  '0 14px 28px -4px rgba(0, 0, 0, 0.8), 0 0 14px rgba(226, 232, 240, 0.35)',
-                              }}
-                              whileTap={{
-                                scale: 1.12,
-                                boxShadow:
-                                  '0 14px 28px -4px rgba(0, 0, 0, 0.8), 0 0 14px rgba(226, 232, 240, 0.35)',
-                              }}
-                              transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-                              aria-label={rItem.label}
-                              className="relative w-12 h-12 rounded-full flex items-center justify-center text-white cursor-pointer"
-                              style={{
-                                background: rItem.isLogout
-                                  ? 'linear-gradient(145deg, #DC2626, #7F1D1D)'
-                                  : 'linear-gradient(145deg, #1E222D 0%, #08080A 100%)',
-                                border: rItem.isLogout
-                                  ? '1.5px solid rgba(248, 113, 113, 0.65)'
-                                  : '1.5px solid rgba(203, 213, 225, 0.72)',
-                                boxShadow:
-                                  '0 10px 22px -4px rgba(0, 0, 0, 0.75), 0 0 12px rgba(226, 232, 240, 0.16)',
-                              }}
-                            >
-                              <Icon className="w-5 h-5 shrink-0" />
-                              {rItem.badge && rItem.badge > 0 && (
-                                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold font-mono-num flex items-center justify-center border border-[#08080A]">
-                                  {rItem.badge}
-                                </span>
-                              )}
-                            </motion.button>
-                            <span className="px-2 py-0.5 rounded-full bg-[#0D0F14]/95 text-white text-[10px] font-bold border border-slate-300/45 shadow-md whitespace-nowrap">
-                              {rItem.label}
-                            </span>
-                          </motion.div>
-                        </motion.div>
-                      </div>
-                    );
-                  })}
-                </motion.div>
-              </motion.div>
+                  <CompanyLogo size="sm" className="!h-8 !w-8" />
+                </div>
+              </div>
+
+              {/* Tombol Menu Radial dalam posisi diam stabil */}
+              {radialItems.map((rItem, idx) => {
+                const Icon = rItem.icon;
+                const pos = radialPositions[idx] || { x: 0, y: -110 };
+                return (
+                  <div
+                    key={rItem.key}
+                    style={{ left: pos.x, top: pos.y }}
+                    className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeRadialWithPulse();
+                        rItem.onClick();
+                      }}
+                      aria-label={rItem.label}
+                      className="relative w-12 h-12 rounded-full flex items-center justify-center text-white cursor-pointer active:scale-95"
+                      style={{
+                        background: rItem.isLogout
+                          ? 'linear-gradient(145deg, #DC2626, #7F1D1D)'
+                          : 'linear-gradient(145deg, #1E222D 0%, #08080A 100%)',
+                        border: rItem.isLogout
+                          ? '1.5px solid rgba(248, 113, 113, 0.65)'
+                          : '1.5px solid rgba(203, 213, 225, 0.72)',
+                        boxShadow:
+                          '0 10px 22px -4px rgba(0, 0, 0, 0.75), 0 0 12px rgba(226, 232, 240, 0.16)',
+                      }}
+                    >
+                      <Icon className="w-5 h-5 shrink-0" />
+                      {rItem.badge && rItem.badge > 0 && (
+                        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold font-mono-num flex items-center justify-center border border-[#08080A]">
+                          {rItem.badge}
+                        </span>
+                      )}
+                    </button>
+                    <span className="px-2 py-0.5 rounded-full bg-[#0D0F14]/95 text-white text-[10px] font-bold border border-slate-300/45 shadow-md whitespace-nowrap">
+                      {rItem.label}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
-          </>
-        )}
-      </AnimatePresence>
+          </div>
+        </>
+      )}
 
       {/* Zona Sentuh Tepi Bawah untuk Memunculkan Kembali Capsule Bar saat Auto-Hide */}
       {!mobileBarVisible && !radialOpen && (
@@ -647,22 +563,15 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         />
       )}
 
-      {/* 3. MOBILE: KAPSUL FANTA BLACK METALIK BERBINGKAI SILVER MENYALA + GELEMBUNG PUTIH NEUMORPHISM 3D */}
+      {/* 3. MOBILE: KAPSUL FANTA BLACK METALIK BERBINGKAI SILVER + TOMBOL INSTAN */}
       <div className="flex md:hidden fixed bottom-4 inset-x-0 justify-center z-50 pointer-events-none no-print">
-        <motion.nav
+        <nav
           aria-label="Navigasi Bawah Mobile"
-          initial={false}
-          animate={
+          className={`w-[92%] max-w-md rounded-full p-[1.5px] select-none transition-[transform,opacity] duration-150 ${
             mobileBarVisible || radialOpen
-              ? { y: 0, opacity: 1 }
-              : { y: 110, opacity: 0 }
-          }
-          transition={
-            mobileBarVisible || radialOpen
-              ? { type: 'spring', stiffness: 280, damping: 28 }
-              : { duration: 0.65, ease: [0.22, 1, 0.36, 1] }
-          }
-          className="w-[92%] max-w-md rounded-full p-[1.5px] select-none"
+              ? 'translate-y-0 opacity-100 pointer-events-auto'
+              : 'translate-y-28 opacity-0 pointer-events-none'
+          }`}
           style={{
             background: isDark
               ? 'linear-gradient(135deg, #F1F5F9 0%, #94A3B8 35%, #334155 50%, #CBD5E1 80%, #FFFFFF 100%)'
@@ -670,152 +579,130 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
             boxShadow: isDark
               ? '0 20px 40px -10px rgba(0, 0, 0, 0.88), 0 0 18px rgba(226, 232, 240, 0.16)'
               : '10px 12px 28px rgba(148, 163, 184, 0.42), -6px -6px 18px rgba(255, 255, 255, 0.92)',
-            willChange: 'transform, opacity',
-            pointerEvents: mobileBarVisible || radialOpen ? 'auto' : 'none',
           }}
         >
           {/* Lapisan Dalam: Kapsul Dual-Theme */}
-          <LayoutGroup id="mobile-capsule-nav">
-            <div
-              className="relative w-full h-14 rounded-full grid grid-cols-5 items-center px-1.5"
-              style={{
-                background: isDark
-                  ? 'linear-gradient(180deg, #181B24 0%, #08080A 100%)'
-                  : 'linear-gradient(180deg, #FFFFFF 0%, #E8EDF4 100%)',
-                boxShadow: isDark
-                  ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -3px 6px rgba(0, 0, 0, 0.65)'
-                  : 'inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -2px 5px rgba(148, 163, 184, 0.22)',
-              }}
-            >
-              {mobileSlots.map((slot, idx) => {
-                const Icon = slot.icon;
-                const isActive = idx === activeSlotIndex && !radialOpen;
-                const showSettingsBadge =
-                  slot.isSettings && pendingUserCount > 0 && !radialOpen;
+          <div
+            className="relative w-full h-14 rounded-full grid grid-cols-5 items-center px-1.5"
+            style={{
+              background: isDark
+                ? 'linear-gradient(180deg, #181B24 0%, #08080A 100%)'
+                : 'linear-gradient(180deg, #FFFFFF 0%, #E8EDF4 100%)',
+              boxShadow: isDark
+                ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -3px 6px rgba(0, 0, 0, 0.65)'
+                : 'inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -2px 5px rgba(148, 163, 184, 0.22)',
+            }}
+          >
+            {mobileSlots.map((slot, idx) => {
+              const Icon = slot.icon;
+              const isActive = idx === activeSlotIndex && !radialOpen;
+              const showSettingsBadge =
+                slot.isSettings && pendingUserCount > 0 && !radialOpen;
 
-                const handleSlotClick = () => {
-                  scheduleAutoHide();
-                  if (slot.isSettings) {
-                    if (radialOpen) {
-                      closeRadialWithPulse();
-                    } else {
-                      setRadialOpen(true);
-                    }
-                    return;
-                  }
-                  closeRadialWithPulse();
-                  if (slot.isSync) {
-                    onSyncData();
-                    return;
-                  }
-                  if (slot.moduleId) {
-                    onSelectModule(slot.moduleId);
-                  }
-                };
-
+              const handleSlotClick = () => {
+                scheduleAutoHide();
                 if (slot.isSettings) {
-                  return (
-                    <div
-                      key={slot.key}
-                      className="relative z-10 flex flex-col items-center justify-center"
-                    >
-                      <motion.button
-                        type="button"
-                        data-smsi-nav-logo="mobile"
-                        onClick={handleSlotClick}
-                        aria-label="Settings dan Menu Lainnya"
-                        aria-expanded={radialOpen}
-                        animate={{
-                          scale: isSettingsPulsing ? [1, 1.18, 0.94, 1] : 1,
-                        }}
-                        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-                        whileTap={{ scale: 0.94 }}
-                        className="-mt-6 w-14 h-14 rounded-full flex items-center justify-center text-white cursor-pointer"
-                        style={{
-                          background: 'linear-gradient(145deg, #1E222D 0%, #08080A 100%)',
-                          border: '2px solid #CBD5E1',
-                          boxShadow:
-                            '0 12px 24px -4px rgba(0, 0, 0, 0.8), 0 0 12px rgba(226, 232, 240, 0.25)',
-                          willChange: 'transform',
-                        }}
-                      >
-                        <motion.span
-                          animate={{ rotate: radialOpen ? 90 : 0 }}
-                          transition={{ type: 'spring', stiffness: 260, damping: 20 }}
-                          className="flex items-center justify-center"
-                        >
-                          <Settings className="w-6 h-6 shrink-0" />
-                        </motion.span>
-                        {showSettingsBadge && (
-                          <span className="absolute -top-0.5 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white text-[9px] font-extrabold font-mono-num flex items-center justify-center border border-[#08080A]">
-                            {pendingUserCount}
-                          </span>
-                        )}
-                      </motion.button>
-                      <span className={`text-[9px] font-extrabold leading-none mt-0.5 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                        {slot.label}
-                      </span>
-                    </div>
-                  );
+                  setRadialOpen((prev) => !prev);
+                  return;
                 }
+                closeRadialWithPulse();
+                if (slot.isSync) {
+                  onSyncData();
+                  return;
+                }
+                if (slot.moduleId) {
+                  onSelectModule(slot.moduleId);
+                }
+              };
 
+              if (slot.isSettings) {
                 return (
-                  <button
+                  <div
                     key={slot.key}
-                    type="button"
-                    onClick={handleSlotClick}
-                    aria-label={slot.label}
-                    aria-current={isActive ? 'page' : undefined}
-                    className={`relative z-10 h-11 rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer transition-colors ${
-                      isActive
-                        ? isDark
-                          ? 'text-[#050507] font-extrabold'
-                          : 'text-white font-extrabold'
-                        : isDark
-                          ? 'text-slate-300 hover:text-white font-semibold'
-                          : 'text-slate-600 hover:text-[#050507] font-semibold'
-                    }`}
+                    className="relative z-10 flex flex-col items-center justify-center"
                   >
-                    {/* Gelembung Geser Aktif: Putih Metalik 3D (Dark) / Hitam Metalik 3D (Light) */}
-                    {isActive && (
-                      <motion.span
-                        layoutId="mobileNavBubble"
-                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                        aria-hidden="true"
-                        className="absolute inset-0.5 rounded-full"
-                        style={{
-                          background: isDark
-                            ? 'linear-gradient(145deg, #FFFFFF 0%, #CBD5E1 100%)'
-                            : 'linear-gradient(145deg, #1E2028 0%, #050507 100%)',
-                          border: isDark
-                            ? '1px solid rgba(255, 255, 255, 0.92)'
-                            : '1px solid rgba(30, 32, 40, 0.92)',
-                          boxShadow: isDark
-                            ? '0 8px 18px -4px rgba(0, 0, 0, 0.75), 0 0 12px rgba(255, 255, 255, 0.25), inset 0 -2px 4px rgba(148, 163, 184, 0.25)'
-                            : '0 8px 18px -4px rgba(15, 23, 42, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.22)',
-                        }}
-                      />
-                    )}
-                    <Icon
-                      className={`relative z-10 w-[18px] h-[18px] shrink-0 transition-transform duration-200 ${
-                        isActive ? '-translate-y-0.5 scale-105' : ''
-                      } ${slot.isSync && loadingData ? 'animate-spin' : ''}`}
-                    />
-                    <span className="relative z-10 text-[9.5px] leading-none truncate max-w-[60px]">
+                    <button
+                      type="button"
+                      data-smsi-nav-logo="mobile"
+                      onClick={handleSlotClick}
+                      aria-label="Settings dan Menu Lainnya"
+                      aria-expanded={radialOpen}
+                      className="-mt-6 w-14 h-14 rounded-full flex items-center justify-center text-white cursor-pointer active:scale-95"
+                      style={{
+                        background: 'linear-gradient(145deg, #1E222D 0%, #08080A 100%)',
+                        border: '2px solid #CBD5E1',
+                        boxShadow:
+                          '0 12px 24px -4px rgba(0, 0, 0, 0.8), 0 0 12px rgba(226, 232, 240, 0.25)',
+                      }}
+                    >
+                      <Settings className="w-6 h-6 shrink-0" />
+                      {showSettingsBadge && (
+                        <span className="absolute -top-0.5 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white text-[9px] font-extrabold font-mono-num flex items-center justify-center border border-[#08080A]">
+                          {pendingUserCount}
+                        </span>
+                      )}
+                    </button>
+                    <span className={`text-[9px] font-extrabold leading-none mt-0.5 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                       {slot.label}
                     </span>
-                  </button>
+                  </div>
                 );
-              })}
-            </div>
-          </LayoutGroup>
-        </motion.nav>
+              }
+
+              return (
+                <button
+                  key={slot.key}
+                  type="button"
+                  onClick={handleSlotClick}
+                  aria-label={slot.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`relative z-10 h-11 rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                    isActive
+                      ? isDark
+                        ? 'text-[#050507] font-extrabold'
+                        : 'text-white font-extrabold'
+                      : isDark
+                        ? 'text-slate-300 hover:text-white font-semibold'
+                        : 'text-slate-600 hover:text-[#050507] font-semibold'
+                  }`}
+                >
+                  {/* Kapsul Aktif Instan: Putih Metalik 3D (Dark) / Hitam Metalik 3D (Light) */}
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0.5 rounded-full"
+                      style={{
+                        background: isDark
+                          ? 'linear-gradient(145deg, #FFFFFF 0%, #CBD5E1 100%)'
+                          : 'linear-gradient(145deg, #1E2028 0%, #050507 100%)',
+                        border: isDark
+                          ? '1px solid rgba(255, 255, 255, 0.92)'
+                          : '1px solid rgba(30, 32, 40, 0.92)',
+                        boxShadow: isDark
+                          ? '0 8px 18px -4px rgba(0, 0, 0, 0.75), 0 0 12px rgba(255, 255, 255, 0.25), inset 0 -2px 4px rgba(148, 163, 184, 0.25)'
+                          : '0 8px 18px -4px rgba(15, 23, 42, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.22)',
+                      }}
+                    />
+                  )}
+                  <Icon
+                    className={`relative z-10 w-[18px] h-[18px] shrink-0 ${
+                      slot.isSync && loadingData ? 'animate-spin' : ''
+                    }`}
+                  />
+                  <span className="relative z-10 text-[9.5px] leading-none truncate max-w-[60px]">
+                    {slot.label}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </nav>
       </div>
 
       {/* MODAL PENGATURAN & PROFIL AKUN */}
       {settingsModalOpen && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 no-print"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 no-print"
           onClick={() => setSettingsModalOpen(false)}
         >
           <div className="w-full max-w-md silver-frame-3d" onClick={(e) => e.stopPropagation()}>

@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
 import { Cloud, HardDrive, Lightbulb, RefreshCw, type LucideIcon } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -22,7 +21,6 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
   user,
   className = '',
 }) => {
-  const prefersReducedMotion = useReducedMotion();
   const { isDark, toggleTheme } = useTheme();
   const [syncSpinning, setSyncSpinning] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
@@ -73,13 +71,7 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
             />
           </div>
 
-          <motion.div
-            key={title}
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-            className="min-w-0"
-          >
+          <div className="min-w-0">
             <p className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#94A3B8] leading-none mb-1 truncate">
               {COMPANY_FULL_NAME} (PT SMSI)
             </p>
@@ -89,7 +81,7 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
             <p className="text-xs text-[#94A3B8] font-medium truncate mt-0.5">
               {subtitle}
             </p>
-          </motion.div>
+          </div>
         </div>
 
         <div className="flex flex-wrap lg:flex-nowrap items-center justify-between sm:justify-end gap-2 shrink-0 max-w-full relative z-[3]">
@@ -153,8 +145,8 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
               className="no-print btn-neu min-h-[38px] min-w-[38px] px-2.5 py-1.5 !rounded-xl flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-bold cursor-pointer shrink-0"
             >
               <Lightbulb
-                className={`w-4 h-4 shrink-0 transition-transform duration-300 ${
-                  isDark ? 'text-amber-300' : 'text-amber-600 scale-110'
+                className={`w-4 h-4 shrink-0 ${
+                  isDark ? 'text-amber-300' : 'text-amber-600'
                 }`}
               />
               <span className="hidden sm:inline whitespace-nowrap">

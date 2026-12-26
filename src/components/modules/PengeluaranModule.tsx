@@ -458,7 +458,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
       {/* Modal Approval / Reject / Bayar */}
       {actionItem && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setActionItem(null)}
         >
           <div className="silver-frame-3d w-full max-w-md" onClick={(e) => e.stopPropagation()}>
@@ -564,7 +564,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
       {/* Modal Preview Foto Nota */}
       {notaModalUrl && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setNotaModalUrl(null)}
         >
           <div className="silver-frame-3d max-w-lg w-full" onClick={(e) => e.stopPropagation()}>

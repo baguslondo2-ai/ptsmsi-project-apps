@@ -1,5 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
-import { animate, motion, useReducedMotion } from 'framer-motion';
+import React, { useId, useState } from 'react';
 import { PieChart } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 
@@ -31,31 +30,10 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
 }) => {
   const uid = useId().replace(/:/g, '');
   const { isDark } = useTheme();
-  const prefersReducedMotion = useReducedMotion();
   const [inspectExpanded, setInspectExpanded] = useState(false);
 
   const clampedValue = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
-  const [displayPct, setDisplayPct] = useState<number>(prefersReducedMotion ? clampedValue : 0);
-  const prevPctRef = useRef<number>(prefersReducedMotion ? clampedValue : 0);
-
-  useEffect(() => {
-    if (prefersReducedMotion) {
-      setDisplayPct(clampedValue);
-      prevPctRef.current = clampedValue;
-      return;
-    }
-    const from = prevPctRef.current;
-    const controls = animate(from, clampedValue, {
-      duration: 2.0,
-      ease: [0.16, 1, 0.3, 1],
-      onUpdate: (latest) => setDisplayPct(latest),
-      onComplete: () => {
-        setDisplayPct(clampedValue);
-        prevPctRef.current = clampedValue;
-      },
-    });
-    return () => controls.stop();
-  }, [clampedValue, prefersReducedMotion]);
+  const displayPct = clampedValue;
 
   const ringRadius = 70;
   const ringStrokeWidth = 22;
@@ -94,18 +72,13 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
       } flex flex-col justify-between gap-4`}
     >
       <div className="flex items-start justify-between gap-3">
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 14 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className="min-w-0"
-        >
+        <div className="min-w-0">
           <p className="text-xs font-extrabold uppercase tracking-wider text-[#F8FAFC] flex items-center gap-1.5">
             <PieChart className="w-3.5 h-3.5 shrink-0 text-[#94A3B8]" />
             <span className="truncate">{title}</span>
           </p>
           <p className="text-xs text-[#94A3B8] mt-0.5 leading-snug">{subtitle}</p>
-        </motion.div>
+        </div>
 
         <span
           className={`px-2.5 py-1 rounded-lg border text-[11px] font-extrabold whitespace-nowrap shrink-0 ${palette.badgeClasses}`}
@@ -116,12 +89,9 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
 
       {/* 3D Donut Ring Chart + Breakdown */}
       <div className="flex flex-col sm:flex-row items-center gap-5">
-        <motion.button
+        <button
           type="button"
           onClick={() => setInspectExpanded((prev) => !prev)}
-          whileHover={{ scale: 1.025 }}
-          whileTap={{ scale: 0.975 }}
-          transition={{ type: 'spring', stiffness: 300, damping: 22 }}
           aria-label={`${title}: ${clampedValue.toFixed(1)} persen (${statusLabel})`}
           className={`relative shrink-0 rounded-full flex items-center justify-center cursor-pointer focus:outline-none ${
             compact ? 'w-40 h-40' : 'w-48 h-48 sm:w-52 sm:h-52'
@@ -184,7 +154,7 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
 
             {/* Lapisan Ekstrusi 3D Gelap di Bawah Cincin Aktif */}
             {clampedValue > 0 && (
-              <motion.circle
+              <circle
                 cx="100"
                 cy="103.5"
                 r={ringRadius}
@@ -193,16 +163,14 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
                 strokeWidth={ringStrokeWidth}
                 strokeLinecap="round"
                 strokeDasharray={`${circumference} ${circumference}`}
-                initial={{ strokeDashoffset: circumference }}
-                animate={{ strokeDashoffset: circumference - filledLength }}
-                transition={{ duration: 2.0, ease: [0.16, 1, 0.3, 1] }}
+                strokeDashoffset={circumference - filledLength}
                 transform="rotate(-90 100 103.5)"
               />
             )}
 
             {/* Cincin Aktif Utama 3D Tebal */}
             {clampedValue > 0 && (
-              <motion.circle
+              <circle
                 cx="100"
                 cy="100"
                 r={ringRadius}
@@ -211,9 +179,7 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
                 strokeWidth={ringStrokeWidth}
                 strokeLinecap="round"
                 strokeDasharray={`${circumference} ${circumference}`}
-                initial={{ strokeDashoffset: circumference }}
-                animate={{ strokeDashoffset: circumference - filledLength }}
-                transition={{ duration: 2.0, ease: [0.16, 1, 0.3, 1] }}
+                strokeDashoffset={circumference - filledLength}
                 transform="rotate(-90 100 100)"
                 filter={`url(#donutDropShadow-${uid})`}
               />
@@ -245,7 +211,7 @@ export const DonutRing3DChart: React.FC<DonutRing3DChartProps> = ({
               {statusLabel}
             </span>
           </div>
-        </motion.button>
+        </button>
 
         {/* Breakdown & Detail List */}
         <div className="flex-1 w-full space-y-2.5">

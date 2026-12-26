@@ -1,44 +1,4 @@
 import React, { createContext, useContext } from 'react';
-import { motion, type Variants } from 'framer-motion';
-
-export const bentoContainerVariants: Variants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1,
-      delayChildren: 0.08,
-    },
-  },
-};
-
-export const bentoItemVariants: Variants = {
-  hidden: { opacity: 0, y: 20, scale: 0.98 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: {
-      duration: 0.95,
-      ease: [0.22, 1, 0.36, 1],
-    },
-  },
-};
-
-export const bentoFrameGroupVariants: Variants = {
-  hidden: { opacity: 0, y: 20, scale: 0.98 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: {
-      duration: 0.95,
-      ease: [0.22, 1, 0.36, 1],
-      staggerChildren: 0.1,
-      delayChildren: 0.06,
-    },
-  },
-};
 
 export const BentoRevealContext = createContext<boolean>(true);
 
@@ -52,26 +12,14 @@ interface BentoContainerProps {
 }
 
 /**
- * Kontainer induk Staggered Bento Cascade (hidden -> visible) yang memicu
- * animasi masuk berurutan tepat saat logo PT SMSI selesai terbang dan menempel di navbar,
- * serta otomatis terpicu ulang setiap kali pengguna berpindah tab/modul.
+ * Kontainer statis ringan tanpa staggered fade-in / Framer Motion overhead
+ * agar perpindahan tab dan render halaman berlangsung instan.
  */
 export const BentoContainer: React.FC<BentoContainerProps> = ({
   children,
   className = 'space-y-6',
 }) => {
-  const isRevealed = useBentoReveal();
-
-  return (
-    <motion.div
-      className={className}
-      variants={bentoContainerVariants}
-      initial="hidden"
-      animate={isRevealed ? 'visible' : 'hidden'}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div className={className}>{children}</div>;
 };
 
 interface BentoFrameGroupProps {
@@ -80,22 +28,13 @@ interface BentoFrameGroupProps {
 }
 
 /**
- * Pembungkus frame Metallic Silver 3D yang berisi beberapa BentoCard grid
- * agar frame dan setiap kartu di dalamnya ikut berurutan dengan kurva spring.
+ * Pembungkus frame statis Metallic Silver 3D tanpa animasi gerak atau will-change berlapis.
  */
 export const BentoFrameGroup: React.FC<BentoFrameGroupProps> = ({
   children,
   className = 'silver-frame-3d',
 }) => {
-  return (
-    <motion.div
-      className={className}
-      variants={bentoFrameGroupVariants}
-      style={{ willChange: 'transform, opacity' }}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div className={className}>{children}</div>;
 };
 
 interface BentoCardProps {
@@ -105,29 +44,12 @@ interface BentoCardProps {
 }
 
 /**
- * Item kartu individual dengan varian staggered spring + interaksi mikro hover (y: -4px).
+ * Item kartu individual statis tanpa translateY hover lift atau animasi masuk lambat.
+ * Efek garis silver chrome memutar saat hover tetap ditangani penuh lewat CSS ::after.
  */
 export const BentoCard: React.FC<BentoCardProps> = ({
   children,
   className,
-  hoverLift = true,
 }) => {
-  return (
-    <motion.div
-      className={className}
-      variants={bentoItemVariants}
-      whileHover={
-        hoverLift
-          ? {
-              y: -5,
-              scale: 1.01,
-              transition: { type: 'spring', stiffness: 340, damping: 24 },
-            }
-          : undefined
-      }
-      style={{ willChange: 'transform, opacity' }}
-    >
-      {children}
-    </motion.div>
-  );
+  return <div className={className}>{children}</div>;
 };

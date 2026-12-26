@@ -758,7 +758,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                     </div>
                     <div className="h-3.5 neu-inset p-0.5 overflow-hidden">
                       <div
-                        className="h-full rounded-full transition-all duration-300"
+                        className="h-full rounded-full transition-[width] duration-150"
                         style={{
                           width: `${Math.min(100, Math.max(0, ind.score))}%`,
                           background: 'linear-gradient(90deg, #94A3B8, #FFFFFF)',

@@ -801,7 +801,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
       {/* Modal Edit Pengguna, Username/Email & Ubah Password */}
       {editingUser && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setEditingUser(null)}
         >
           <div className="w-full max-w-md silver-frame-3d" onClick={(e) => e.stopPropagation()}>
@@ -936,7 +936,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
       {/* Modal Konfirmasi Hapus Akun Pengguna */}
       {deletingUser && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setDeletingUser(null)}
         >
           <div className="w-full max-w-sm silver-frame-3d" onClick={(e) => e.stopPropagation()}>

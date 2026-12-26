@@ -73,7 +73,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
           <div
             key={toast.id}
             role="status"
-            className={`pointer-events-auto rounded-2xl border px-4 py-3 backdrop-blur-xl flex items-start gap-3 transition-all duration-200 ${VARIANT_STYLES[toast.variant]}`}
+            className={`pointer-events-auto rounded-2xl border px-4 py-3 flex items-start gap-3 transition-opacity duration-150 ${VARIANT_STYLES[toast.variant]}`}
           >
             <Icon className="w-4.5 h-4.5 shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0 text-xs leading-relaxed">

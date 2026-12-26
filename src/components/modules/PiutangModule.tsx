@@ -327,7 +327,7 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
       {/* Modal Pelunasan Piutang */}
       {bayarItem && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setBayarItem(null)}
         >
           <div className="silver-frame-3d w-full max-w-md" onClick={(e) => e.stopPropagation()}>

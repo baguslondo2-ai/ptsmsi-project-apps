@@ -603,7 +603,7 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
                               onError={() =>
                                 setBrokenImages((prev) => ({ ...prev, [m.id]: true }))
                               }
-                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                              className="w-full h-full object-cover"
                             />
                           )}
 
@@ -611,7 +611,7 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
 
                           <div className="absolute top-2.5 right-2.5">
                             <span
-                              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border shadow-sm backdrop-blur-sm ${
+                              className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold border shadow-sm ${
                                 isLow
                                   ? 'bg-[#EF4444]/90 text-white border-[#F87171]/60'
                                   : 'bg-[#22C55E]/90 text-white border-[#4ADE80]/60'

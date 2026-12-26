@@ -127,7 +127,7 @@ export const ReceiptUpload: React.FC<ReceiptUploadProps> = ({
 
       {previewOpen && value && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setPreviewOpen(false)}
         >
           <div className="silver-frame-3d max-w-lg w-full" onClick={(e) => e.stopPropagation()}>

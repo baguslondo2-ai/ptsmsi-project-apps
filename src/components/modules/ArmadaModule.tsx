@@ -485,7 +485,7 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
                               onError={() =>
                                 setBrokenImages((prev) => ({ ...prev, [unit.id]: true }))
                               }
-                              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                              className="w-full h-full object-cover"
                             />
                           )}
 
@@ -584,7 +584,7 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
 
       {notaPreview && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setNotaPreview(null)}
         >
           <div className="silver-frame-3d max-w-lg w-full" onClick={(e) => e.stopPropagation()}>
