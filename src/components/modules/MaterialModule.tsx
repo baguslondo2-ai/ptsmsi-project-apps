@@ -32,7 +32,8 @@ export const MaterialModule: React.FC<MaterialModuleProps> = ({
   user,
   onRefresh,
 }) => {
-  const isSupervisorOnly = user.role === 'supervisor';
+  const isSupervisorOnly =
+    user.role === 'kepala_mandor' || user.role === 'mandor';
   const canManageMaster = !isSupervisorOnly;
 
   const [activeTab, setActiveTab] = useState<'STOK' | MaterialTransaksiTipe>(

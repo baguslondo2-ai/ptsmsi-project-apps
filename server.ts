@@ -5,10 +5,14 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import {
+  ALL_ROLES,
   DEFAULT_ROLE_PERMISSIONS,
   OPERATIONAL_MODULES,
   OPERATIONAL_ROLES,
   ROLE_LABELS,
+  isFullAccessRole,
+  isDirectorRole,
+  normalizeRole,
   type ModuleId,
   type OperationalModuleId,
   type UserProfile,
@@ -31,15 +35,7 @@ import { calculateHaversineDistanceMeters } from './src/utils/geofencing.ts';
 const PORT = Number(process.env.PORT) || 3000;
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 
-const VALID_ROLES: UserRole[] = [
-  'direktur',
-  'admin_keuangan',
-  'supervisor',
-  'staff_gudang',
-  'hrd',
-  'karyawan',
-  'admin_aplikasi',
-];
+const VALID_ROLES: UserRole[] = [...ALL_ROLES];
 
 function signToken(payload: { userId: string; role: UserRole; exp: number }): string {
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
@@ -214,14 +210,15 @@ function requireModuleAccess(moduleId: OperationalModuleId, fallbackRoles: UserR
       res.status(403).json({ error: 'Akun tidak ditemukan atau tidak aktif.' });
       return;
     }
-    const dynamicAllowed = db.role_permissions?.[user.role] || DEFAULT_ROLE_PERMISSIONS[user.role];
+    const userRole = normalizeRole(user.role);
+    const dynamicAllowed = db.role_permissions?.[userRole] || DEFAULT_ROLE_PERMISSIONS[userRole];
     const hasAccess =
-      user.role === 'admin_aplikasi' ||
+      isFullAccessRole(userRole) ||
       dynamicAllowed.includes(moduleId) ||
-      fallbackRoles.includes(user.role);
-    if (!dynamicAllowed.includes(moduleId) && user.role !== 'admin_aplikasi') {
+      fallbackRoles.includes(userRole);
+    if (!dynamicAllowed.includes(moduleId) && !isFullAccessRole(userRole)) {
       res.status(403).json({
-        error: `Akses ke modul ini dinonaktifkan pada konfigurasi RBAC untuk peran ${ROLE_LABELS[user.role]}.`,
+        error: `Akses ke modul ini dinonaktifkan pada konfigurasi RBAC untuk peran ${ROLE_LABELS[userRole]}.`,
       });
       return;
     }
@@ -279,8 +276,8 @@ async function startServer() {
       id: `usr-${crypto.randomUUID().slice(0, 8)}`,
       email: cleanEmail,
       nama_lengkap: cleanName,
-      role: 'direktur',
-      jabatan: 'Direktur / Owner',
+      role: 'direktur_utama',
+      jabatan: 'Direktur Utama',
       status_akun: 'Aktif',
       created_at: now,
       password_salt: salt,
@@ -289,12 +286,12 @@ async function startServer() {
     db.users.push(directorUser);
 
     if (createRoleAccounts) {
-      const domain = cleanEmail.split('@')[1] || 'ptsmsi.co.id';
+      const domain = cleanEmail.split('@')[1] || 'smsi.co.id';
       const roleTemplates: Array<{ prefix: string; nama: string; role: UserRole; jabatan: string }> = [
-        { prefix: 'keuangan', nama: 'Rina Wijaya', role: 'admin_keuangan', jabatan: 'Admin Keuangan' },
-        { prefix: 'supervisor', nama: 'Budi Santoso', role: 'supervisor', jabatan: 'Supervisor Lapangan' },
-        { prefix: 'gudang', nama: 'Siti Aminah', role: 'staff_gudang', jabatan: 'Staff Gudang' },
-        { prefix: 'hrd', nama: 'Hendra Gunawan', role: 'hrd', jabatan: 'HRD & Payroll' },
+        { prefix: 'dirkeu', nama: 'Rina Wijaya', role: 'direktur_keuangan', jabatan: 'Direktur Keuangan' },
+        { prefix: 'dirtek', nama: 'Ir. Bagus Pratama', role: 'direktur_teknik', jabatan: 'Direktur Teknik' },
+        { prefix: 'kapmandor', nama: 'Budi Santoso', role: 'kepala_mandor', jabatan: 'Kepala Mandor' },
+        { prefix: 'kapgudang', nama: 'Siti Aminah', role: 'kepala_gudang', jabatan: 'Kepala Gudang' },
       ];
       for (const tpl of roleTemplates) {
         const subEmail = `${tpl.prefix}@${domain}`;
@@ -369,7 +366,7 @@ async function startServer() {
       id: `usr-${crypto.randomUUID().slice(0, 8)}`,
       email: cleanEmail,
       nama_lengkap: cleanName,
-      role: 'supervisor',
+      role: 'karyawan_lapangan',
       jabatan: cleanJabatan,
       jabatan_diajukan: cleanJabatan,
       status_akun: 'Pending',
@@ -381,11 +378,11 @@ async function startServer() {
     db.users.unshift(pendingUser);
     appendAuditLog(
       db,
-      { id: pendingUser.id, nama_lengkap: pendingUser.nama_lengkap, role: 'supervisor' },
+      { id: pendingUser.id, nama_lengkap: pendingUser.nama_lengkap, role: 'karyawan_lapangan' },
       'CREATE',
       'Pendaftaran Mandiri',
       pendingUser.id,
-      `Pendaftaran akun baru dari ${pendingUser.nama_lengkap} (${cleanJabatan}) — Menunggu persetujuan Admin Aplikasi`
+      `Pendaftaran akun baru dari ${pendingUser.nama_lengkap} (${cleanJabatan}) — Menunggu persetujuan Admin Kantor`
     );
     saveDatabase(db);
     res.status(201).json({
@@ -405,13 +402,17 @@ async function startServer() {
       UserRole,
       { email: string; nama: string; jabatan: string; karyawan_id?: string }
     > = {
-      direktur: { email: 'direktur@ptsmsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur / Owner' },
-      admin_keuangan: { email: 'keuangan@ptsmsi.co.id', nama: 'Rina Wijaya', jabatan: 'Admin Keuangan' },
-      supervisor: { email: 'supervisor@ptsmsi.co.id', nama: 'Budi Santoso', jabatan: 'Supervisor Lapangan' },
-      staff_gudang: { email: 'gudang@ptsmsi.co.id', nama: 'Siti Aminah', jabatan: 'Staff Gudang' },
-      hrd: { email: 'hrd@ptsmsi.co.id', nama: 'Hendra Gunawan', jabatan: 'HRD / Payroll' },
-      karyawan: { email: 'karyawan@ptsmsi.co.id', nama: 'Rahmat Hidayat', jabatan: 'Teknisi SUTM Senior', karyawan_id: 'kar-02' },
-      admin_aplikasi: { email: 'superadmin@ptsmsi.co.id', nama: 'Admin Sistem PT SMSI', jabatan: 'Super Admin Aplikasi' },
+      direktur_utama: { email: 'dirut@smsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur Utama' },
+      direktur_teknik: { email: 'dirtek@smsi.co.id', nama: 'Ir. Bagus Pratama', jabatan: 'Direktur Teknik' },
+      direktur_keuangan: { email: 'dirkeu@smsi.co.id', nama: 'Rina Wijaya', jabatan: 'Direktur Keuangan' },
+      admin_kantor: { email: 'admin@smsi.co.id', nama: 'Admin Sistem PT SMSI', jabatan: 'Admin Kantor / Admin Aplikasi' },
+      kepala_gudang: { email: 'kapgudang@smsi.co.id', nama: 'Siti Aminah', jabatan: 'Kepala Gudang' },
+      staf_gudang: { email: 'stafgudang@smsi.co.id', nama: 'Rizky Maulana', jabatan: 'Staf Gudang' },
+      kepala_mandor: { email: 'kapmandor@smsi.co.id', nama: 'Budi Santoso', jabatan: 'Kepala Mandor' },
+      mandor: { email: 'mandor@smsi.co.id', nama: 'Eko Saputra', jabatan: 'Mandor Lapangan' },
+      laden: { email: 'laden@smsi.co.id', nama: 'Joko Susilo', jabatan: 'Laden Lapangan' },
+      karyawan_lapangan: { email: 'karyawan@smsi.co.id', nama: 'Rahmat Hidayat', jabatan: 'Karyawan Lapangan', karyawan_id: 'kar-02' },
+      driver: { email: 'driver@smsi.co.id', nama: 'Hendra Wijaya', jabatan: 'Driver Armada' },
     };
 
     const db = loadDatabase();
@@ -517,8 +518,8 @@ async function startServer() {
     res.json({ user: toSafeUser(req.currentUser!), role_permissions: db.role_permissions });
   });
 
-  // --- KELOLA PENGGUNA & RBAC (KHUSUS ADMIN APLIKASI) ---
-  app.get('/api/users', requireAuth(['admin_aplikasi']), (_req, res) => {
+  // --- KELOLA PENGGUNA & RBAC (ADMIN KANTOR & DIREKTUR UTAMA) ---
+  app.get('/api/users', requireAuth(['admin_kantor', 'direktur_utama']), (_req, res) => {
     const db = loadDatabase();
     res.json({
       users: db.users.map(toAdminManagedUser),
@@ -526,7 +527,7 @@ async function startServer() {
     });
   });
 
-  app.post('/api/users', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
+  app.post('/api/users', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
     const { email, password, nama_lengkap, role, jabatan, status_akun } = req.body as {
       email?: string;
       password?: string;
@@ -566,7 +567,7 @@ async function startServer() {
       password_hash: hash,
       password_plain: password,
     };
-    if (role === 'karyawan') {
+    if (role === 'karyawan_lapangan' || role === 'laden' || role === 'driver' || role === 'mandor') {
       ensureLinkedKaryawan(db, newUser);
     }
     db.users.unshift(newUser);
@@ -582,7 +583,7 @@ async function startServer() {
     res.status(201).json({ user: toAdminManagedUser(newUser) });
   });
 
-  app.patch('/api/users/:id', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
+  app.patch('/api/users/:id', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
     const { nama_lengkap, email, password, jabatan, role, status_akun, action } = req.body as {
       nama_lengkap?: string;
       email?: string;
@@ -603,7 +604,7 @@ async function startServer() {
       if (role && VALID_ROLES.includes(role)) target.role = role;
       if (jabatan) target.jabatan = String(jabatan).trim();
       target.status_akun = 'Aktif';
-      if (target.role === 'karyawan') {
+      if (target.role === 'karyawan_lapangan' || target.role === 'laden' || target.role === 'driver' || target.role === 'mandor') {
         ensureLinkedKaryawan(db, target);
       }
       appendAuditLog(
@@ -661,7 +662,7 @@ async function startServer() {
     if (nama_lengkap && nama_lengkap.trim()) target.nama_lengkap = nama_lengkap.trim();
     if (jabatan && jabatan.trim()) target.jabatan = jabatan.trim();
     if (role && VALID_ROLES.includes(role)) target.role = role;
-    if (target.role === 'karyawan') {
+    if (target.role === 'karyawan_lapangan' || target.role === 'laden' || target.role === 'driver' || target.role === 'mandor') {
       ensureLinkedKaryawan(db, target);
     }
     if (status_akun && (status_akun === 'Aktif' || status_akun === 'Nonaktif')) {
@@ -684,7 +685,7 @@ async function startServer() {
     res.json({ user: toAdminManagedUser(target) });
   });
 
-  app.delete('/api/users/:id', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
+  app.delete('/api/users/:id', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
     const db = loadDatabase();
     const idx = db.users.findIndex((u) => u.id === req.params.id);
     if (idx === -1) {
@@ -709,7 +710,7 @@ async function startServer() {
     res.json({ deletedId: target.id });
   });
 
-  app.put('/api/rbac', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
+  app.put('/api/rbac', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
     const { role_permissions } = req.body as {
       role_permissions?: Partial<Record<UserRole, ModuleId[]>>;
     };
@@ -728,7 +729,8 @@ async function startServer() {
         db.role_permissions[r] = Array.from(new Set(sanitized));
       }
     }
-    db.role_permissions.admin_aplikasi = [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi];
+    db.role_permissions.admin_kantor = [...DEFAULT_ROLE_PERMISSIONS.admin_kantor];
+    db.role_permissions.direktur_utama = [...DEFAULT_ROLE_PERMISSIONS.direktur_utama];
 
     appendAuditLog(
       db,
@@ -787,13 +789,13 @@ async function startServer() {
   // Get full dataset filtered dynamically by RBAC permissions
   app.get('/api/data', requireAuth(), (req: AuthedRequest, res) => {
     const db = loadDatabase();
-    const role = req.currentUser!.role;
+    const role = normalizeRole(req.currentUser!.role);
     const allowedModules = db.role_permissions?.[role] || DEFAULT_ROLE_PERMISSIONS[role];
     const canView = (mod: OperationalModuleId) =>
-      role === 'admin_aplikasi' || allowedModules.includes(mod);
+      isFullAccessRole(role) || allowedModules.includes(mod);
 
     const pendingUserCount =
-      role === 'admin_aplikasi'
+      isFullAccessRole(role)
         ? db.users.filter((u) => u.status_akun === 'Pending').length
         : 0;
 
@@ -804,13 +806,13 @@ async function startServer() {
       )?.id;
 
     const isEmployeeScopedOnly =
-      role === 'karyawan' &&
+      (role === 'karyawan_lapangan' || role === 'laden' || role === 'driver') &&
       !canView('dashboard') &&
       !canView('payroll') &&
       !canView('makan_bbm');
 
     const canViewAllPerformance =
-      role === 'admin_aplikasi' || role === 'direktur' || role === 'hrd' || canView('dashboard');
+      isFullAccessRole(role) || isDirectorRole(role) || canView('dashboard');
 
     const dataset = {
       rekening: isEmployeeScopedOnly ? [] : db.rekening,
@@ -825,8 +827,8 @@ async function startServer() {
         : db.makan_bbm,
       material: isEmployeeScopedOnly ? [] : db.material,
       material_transaksi: isEmployeeScopedOnly ? [] : db.material_transaksi,
-      armada: isEmployeeScopedOnly ? [] : db.armada,
-      servis_armada: isEmployeeScopedOnly ? [] : db.servis_armada,
+      armada: isEmployeeScopedOnly && role !== 'driver' ? [] : db.armada,
+      servis_armada: isEmployeeScopedOnly && role !== 'driver' ? [] : db.servis_armada,
       payroll: canView('payroll')
         ? db.payroll
         : myKaryawanId
@@ -834,7 +836,7 @@ async function startServer() {
           : [],
       piutang: canView('dashboard') || canView('piutang') ? db.piutang : [],
       audit_logs:
-        canView('dashboard') || role === 'admin_aplikasi'
+        canView('dashboard') || isFullAccessRole(role)
           ? db.audit_logs
           : db.audit_logs.filter((a) => a.user_id === req.currentUser!.id),
       pengaturan_absensi: db.pengaturan_absensi,
@@ -855,7 +857,7 @@ async function startServer() {
   });
 
   // --- MODUL 2: REKENING & ARUS KAS ---
-  app.post('/api/rekening', requireModuleAccess('arus_kas', ['direktur', 'admin_keuangan']), (req: AuthedRequest, res) => {
+  app.post('/api/rekening', requireModuleAccess('arus_kas', ['direktur_utama', 'direktur_keuangan']), (req: AuthedRequest, res) => {
     const { nama_bank, nomor_rekening, saldo_awal } = req.body as {
       nama_bank?: string;
       nomor_rekening?: string;
@@ -883,7 +885,7 @@ async function startServer() {
     res.status(201).json(rek);
   });
 
-  app.post('/api/arus-kas', requireModuleAccess('arus_kas', ['direktur', 'admin_keuangan']), (req: AuthedRequest, res) => {
+  app.post('/api/arus-kas', requireModuleAccess('arus_kas', ['direktur_utama', 'direktur_keuangan']), (req: AuthedRequest, res) => {
     const { tanggal, rekening_id, tipe, kategori, nominal, keterangan } = req.body as {
       tanggal?: string;
       rekening_id?: string;
@@ -924,7 +926,7 @@ async function startServer() {
   });
 
   // --- MODUL 3: PENGELUARAN & APPROVAL WORKFLOW ---
-  app.post('/api/kategori-pengeluaran', requireAuth(['direktur', 'admin_keuangan', 'admin_aplikasi']), (req: AuthedRequest, res) => {
+  app.post('/api/kategori-pengeluaran', requireAuth(['direktur_utama', 'direktur_keuangan', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { nama, deskripsi } = req.body as { nama?: string; deskripsi?: string };
     const cleanNama = String(nama || '').trim();
     if (!cleanNama) {
@@ -948,7 +950,7 @@ async function startServer() {
     res.status(201).json(kat);
   });
 
-  app.post('/api/pengeluaran', requireModuleAccess('pengeluaran', ['direktur', 'admin_keuangan', 'supervisor']), (req: AuthedRequest, res) => {
+  app.post('/api/pengeluaran', requireModuleAccess('pengeluaran', ['direktur_utama', 'direktur_keuangan', 'kepala_mandor', 'mandor']), (req: AuthedRequest, res) => {
     const { tanggal, kategori, uraian, lokasi_proyek, nominal, foto_nota_url } = req.body as {
       tanggal?: string;
       kategori?: string;
@@ -988,7 +990,7 @@ async function startServer() {
     res.status(201).json(exp);
   });
 
-  app.patch('/api/pengeluaran/:id/workflow', requireAuth(['direktur', 'admin_keuangan', 'admin_aplikasi']), (req: AuthedRequest, res) => {
+  app.patch('/api/pengeluaran/:id/workflow', requireAuth(['direktur_utama', 'direktur_keuangan', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { action, catatan_approval, rekening_id } = req.body as {
       action?: 'APPROVE' | 'REJECT' | 'PAY';
       catatan_approval?: string;
@@ -1128,7 +1130,7 @@ async function startServer() {
   });
 
   // --- MODUL 4: UANG MAKAN & BBM KARYAWAN ---
-  app.post('/api/makan-bbm', requireModuleAccess('makan_bbm', ['direktur', 'admin_keuangan', 'supervisor', 'hrd']), (req: AuthedRequest, res) => {
+  app.post('/api/makan-bbm', requireModuleAccess('makan_bbm', ['direktur_utama', 'direktur_keuangan', 'kepala_mandor', 'mandor', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { tanggal, karyawan_id, jenis, nominal, lokasi_proyek, keterangan, foto_nota_url, rekening_id } = req.body as {
       tanggal?: string;
       karyawan_id?: string;
@@ -1199,7 +1201,7 @@ async function startServer() {
   });
 
   // --- MODUL 5: MATERIAL (MASTER, PEMBELIAN, PEMAKAIAN, PENJUALAN SISA) ---
-  app.post('/api/material', requireAuth(['direktur', 'admin_keuangan', 'staff_gudang', 'admin_aplikasi']), (req: AuthedRequest, res) => {
+  app.post('/api/material', requireAuth(['direktur_utama', 'direktur_keuangan', 'kepala_gudang', 'staf_gudang', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { kode_material, nama_material, satuan, stok_saat_ini, stok_minimum, harga_satuan_terakhir, lokasi_gudang, foto_url } = req.body as {
       kode_material?: string;
       nama_material?: string;
@@ -1233,7 +1235,7 @@ async function startServer() {
     res.status(201).json(mat);
   });
 
-  app.post('/api/material/transaksi', requireModuleAccess('material', ['direktur', 'admin_keuangan', 'staff_gudang', 'supervisor']), (req: AuthedRequest, res) => {
+  app.post('/api/material/transaksi', requireModuleAccess('material', ['direktur_utama', 'direktur_keuangan', 'kepala_gudang', 'staf_gudang', 'kepala_mandor', 'mandor']), (req: AuthedRequest, res) => {
     const { tanggal, material_id, tipe, qty, harga_satuan, proyek_jaringan, pembeli_supplier, rekening_id, keterangan } = req.body as {
       tanggal?: string;
       material_id?: string;
@@ -1246,8 +1248,8 @@ async function startServer() {
       keterangan?: string;
     };
 
-    if (req.currentUser!.role === 'supervisor' && tipe !== 'PEMAKAIAN') {
-      res.status(403).json({ error: 'Supervisor Lapangan hanya dapat mencatat pemakaian material proyek.' });
+    if ((req.currentUser!.role === 'kepala_mandor' || req.currentUser!.role === 'mandor') && tipe !== 'PEMAKAIAN') {
+      res.status(403).json({ error: 'Kepala Mandor / Mandor hanya dapat mencatat pemakaian material proyek.' });
       return;
     }
 
@@ -1350,7 +1352,7 @@ async function startServer() {
   });
 
   // --- MODUL 6: PERAWATAN ARMADA & ALAT KERJA ---
-  app.post('/api/armada', requireAuth(['direktur', 'admin_keuangan', 'staff_gudang', 'admin_aplikasi']), (req: AuthedRequest, res) => {
+  app.post('/api/armada', requireAuth(['direktur_utama', 'direktur_keuangan', 'kepala_gudang', 'staf_gudang', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { kode_unit, nama_unit, jenis, plat_nomor, pemegang, kondisi, foto_url } = req.body as {
       kode_unit?: string;
       nama_unit?: string;
@@ -1382,7 +1384,7 @@ async function startServer() {
     res.status(201).json(item);
   });
 
-  app.post('/api/servis-armada', requireModuleAccess('armada', ['direktur', 'admin_keuangan', 'supervisor', 'staff_gudang']), (req: AuthedRequest, res) => {
+  app.post('/api/servis-armada', requireModuleAccess('armada', ['direktur_utama', 'direktur_keuangan', 'direktur_teknik', 'kepala_gudang', 'staf_gudang', 'driver']), (req: AuthedRequest, res) => {
     const { tanggal, armada_id, jenis_servis, bengkel_vendor, biaya, keterangan, foto_nota_url, rekening_id, kondisi_terbaru } = req.body as {
       tanggal?: string;
       armada_id?: string;
@@ -1449,7 +1451,7 @@ async function startServer() {
   });
 
   // --- MODUL 7: KARYAWAN & PAYROLL ---
-  app.post('/api/karyawan', requireModuleAccess('payroll', ['direktur', 'hrd']), (req: AuthedRequest, res) => {
+  app.post('/api/karyawan', requireModuleAccess('payroll', ['direktur_utama', 'direktur_keuangan', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { nik, nama, jabatan, divisi, no_hp, gaji_pokok } = req.body as {
       nik?: string;
       nama?: string;
@@ -1480,7 +1482,7 @@ async function startServer() {
     res.status(201).json(kar);
   });
 
-  app.post('/api/payroll', requireModuleAccess('payroll', ['direktur', 'hrd']), (req: AuthedRequest, res) => {
+  app.post('/api/payroll', requireModuleAccess('payroll', ['direktur_utama', 'direktur_keuangan', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { bulan, tahun, karyawan_id, gaji_pokok, lembur, tunjangan, potongan } = req.body as {
       bulan?: number;
       tahun?: number;
@@ -1524,7 +1526,7 @@ async function startServer() {
     res.status(201).json(item);
   });
 
-  app.post('/api/payroll/generate-batch', requireModuleAccess('payroll', ['direktur', 'hrd']), (req: AuthedRequest, res) => {
+  app.post('/api/payroll/generate-batch', requireModuleAccess('payroll', ['direktur_utama', 'direktur_keuangan', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { bulan, tahun } = req.body as { bulan?: number; tahun?: number };
     const m = Number(bulan);
     const y = Number(tahun);
@@ -1562,7 +1564,7 @@ async function startServer() {
     res.status(201).json({ createdCount: created.length, items: created });
   });
 
-  app.patch('/api/payroll/:id/workflow', requireModuleAccess('payroll', ['direktur', 'admin_keuangan', 'hrd']), (req: AuthedRequest, res) => {
+  app.patch('/api/payroll/:id/workflow', requireModuleAccess('payroll', ['direktur_utama', 'direktur_keuangan', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { action, rekening_id } = req.body as { action?: 'APPROVE' | 'PAY'; rekening_id?: string };
     const db = loadDatabase();
     const pay = db.payroll.find((p) => p.id === req.params.id);
@@ -1572,20 +1574,20 @@ async function startServer() {
     }
 
     if (action === 'APPROVE') {
-      if (req.currentUser!.role === 'hrd' || req.currentUser!.role === 'direktur' || req.currentUser!.role === 'admin_aplikasi') {
+      if (req.currentUser!.role === 'direktur_utama' || req.currentUser!.role === 'direktur_keuangan' || req.currentUser!.role === 'admin_kantor') {
         pay.status = 'Disetujui';
         appendAuditLog(db, req.currentUser!, 'APPROVE', 'Payroll', pay.id, `Setujui gaji ${pay.nama_karyawan} (${pay.bulan}/${pay.tahun})`);
         saveDatabase(db);
         res.json(pay);
         return;
       }
-      res.status(403).json({ error: 'Persetujuan payroll dilakukan oleh HRD, Direktur, atau Admin Aplikasi.' });
+      res.status(403).json({ error: 'Persetujuan payroll dilakukan oleh Direktur Utama, Direktur Keuangan, atau Admin Kantor.' });
       return;
     }
 
     if (action === 'PAY') {
-      if (req.currentUser!.role !== 'direktur' && req.currentUser!.role !== 'admin_keuangan' && req.currentUser!.role !== 'admin_aplikasi') {
-        res.status(403).json({ error: 'Pembayaran gaji ke rekening hanya dilakukan oleh Direktur, Admin Keuangan, atau Admin Aplikasi.' });
+      if (req.currentUser!.role !== 'direktur_utama' && req.currentUser!.role !== 'direktur_keuangan' && req.currentUser!.role !== 'admin_kantor') {
+        res.status(403).json({ error: 'Pembayaran gaji ke rekening hanya dilakukan oleh Direktur Utama, Direktur Keuangan, atau Admin Kantor.' });
         return;
       }
       if (pay.status === 'Dibayar') {
@@ -1626,7 +1628,7 @@ async function startServer() {
   });
 
   // --- MODUL 8: PIUTANG & PENGINGAT JATUH TEMPO ---
-  app.post('/api/piutang', requireModuleAccess('piutang', ['direktur', 'admin_keuangan']), (req: AuthedRequest, res) => {
+  app.post('/api/piutang', requireModuleAccess('piutang', ['direktur_utama', 'direktur_keuangan']), (req: AuthedRequest, res) => {
     const { tanggal, nama_pihak, nomor_invoice, proyek, total_piutang, jatuh_tempo, keterangan } = req.body as {
       tanggal?: string;
       nama_pihak?: string;
@@ -1663,7 +1665,7 @@ async function startServer() {
     res.status(201).json(item);
   });
 
-  app.post('/api/piutang/:id/bayar', requireModuleAccess('piutang', ['direktur', 'admin_keuangan']), (req: AuthedRequest, res) => {
+  app.post('/api/piutang/:id/bayar', requireModuleAccess('piutang', ['direktur_utama', 'direktur_keuangan']), (req: AuthedRequest, res) => {
     const { nominal_bayar, rekening_id, tanggal, keterangan } = req.body as {
       nominal_bayar?: number;
       rekening_id?: string;
@@ -1731,7 +1733,7 @@ async function startServer() {
       return;
     }
     user.foto_profil_url = cleanUrl;
-    const karId = user.karyawan_id || (user.role === 'karyawan' ? ensureLinkedKaryawan(db, user) : undefined);
+    const karId = user.karyawan_id || (user.role === 'karyawan_lapangan' || user.role === 'laden' || user.role === 'driver' ? ensureLinkedKaryawan(db, user) : undefined);
     if (karId) {
       const kar = db.karyawan.find((k) => k.id === karId);
       if (kar) kar.foto_profil_url = cleanUrl;
@@ -1934,7 +1936,7 @@ async function startServer() {
     res.json(record);
   });
 
-  app.put('/api/pengaturan-absensi', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
+  app.put('/api/pengaturan-absensi', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
     const {
       jam_masuk,
       toleransi_terlambat_menit,
@@ -1994,7 +1996,7 @@ async function startServer() {
     res.json(db.pengaturan_absensi);
   });
 
-  app.put('/api/kinerja-karyawan/:karyawanId', requireAuth(['admin_aplikasi']), (req: AuthedRequest, res) => {
+  app.put('/api/kinerja-karyawan/:karyawanId', requireAuth(['admin_kantor', 'direktur_utama']), (req: AuthedRequest, res) => {
     const { skor_produktivitas, skor_k3_nota, catatan_penilai } = req.body as {
       skor_produktivitas?: number;
       skor_k3_nota?: number;

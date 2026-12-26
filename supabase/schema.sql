@@ -1,7 +1,19 @@
 -- Skema Database PostgreSQL / Supabase untuk Sistem Manajemen Keuangan & Operasional PT SMSI
 -- Jalankan script ini pada SQL Editor Supabase saat deployment produksi.
 
-CREATE TYPE user_role AS ENUM ('direktur', 'admin_keuangan', 'supervisor', 'staff_gudang', 'hrd', 'karyawan', 'admin_aplikasi');
+CREATE TYPE user_role AS ENUM (
+  'direktur_utama',
+  'direktur_teknik',
+  'direktur_keuangan',
+  'admin_kantor',
+  'kepala_gudang',
+  'staf_gudang',
+  'kepala_mandor',
+  'mandor',
+  'laden',
+  'karyawan_lapangan',
+  'driver'
+);
 CREATE TYPE arus_kas_tipe AS ENUM ('MASUK', 'KELUAR');
 CREATE TYPE pengeluaran_status AS ENUM ('Diajukan', 'Disetujui', 'Ditolak', 'Dibayar');
 CREATE TYPE piutang_status AS ENUM ('Belum Lunas', 'Lunas Sebagian', 'Lunas');
@@ -10,7 +22,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email TEXT NOT NULL UNIQUE,
   nama_lengkap TEXT NOT NULL,
-  role user_role NOT NULL DEFAULT 'supervisor',
+  role TEXT NOT NULL DEFAULT 'karyawan_lapangan',
   jabatan TEXT NOT NULL DEFAULT '',
   status_akun TEXT NOT NULL DEFAULT 'aktif',
   foto_profil_url TEXT,
@@ -19,7 +31,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Lepaskan paksaan foreign key ke auth.users sementara agar Admin Aplikasi bisa langsung CRUD user & password secara instan di tabel profiles
+-- Lepaskan paksaan foreign key ke auth.users sementara agar Admin Kantor bisa langsung CRUD user & password secara instan di tabel profiles
 ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_id_fkey;
 ALTER TABLE public.profiles ALTER COLUMN id SET DEFAULT gen_random_uuid();
 
@@ -29,10 +41,15 @@ ALTER TABLE public.profiles
   ADD COLUMN IF NOT EXISTS status_akun TEXT DEFAULT 'aktif',
   ADD COLUMN IF NOT EXISTS izin_modul JSONB DEFAULT '["all"]'::jsonb;
 
--- Perbarui aturan (check constraint) kolom role agar mengizinkan seluruh 7 peran
+-- Perbarui aturan (check constraint) kolom role agar mengizinkan seluruh 11 peran RBAC
 ALTER TABLE public.profiles DROP CONSTRAINT IF EXISTS profiles_role_check;
 ALTER TABLE public.profiles ADD CONSTRAINT profiles_role_check
-  CHECK (role IN ('admin_aplikasi', 'direktur', 'admin_keuangan', 'supervisor', 'staff_gudang', 'hrd', 'karyawan'));
+  CHECK (role IN (
+    'direktur_utama', 'direktur_teknik', 'direktur_keuangan', 'admin_kantor',
+    'kepala_gudang', 'staf_gudang', 'kepala_mandor', 'mandor',
+    'laden', 'karyawan_lapangan', 'driver',
+    'admin_aplikasi', 'direktur', 'admin_keuangan', 'supervisor', 'staff_gudang', 'hrd', 'karyawan'
+  ));
 
 CREATE TABLE IF NOT EXISTS public.rbac_settings (
   id TEXT PRIMARY KEY DEFAULT 'default',

@@ -1,6 +1,8 @@
 import {
+  ALL_ROLES,
   DEFAULT_ROLE_PERMISSIONS,
   ROLE_LABELS,
+  normalizeRole,
   type AppDataset,
   type ModuleId,
   type OperationalModuleId,
@@ -9,6 +11,14 @@ import {
   OPERATIONAL_MODULES,
   OPERATIONAL_ROLES,
 } from '../types';
+import {
+  createInitialInventarisFasilitas,
+  createInitialLaporanLaden,
+  createInitialPengajuanAlat,
+  createInitialProyekList,
+  createInitialRotasiMandor,
+} from '../utils/divisionSeeds';
+import { buildFleetAlerts, createDefault12FleetUnits } from '../utils/fleetMaintenance';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export const USERS_DB_STORAGE_KEY = 'pt_smsi_users_db';
@@ -36,79 +46,30 @@ function getRelativeDate(offsetDays: number): string {
 function createSeedUsers(): UserProfile[] {
   const now = new Date().toISOString();
   const demoPass = 'Smsi2026!';
-  return [
-    {
-      id: 'usr-demo-direktur',
-      email: 'direktur@ptsmsi.co.id',
-      nama_lengkap: 'Adib Setiawan',
-      role: 'direktur',
-      jabatan: 'Direktur / Owner',
-      status_akun: 'Aktif',
-      password_plain: demoPass,
-      created_at: now,
-    },
-    {
-      id: 'usr-demo-admin_keuangan',
-      email: 'keuangan@ptsmsi.co.id',
-      nama_lengkap: 'Rina Wijaya',
-      role: 'admin_keuangan',
-      jabatan: 'Admin Keuangan',
-      status_akun: 'Aktif',
-      password_plain: demoPass,
-      created_at: now,
-    },
-    {
-      id: 'usr-demo-supervisor',
-      email: 'supervisor@ptsmsi.co.id',
-      nama_lengkap: 'Budi Santoso',
-      role: 'supervisor',
-      jabatan: 'Supervisor Lapangan',
-      status_akun: 'Aktif',
-      password_plain: demoPass,
-      created_at: now,
-    },
-    {
-      id: 'usr-demo-staff_gudang',
-      email: 'gudang@ptsmsi.co.id',
-      nama_lengkap: 'Siti Aminah',
-      role: 'staff_gudang',
-      jabatan: 'Staff Gudang',
-      status_akun: 'Aktif',
-      password_plain: demoPass,
-      created_at: now,
-    },
-    {
-      id: 'usr-demo-hrd',
-      email: 'hrd@ptsmsi.co.id',
-      nama_lengkap: 'Hendra Gunawan',
-      role: 'hrd',
-      jabatan: 'HRD / Payroll',
-      status_akun: 'Aktif',
-      password_plain: demoPass,
-      created_at: now,
-    },
-    {
-      id: 'usr-demo-karyawan',
-      email: 'karyawan@ptsmsi.co.id',
-      nama_lengkap: 'Rahmat Hidayat',
-      role: 'karyawan',
-      jabatan: 'Teknisi SUTM Senior',
-      karyawan_id: 'kar-02',
-      status_akun: 'Aktif',
-      password_plain: demoPass,
-      created_at: now,
-    },
-    {
-      id: 'usr-demo-admin_aplikasi',
-      email: 'superadmin@ptsmsi.co.id',
-      nama_lengkap: 'Admin Sistem PT SMSI',
-      role: 'admin_aplikasi',
-      jabatan: 'Super Admin Aplikasi',
-      status_akun: 'Aktif',
-      password_plain: demoPass,
-      created_at: now,
-    },
-  ];
+  const defs: Record<UserRole, { email: string; nama: string; jabatan: string; karyawan_id?: string }> = {
+    direktur_utama: { email: 'dirut@smsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur Utama (Super Executive)' },
+    direktur_teknik: { email: 'dirtek@smsi.co.id', nama: 'Ir. Bagus Pratama', jabatan: 'Direktur Teknik' },
+    direktur_keuangan: { email: 'dirkeu@smsi.co.id', nama: 'Rina Maharani', jabatan: 'Direktur Keuangan' },
+    admin_kantor: { email: 'admin@smsi.co.id', nama: 'Dewi Lestari', jabatan: 'Admin Kantor / Admin Aplikasi' },
+    kepala_gudang: { email: 'kapgudang@smsi.co.id', nama: 'Budi Santoso', jabatan: 'Kepala Gudang' },
+    staf_gudang: { email: 'stafgudang@smsi.co.id', nama: 'Andi Saputra', jabatan: 'Staf Gudang' },
+    kepala_mandor: { email: 'kapmandor@smsi.co.id', nama: 'Hendra Wijaya', jabatan: 'Kepala Mandor' },
+    mandor: { email: 'mandor@smsi.co.id', nama: 'Joko Susilo', jabatan: 'Mandor Aktif (Tim A)' },
+    laden: { email: 'laden@smsi.co.id', nama: 'Slamet Riyadi', jabatan: 'Laden Lapangan' },
+    karyawan_lapangan: { email: 'karyawan@smsi.co.id', nama: 'Ahmad Fauzi', jabatan: 'Karyawan Lapangan', karyawan_id: 'kar-02' },
+    driver: { email: 'driver@smsi.co.id', nama: 'Dedi Kurniawan', jabatan: 'Driver Armada' },
+  };
+  return ALL_ROLES.map((role) => ({
+    id: `usr-demo-${role}`,
+    email: defs[role].email,
+    nama_lengkap: defs[role].nama,
+    role,
+    jabatan: defs[role].jabatan,
+    karyawan_id: defs[role].karyawan_id,
+    status_akun: 'Aktif' as const,
+    password_plain: role === 'admin_kantor' ? 'Admin2026!' : demoPass,
+    created_at: now,
+  }));
 }
 
 export function getLocalUsers(): UserProfile[] {
@@ -130,7 +91,8 @@ export function getLocalRbac(): Record<UserRole, ModuleId[]> {
   return {
     ...structuredClone(DEFAULT_ROLE_PERMISSIONS),
     ...memoryRbac,
-    admin_aplikasi: [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi],
+    admin_kantor: [...DEFAULT_ROLE_PERMISSIONS.admin_kantor],
+    direktur_utama: [...DEFAULT_ROLE_PERMISSIONS.direktur_utama],
   };
 }
 
@@ -138,7 +100,8 @@ export function saveLocalRbac(rbac: Record<UserRole, ModuleId[]>): void {
   memoryRbac = {
     ...structuredClone(DEFAULT_ROLE_PERMISSIONS),
     ...rbac,
-    admin_aplikasi: [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi],
+    admin_kantor: [...DEFAULT_ROLE_PERMISSIONS.admin_kantor],
+    direktur_utama: [...DEFAULT_ROLE_PERMISSIONS.direktur_utama],
   };
 }
 
@@ -287,18 +250,7 @@ function createFallbackOperationalData(users: UserProfile[], rbac: Record<UserRo
       },
     ],
     material_transaksi: [],
-    armada: [
-      {
-        id: 'arm-01',
-        kode_unit: 'ARM-01',
-        nama_unit: 'Toyota Hilux Double Cabin',
-        jenis: 'Kendaraan Operasional',
-        plat_nomor: 'B 9412 SMS',
-        pemegang: 'Budi Santoso',
-        kondisi: 'Baik',
-        created_at: now,
-      },
-    ],
+    armada: createDefault12FleetUnits(),
     servis_armada: [],
     payroll: [
       {
@@ -365,6 +317,12 @@ function createFallbackOperationalData(users: UserProfile[], rbac: Record<UserRo
     ],
     role_permissions: rbac,
     pending_user_count: users.filter((u) => u.status_akun === 'Pending').length,
+    proyek: createInitialProyekList(),
+    pengajuan_alat: createInitialPengajuanAlat(),
+    inventaris_fasilitas: createInitialInventarisFasilitas(),
+    rotasi_mandor: createInitialRotasiMandor(),
+    laporan_laden: createInitialLaporanLaden(),
+    notifikasi: buildFleetAlerts(createDefault12FleetUnits()),
   };
 }
 
@@ -449,7 +407,7 @@ export async function handleLocalFallback<T>(
             (data.user.user_metadata?.nama_lengkap as string) ||
             cleanInput.split('@')[0] ||
             'Pengguna PT SMSI',
-          role: ((data.user.user_metadata?.role as UserRole) || 'supervisor'),
+          role: normalizeRole(data.user.user_metadata?.role),
           jabatan: (data.user.user_metadata?.jabatan as string) || 'Staf Operasional',
           status_akun: 'Aktif',
           created_at: data.user.created_at || new Date().toISOString(),
@@ -482,7 +440,7 @@ export async function handleLocalFallback<T>(
       id: `usr-${Date.now().toString(36)}`,
       email: cleanEmail,
       nama_lengkap: cleanName,
-      role: 'supervisor',
+      role: 'karyawan_lapangan',
       jabatan: cleanJabatan,
       jabatan_diajukan: cleanJabatan,
       status_akun: 'Pending',
@@ -505,7 +463,7 @@ export async function handleLocalFallback<T>(
   if (url === '/api/users' && method === 'POST') {
     const cleanEmail = String(body.email || '').trim().toLowerCase();
     const pass = String(body.password || '');
-    const role = (body.role as UserRole) || 'supervisor';
+    const role = (body.role as UserRole) || 'karyawan_lapangan';
     if (!cleanEmail || cleanEmail.length < 3 || /\s/.test(cleanEmail)) {
       throw new Error('Username / Email minimal 3 karakter tanpa spasi.');
     }
@@ -594,7 +552,8 @@ export async function handleLocalFallback<T>(
           );
         }
       }
-      next.admin_aplikasi = [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi];
+      next.admin_kantor = [...DEFAULT_ROLE_PERMISSIONS.admin_kantor];
+      next.direktur_utama = [...DEFAULT_ROLE_PERMISSIONS.direktur_utama];
       saveLocalRbac(next);
       return { role_permissions: next } as T;
     }

@@ -24,7 +24,9 @@ export const MakanBbmModule: React.FC<MakanBbmModuleProps> = ({
   const now = new Date();
   const [bulan, setBulan] = useState(now.getMonth() + 1);
   const [tahun, setTahun] = useState(now.getFullYear());
-  const [showForm, setShowForm] = useState(user.role === 'supervisor');
+  const [showForm, setShowForm] = useState(
+    user.role === 'kepala_mandor' || user.role === 'mandor'
+  );
 
   const [tanggal, setTanggal] = useState(now.toISOString().slice(0, 10));
   const [karyawanId, setKaryawanId] = useState(data.karyawan[0]?.id || '');

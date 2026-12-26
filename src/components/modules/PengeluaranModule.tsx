@@ -31,10 +31,14 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
   onRefresh,
 }) => {
   const canApproveOrPay =
-    user.role === 'direktur' || user.role === 'admin_keuangan' || user.role === 'admin_aplikasi';
+    user.role === 'direktur_utama' ||
+    user.role === 'direktur_keuangan' ||
+    user.role === 'admin_kantor';
 
   const [statusFilter, setStatusFilter] = useState<'ALL' | PengeluaranStatus>('ALL');
-  const [showForm, setShowForm] = useState(user.role === 'supervisor');
+  const [showForm, setShowForm] = useState(
+    user.role === 'kepala_mandor' || user.role === 'mandor'
+  );
   const [showNewCat, setShowNewCat] = useState(false);
 
   const [tanggal, setTanggal] = useState(new Date().toISOString().slice(0, 10));

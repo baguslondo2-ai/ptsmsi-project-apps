@@ -680,6 +680,111 @@ html[data-theme="light"] .light-beam-section:hover {
   box-shadow: var(--nav-active-shadow);
 }
 
+/* Sembunyikan scrollbar tetapi tetap bisa di-scroll dengan jari/roda mouse */
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Collapsible Floating Pill Navbar (CSS Murni, tanpa backdrop-filter blur, ringan untuk HP RAM 4GB) */
+.smsi-pill-capsule {
+  width: 52px;
+  max-height: 68px;
+  border-radius: 9999px;
+  transition: width 0.25s ease-out, max-height 0.25s ease-out, border-radius 0.25s ease-out;
+  will-change: width, max-height;
+  contain: layout style;
+}
+
+.smsi-pill-body {
+  opacity: 0;
+  max-height: 0;
+  transform: translateY(-6px);
+  pointer-events: none;
+  overflow: hidden;
+  transition: opacity 0.2s ease-out, max-height 0.25s ease-out, transform 0.25s ease-out;
+}
+
+.smsi-pill-label {
+  opacity: 0;
+  width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  transition: opacity 0.2s ease-out;
+}
+
+.smsi-pill-dots {
+  opacity: 1;
+  max-height: 12px;
+  transform: scale(1);
+  transition: opacity 0.16s ease-out, max-height 0.2s ease-out, transform 0.16s ease-out;
+}
+
+.smsi-pill-capsule.is-open {
+  width: min(252px, calc(100vw - 2rem));
+  max-height: 82vh;
+  border-radius: 28px;
+}
+
+.smsi-pill-capsule.is-open .smsi-pill-body {
+  opacity: 1;
+  max-height: calc(82vh - 78px);
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.smsi-pill-capsule.is-open .smsi-pill-label {
+  opacity: 1;
+  width: auto;
+  pointer-events: auto;
+}
+
+.smsi-pill-capsule.is-open .smsi-pill-dots {
+  opacity: 0;
+  max-height: 0;
+  transform: scale(0.7);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .smsi-pill-capsule:hover,
+  .smsi-pill-capsule:focus-within {
+    width: min(252px, calc(100vw - 2rem));
+    max-height: 82vh;
+    border-radius: 28px;
+  }
+
+  .smsi-pill-capsule:hover .smsi-pill-body,
+  .smsi-pill-capsule:focus-within .smsi-pill-body {
+    opacity: 1;
+    max-height: calc(82vh - 78px);
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+
+  .smsi-pill-capsule:hover .smsi-pill-label,
+  .smsi-pill-capsule:focus-within .smsi-pill-label {
+    opacity: 1;
+    width: auto;
+    pointer-events: auto;
+  }
+
+  .smsi-pill-capsule:hover .smsi-pill-dots,
+  .smsi-pill-capsule:focus-within .smsi-pill-dots {
+    opacity: 0;
+    max-height: 0;
+    transform: scale(0.7);
+    overflow: hidden;
+    pointer-events: none;
+  }
+}
+
 /* Helper Dual-Theme untuk Badge Header & Logo Frame */
 .header-role-pill {
   background: var(--header-badge-bg);

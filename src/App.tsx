@@ -1,16 +1,22 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Briefcase,
   CalendarCheck,
   Car,
+  ClipboardCheck,
+  ClipboardList,
   FileText,
   Fuel,
   LayoutDashboard,
   Loader2,
   MapPin,
   Package,
+  PackagePlus,
   Receipt,
+  RefreshCcw,
   Shield,
+  Truck,
   UserCheck,
   Users,
   Wallet,
@@ -26,22 +32,35 @@ import {
   SPLIT_MIN_PREP_MS,
   type SplitTransitionPhase,
 } from './components/PostLoginTransition';
+import { NotificationProvider } from './context/NotificationContext';
 import { AbsensiKaryawanModule } from './components/modules/AbsensiKaryawanModule';
 import { ArmadaModule } from './components/modules/ArmadaModule';
 import { ArusKasModule } from './components/modules/ArusKasModule';
 import { DashboardKaryawanModule } from './components/modules/DashboardKaryawanModule';
 import { DashboardModule } from './components/modules/DashboardModule';
+import { DriverArmadaModule } from './components/modules/DriverArmadaModule';
+import { GudangPengajuanModule } from './components/modules/GudangPengajuanModule';
+import { InventarisFasilitasModule } from './components/modules/InventarisFasilitasModule';
 import { KelolaPenggunaModule } from './components/modules/KelolaPenggunaModule';
+import { LaporanLadenModule } from './components/modules/LaporanLadenModule';
 import { MakanBbmModule } from './components/modules/MakanBbmModule';
 import { MaterialModule } from './components/modules/MaterialModule';
 import { PayrollModule } from './components/modules/PayrollModule';
 import { PengaturanAbsensiModule } from './components/modules/PengaturanAbsensiModule';
 import { PengeluaranModule } from './components/modules/PengeluaranModule';
 import { PiutangModule } from './components/modules/PiutangModule';
+import { ProyekModule } from './components/modules/ProyekModule';
+import { RotasiMandorModule } from './components/modules/RotasiMandorModule';
 import { apiFetch } from './lib/api';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { buildFleetAlerts } from './utils/fleetMaintenance';
+import { showOsNotification } from './utils/pushNotifications';
 import {
   DEFAULT_ROLE_PERMISSIONS,
+  isDirectorRole,
+  isFleetAlertRecipient,
+  isFullAccessRole,
+  normalizeRole,
   type AppDataset,
   type ModuleId,
   type UserProfile,
@@ -50,11 +69,17 @@ import {
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard & Laporan', shortLabel: 'Dashboard', icon: LayoutDashboard },
+  { id: 'proyek', label: 'Proyek & Sub-Pekerjaan', shortLabel: 'Proyek', icon: Briefcase },
   { id: 'arus_kas', label: 'Arus Kas Rekening', shortLabel: 'Arus Kas', icon: Wallet },
   { id: 'pengeluaran', label: 'Pengeluaran & Approval', shortLabel: 'Pengeluaran', icon: FileText },
   { id: 'makan_bbm', label: 'Uang Makan & BBM', shortLabel: 'Makan/BBM', icon: Fuel },
   { id: 'material', label: 'Material Jaringan', shortLabel: 'Material', icon: Package },
+  { id: 'gudang_pengajuan', label: 'Pengajuan & Beli Alat', shortLabel: 'Beli Alat', icon: PackagePlus },
+  { id: 'inventaris_fasilitas', label: 'Inventaris & Fasilitas', shortLabel: 'Inventaris', icon: ClipboardCheck },
+  { id: 'rotasi_mandor', label: 'Rotasi Mandor (8 Org)', shortLabel: 'Rotasi', icon: RefreshCcw },
+  { id: 'laporan_laden', label: 'Laporan Progres Laden', shortLabel: 'Laden', icon: ClipboardList },
   { id: 'armada', label: 'Armada & Alat Kerja', shortLabel: 'Armada', icon: Car },
+  { id: 'driver_armada', label: 'Driver & 12 Armada H-7', shortLabel: 'Driver', icon: Truck },
   { id: 'payroll', label: 'Gaji & Karyawan', shortLabel: 'Payroll', icon: Users },
   { id: 'absensi_karyawan', label: 'Absensi Karyawan', shortLabel: 'Absensi', icon: CalendarCheck },
   { id: 'piutang', label: 'Piutang & Tempo', shortLabel: 'Piutang', icon: Receipt },
@@ -76,7 +101,15 @@ export default function App() {
   const lastSyncAtRef = useRef<number>(0);
 
   const [quotaExceeded, setQuotaExceeded] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
+  const toastTimerRef = useRef<number | undefined>(undefined);
   const [showLaunchSplash, setShowLaunchSplash] = useState(true);
+
+  const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
+    window.clearTimeout(toastTimerRef.current);
+    setToast({ msg, type });
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
+  }, []);
   const [splashFadingOut, setSplashFadingOut] = useState(false);
   const [splitPhase, setSplitPhase] = useState<SplitTransitionPhase>('idle');
   const [isDataReady, setIsDataReady] = useState(false);
@@ -99,7 +132,7 @@ export default function App() {
 
   const allowedNavItems = useMemo(() => {
     if (!user) return [];
-    if (user.role === 'admin_aplikasi') {
+    if (isFullAccessRole(user.role)) {
       return NAV_ITEMS.filter((item) => item.id !== 'dashboard_karyawan');
     }
     const allowed = rolePermissions[user.role] || DEFAULT_ROLE_PERMISSIONS[user.role];
@@ -108,7 +141,7 @@ export default function App() {
         item.id !== 'kelola_pengguna' &&
         item.id !== 'pengaturan_absensi' &&
         (allowed.includes(item.id) ||
-          (user.role === 'direktur' && item.id === 'absensi_karyawan'))
+          (isDirectorRole(user.role) && item.id === 'absensi_karyawan'))
     );
   }, [user, rolePermissions]);
 
@@ -154,15 +187,23 @@ export default function App() {
     ) => {
       const effectivePermissions = serverPermissions || DEFAULT_ROLE_PERMISSIONS;
       setRolePermissions(effectivePermissions);
+      const safeRole = normalizeRole(newUser.role);
+      const safeUser: UserProfile = { ...newUser, role: safeRole };
       setToken(newToken);
-      setUser(newUser);
-      if (newUser.role === 'admin_aplikasi') {
+      setUser(safeUser);
+      if (isFullAccessRole(safeRole)) {
         setActiveModule('dashboard');
+      } else if (safeRole === 'driver') {
+        setActiveModule('driver_armada');
+      } else if (safeRole === 'laden') {
+        setActiveModule('laporan_laden');
+      } else if (safeRole === 'karyawan_lapangan') {
+        setActiveModule('dashboard_karyawan');
       } else {
         const allowed = (
-          effectivePermissions[newUser.role] || DEFAULT_ROLE_PERMISSIONS[newUser.role]
+          effectivePermissions[safeRole] || DEFAULT_ROLE_PERMISSIONS[safeRole]
         ).filter((id) => id !== 'kelola_pengguna' && id !== 'pengaturan_absensi');
-        setActiveModule(allowed[0] || (newUser.role === 'karyawan' ? 'dashboard_karyawan' : 'pengeluaran'));
+        setActiveModule(allowed[0] || 'dashboard');
       }
       setIsDesktopViewport(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
       setIsDataReady(false);
@@ -283,7 +324,7 @@ export default function App() {
                     ...prev,
                     email: String(liveProfile.email || prev.email),
                     nama_lengkap: String(liveProfile.nama_lengkap || prev.nama_lengkap),
-                    role: (liveProfile.role as UserRole) || prev.role,
+                    role: normalizeRole(liveProfile.role || prev.role),
                     jabatan: String(liveProfile.jabatan || prev.jabatan),
                     status_akun: 'Aktif',
                   }
@@ -303,6 +344,29 @@ export default function App() {
       client.removeChannel(profilesChannel);
     };
   }, [token, user, fetchData]);
+
+  // Notifikasi Push OS otomatis untuk 3 Direktur saat ada peringatan H-7 Oli/Ban atau Crane Perlu Servis/Kritis
+  useEffect(() => {
+    if (!user || !data || !isFleetAlertRecipient(user.role)) return;
+    const fleetAlerts = buildFleetAlerts(data.armada || []);
+    for (const alert of fleetAlerts.slice(0, 3)) {
+      void showOsNotification({
+        title: alert.judul,
+        body: alert.pesan,
+        tag: alert.id,
+      });
+    }
+  }, [user, data]);
+
+  const combinedNotifications = useMemo(() => {
+    if (!data) return [];
+    const liveFleet = buildFleetAlerts(data.armada || []);
+    const existingIds = new Set((data.notifikasi || []).map((n) => n.id));
+    return [
+      ...liveFleet.filter((a) => !existingIds.has(a.id)),
+      ...(data.notifikasi || []),
+    ];
+  }, [data]);
 
   const handleLogout = () => {
     setSplitPhase('idle');
@@ -354,7 +418,7 @@ export default function App() {
     );
   }
 
-  const pendingUserCount = user.role === 'admin_aplikasi' ? data?.pending_user_count ?? 0 : 0;
+  const pendingUserCount = isFullAccessRole(user.role) ? data?.pending_user_count ?? 0 : 0;
 
   const dashboardScaleStyle: React.CSSProperties =
     splitPhase === 'preparing'
@@ -386,8 +450,21 @@ export default function App() {
           };
 
   return (
+    <NotificationProvider role={user.role} notifications={combinedNotifications}>
     <BentoRevealContext.Provider value={true}>
       {quotaBanner}
+      {toast && (
+        <div
+          role="status"
+          className={`fixed bottom-24 md:bottom-6 right-4 sm:right-6 z-[70] px-4 py-3 rounded-2xl border text-xs font-bold shadow-2xl max-w-sm ${
+            toast.type === 'error'
+              ? 'bg-rose-950 border-rose-500/60 text-rose-200'
+              : 'bg-emerald-950 border-emerald-500/60 text-emerald-200'
+          }`}
+        >
+          {toast.msg}
+        </div>
+      )}
       <PostLoginTransition
         phase={splitPhase}
         isDesktop={isDesktopViewport}
@@ -412,8 +489,8 @@ export default function App() {
 
         {/* Main Content Area: FeatureHeader langsung menempel di paling atas halaman */}
         <div className="flex-1 flex flex-col">
-        <main className="flex-1 md:pl-24 pb-24 md:pb-8">
-          <div className="max-w-[1440px] mx-auto p-4 sm:p-6 space-y-6">
+        <main className="flex-1 md:pl-20 pb-24 md:pb-8">
+          <div className="max-w-[1440px] mx-auto px-4 pt-[92px] pb-4 sm:px-6 md:pt-6 md:pb-6 space-y-6">
 
           {/* Error & Loading State */}
           {dataError && (
@@ -439,6 +516,15 @@ export default function App() {
                   data={data}
                   user={user}
                   onNavigate={handleSelectModule}
+                />
+              )}
+              {activeModule === 'proyek' && (
+                <ProyekModule
+                  data={data}
+                  token={token}
+                  user={user}
+                  onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
                 />
               )}
               {activeModule === 'arus_kas' && (
@@ -473,12 +559,57 @@ export default function App() {
                   onRefresh={() => fetchData(token)}
                 />
               )}
+              {activeModule === 'gudang_pengajuan' && (
+                <GudangPengajuanModule
+                  data={data}
+                  token={token}
+                  user={user}
+                  onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
+                />
+              )}
+              {activeModule === 'inventaris_fasilitas' && (
+                <InventarisFasilitasModule
+                  data={data}
+                  token={token}
+                  user={user}
+                  onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
+                />
+              )}
+              {activeModule === 'rotasi_mandor' && (
+                <RotasiMandorModule
+                  data={data}
+                  token={token}
+                  user={user}
+                  onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
+                />
+              )}
+              {activeModule === 'laporan_laden' && (
+                <LaporanLadenModule
+                  data={data}
+                  token={token}
+                  user={user}
+                  onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
+                />
+              )}
               {activeModule === 'armada' && (
                 <ArmadaModule
                   data={data}
                   token={token}
                   user={user}
                   onRefresh={() => fetchData(token)}
+                />
+              )}
+              {activeModule === 'driver_armada' && (
+                <DriverArmadaModule
+                  data={data}
+                  token={token}
+                  user={user}
+                  onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
                 />
               )}
               {activeModule === 'payroll' && (
@@ -513,7 +644,7 @@ export default function App() {
                   onUserUpdated={(updated) => setUser(updated)}
                 />
               )}
-              {activeModule === 'kelola_pengguna' && user.role === 'admin_aplikasi' && (
+              {activeModule === 'kelola_pengguna' && isFullAccessRole(user.role) && (
                 <KelolaPenggunaModule
                   token={token}
                   user={user}
@@ -522,7 +653,7 @@ export default function App() {
                   onUsersChanged={() => fetchData(token)}
                 />
               )}
-              {activeModule === 'pengaturan_absensi' && user.role === 'admin_aplikasi' && (
+              {activeModule === 'pengaturan_absensi' && isFullAccessRole(user.role) && (
                 <PengaturanAbsensiModule
                   data={data}
                   token={token}
@@ -537,5 +668,6 @@ export default function App() {
         </div>
       </div>
     </BentoRevealContext.Provider>
+    </NotificationProvider>
   );
 }

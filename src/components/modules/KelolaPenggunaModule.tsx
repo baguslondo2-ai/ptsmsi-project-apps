@@ -42,11 +42,17 @@ interface KelolaPenggunaModuleProps {
 
 const MODULE_LABELS: Record<OperationalModuleId, string> = {
   dashboard: 'Dashboard & Laporan',
+  proyek: 'Proyek & Sub-Pekerjaan',
   arus_kas: 'Arus Kas Rekening',
   pengeluaran: 'Pengeluaran & Approval',
   makan_bbm: 'Uang Makan & BBM',
   material: 'Material Jaringan',
+  gudang_pengajuan: 'Pengajuan & Beli Alat',
+  inventaris_fasilitas: 'Inventaris & Fasilitas',
+  rotasi_mandor: 'Rotasi Mandor (8 Org)',
+  laporan_laden: 'Laporan Progres Laden',
   armada: 'Armada & Alat Kerja',
+  driver_armada: 'Driver & 12 Armada H-7',
   payroll: 'Gaji & Payroll',
   piutang: 'Piutang & Tempo',
   dashboard_karyawan: 'Dashboard Karyawan',
@@ -76,7 +82,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [showNewPassword, setShowNewPassword] = useState(false);
-  const [newRole, setNewRole] = useState<UserRole>('supervisor');
+  const [newRole, setNewRole] = useState<UserRole>('karyawan_lapangan');
   const [newJabatan, setNewJabatan] = useState('');
   const [newStatus, setNewStatus] = useState<'Aktif' | 'Nonaktif'>('Aktif');
 
@@ -93,7 +99,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
   const [editPassword, setEditPassword] = useState('');
   const [showEditPassword, setShowEditPassword] = useState(false);
   const [editJabatan, setEditJabatan] = useState('');
-  const [editRole, setEditRole] = useState<UserRole>('supervisor');
+  const [editRole, setEditRole] = useState<UserRole>('karyawan_lapangan');
   const [editStatus, setEditStatus] = useState<'Aktif' | 'Nonaktif'>('Aktif');
 
   // Hapus user modal konfirmasi
@@ -209,7 +215,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
     setFeedback(null);
     setSubmitting(true);
     try {
-      const chosenRole = pendingRoleChoice[userItem.id] || userItem.role || 'supervisor';
+      const chosenRole = pendingRoleChoice[userItem.id] || userItem.role || 'karyawan_lapangan';
       await apiFetch(`/api/users/${userItem.id}`, {
         method: 'PATCH',
         token,
@@ -534,7 +540,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
           ) : (
             <div className="space-y-3">
               {pendingUsers.map((u) => {
-                const selectedRole = pendingRoleChoice[u.id] || 'supervisor';
+                const selectedRole = pendingRoleChoice[u.id] || 'karyawan_lapangan';
                 return (
                   <div
                     key={u.id}
@@ -759,7 +765,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                   <th className="py-3.5 pr-4">Modul Aplikasi</th>
                   {OPERATIONAL_ROLES.map((r) => (
                     <th key={r} className="py-3.5 px-3 text-center whitespace-nowrap">
-                      {r === 'direktur' ? 'Direktur (Adib)' : ROLE_LABELS[r]}
+                      {r === 'direktur_utama' ? 'DirUt (Adib)' : ROLE_LABELS[r]}
                     </th>
                   ))}
                 </tr>

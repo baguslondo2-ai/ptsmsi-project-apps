@@ -15,6 +15,14 @@ import {
   type UserProfile,
   type UserRole,
 } from '../src/types/index.ts';
+import {
+  createInitialInventarisFasilitas,
+  createInitialLaporanLaden,
+  createInitialPengajuanAlat,
+  createInitialProyekList,
+  createInitialRotasiMandor,
+} from '../src/utils/divisionSeeds.ts';
+import { buildFleetAlerts, createDefault12FleetUnits } from '../src/utils/fleetMaintenance.ts';
 
 export interface StoredUser extends UserProfile {
   password_salt: string;
@@ -72,59 +80,87 @@ function buildSeedUsers(now: string): StoredUser[] {
     karyawan_id?: string;
   }> = [
     {
-      id: 'usr-demo-direktur',
-      email: 'direktur@ptsmsi.co.id',
+      id: 'usr-demo-direktur_utama',
+      email: 'dirut@smsi.co.id',
       nama_lengkap: 'Adib Setiawan',
-      role: 'direktur',
-      jabatan: 'Direktur / Owner',
+      role: 'direktur_utama',
+      jabatan: 'Direktur Utama',
     },
     {
-      id: 'usr-demo-admin_keuangan',
-      email: 'keuangan@ptsmsi.co.id',
+      id: 'usr-demo-direktur_teknik',
+      email: 'dirtek@smsi.co.id',
+      nama_lengkap: 'Ir. Bagus Pratama',
+      role: 'direktur_teknik',
+      jabatan: 'Direktur Teknik',
+    },
+    {
+      id: 'usr-demo-direktur_keuangan',
+      email: 'dirkeu@smsi.co.id',
       nama_lengkap: 'Rina Wijaya',
-      role: 'admin_keuangan',
-      jabatan: 'Admin Keuangan',
+      role: 'direktur_keuangan',
+      jabatan: 'Direktur Keuangan',
     },
     {
-      id: 'usr-demo-supervisor',
-      email: 'supervisor@ptsmsi.co.id',
-      nama_lengkap: 'Budi Santoso',
-      role: 'supervisor',
-      jabatan: 'Supervisor Lapangan',
+      id: 'usr-demo-admin_kantor',
+      email: 'admin@smsi.co.id',
+      nama_lengkap: 'Admin Sistem PT SMSI',
+      role: 'admin_kantor',
+      jabatan: 'Admin Kantor / Admin Aplikasi',
     },
     {
-      id: 'usr-demo-staff_gudang',
-      email: 'gudang@ptsmsi.co.id',
+      id: 'usr-demo-kepala_gudang',
+      email: 'kapgudang@smsi.co.id',
       nama_lengkap: 'Siti Aminah',
-      role: 'staff_gudang',
-      jabatan: 'Staff Gudang',
+      role: 'kepala_gudang',
+      jabatan: 'Kepala Gudang',
     },
     {
-      id: 'usr-demo-hrd',
-      email: 'hrd@ptsmsi.co.id',
-      nama_lengkap: 'Hendra Gunawan',
-      role: 'hrd',
-      jabatan: 'HRD / Payroll',
+      id: 'usr-demo-staf_gudang',
+      email: 'stafgudang@smsi.co.id',
+      nama_lengkap: 'Rizky Maulana',
+      role: 'staf_gudang',
+      jabatan: 'Staf Gudang',
     },
     {
-      id: 'usr-demo-karyawan',
-      email: 'karyawan@ptsmsi.co.id',
+      id: 'usr-demo-kepala_mandor',
+      email: 'kapmandor@smsi.co.id',
+      nama_lengkap: 'Budi Santoso',
+      role: 'kepala_mandor',
+      jabatan: 'Kepala Mandor',
+    },
+    {
+      id: 'usr-demo-mandor',
+      email: 'mandor@smsi.co.id',
+      nama_lengkap: 'Eko Saputra',
+      role: 'mandor',
+      jabatan: 'Mandor Lapangan',
+    },
+    {
+      id: 'usr-demo-laden',
+      email: 'laden@smsi.co.id',
+      nama_lengkap: 'Joko Susilo',
+      role: 'laden',
+      jabatan: 'Laden Lapangan',
+    },
+    {
+      id: 'usr-demo-karyawan_lapangan',
+      email: 'karyawan@smsi.co.id',
       nama_lengkap: 'Rahmat Hidayat',
-      role: 'karyawan',
-      jabatan: 'Teknisi SUTM Senior',
+      role: 'karyawan_lapangan',
+      jabatan: 'Karyawan Lapangan',
       karyawan_id: 'kar-02',
     },
     {
-      id: 'usr-demo-admin_aplikasi',
-      email: 'superadmin@ptsmsi.co.id',
-      nama_lengkap: 'Admin Sistem PT SMSI',
-      role: 'admin_aplikasi',
-      jabatan: 'Super Admin Aplikasi',
+      id: 'usr-demo-driver',
+      email: 'driver@smsi.co.id',
+      nama_lengkap: 'Hendra Wijaya',
+      role: 'driver',
+      jabatan: 'Driver Armada',
     },
   ];
 
   return specs.map((s) => {
-    const defaultDemoPass = 'Smsi2026!';
+    const defaultDemoPass = s.role === 'admin_kantor' ? 'Admin2026!' : 'Smsi2026!';
     const { salt, hash } = hashPassword(defaultDemoPass);
     return {
       ...s,
@@ -610,7 +646,7 @@ function createInitialSeed(): DatabaseState {
         waktu: now,
         user_id: 'system',
         user_name: 'Sistem PT SMSI',
-        user_role: 'direktur',
+        user_role: 'direktur_utama',
         aksi: 'CREATE',
         modul: 'Inisialisasi',
         entitas_id: 'system',
@@ -620,6 +656,12 @@ function createInitialSeed(): DatabaseState {
     pengaturan_absensi: buildDefaultPengaturanAbsensi(now),
     absensi: buildSeedAbsensi(now),
     kinerja_karyawan: buildSeedKinerja(now),
+    proyek: createInitialProyekList(),
+    pengajuan_alat: createInitialPengajuanAlat(),
+    inventaris_fasilitas: createInitialInventarisFasilitas(),
+    rotasi_mandor: createInitialRotasiMandor(),
+    laporan_laden: createInitialLaporanLaden(),
+    notifikasi: buildFleetAlerts(createDefault12FleetUnits()),
   };
 }
 
@@ -762,11 +804,14 @@ export function loadDatabase(): DatabaseState {
     parsed.role_permissions = structuredClone(DEFAULT_ROLE_PERMISSIONS);
     dirty = true;
   } else {
-    if (!parsed.role_permissions.karyawan) {
-      parsed.role_permissions.karyawan = [...DEFAULT_ROLE_PERMISSIONS.karyawan];
-      dirty = true;
+    for (const [rk, mods] of Object.entries(DEFAULT_ROLE_PERMISSIONS) as Array<[UserRole, string[]]>) {
+      if (!parsed.role_permissions[rk]) {
+        parsed.role_permissions[rk] = [...mods] as never;
+        dirty = true;
+      }
     }
-    parsed.role_permissions.admin_aplikasi = [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi];
+    parsed.role_permissions.admin_kantor = [...DEFAULT_ROLE_PERMISSIONS.admin_kantor];
+    parsed.role_permissions.direktur_utama = [...DEFAULT_ROLE_PERMISSIONS.direktur_utama];
   }
 
   const now = new Date().toISOString();
@@ -800,15 +845,15 @@ export function loadDatabase(): DatabaseState {
         dirty = true;
       }
       if (
-        existing.role === 'direktur' &&
+        existing.role === 'direktur_utama' &&
         (existing.nama_lengkap === 'Direktur Utama PT SMSI' || existing.nama_lengkap === 'Direktur Utama')
       ) {
         existing.nama_lengkap = 'Adib Setiawan';
-        existing.jabatan = 'Direktur / Owner';
+        existing.jabatan = 'Direktur Utama';
         dirty = true;
       }
       if (existing.id.startsWith('usr-demo-') && !existing.password_plain) {
-        const defaultDemoPass = 'Smsi2026!';
+        const defaultDemoPass = existing.role === 'admin_kantor' ? 'Admin2026!' : 'Smsi2026!';
         const creds = hashPassword(defaultDemoPass);
         existing.password_salt = creds.salt;
         existing.password_hash = creds.hash;

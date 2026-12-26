@@ -3,12 +3,12 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  Menu,
   Package,
   RefreshCw,
   Settings,
   Shield,
   Truck,
-  User,
   Wallet,
   X,
 } from 'lucide-react';
@@ -39,17 +39,8 @@ interface MobileBarSlot {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   moduleId?: ModuleId;
-  isSettings?: boolean;
+  isMenuToggle?: boolean;
   isSync?: boolean;
-}
-
-interface RadialActionItem {
-  key: string;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  onClick: () => void;
-  badge?: number;
-  isLogout?: boolean;
 }
 
 export const AppNavbar: React.FC<AppNavbarProps> = ({
@@ -63,15 +54,20 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   onLogout,
 }) => {
   const { isDark } = useTheme();
-  const [radialOpen, setRadialOpen] = useState(false);
+  const [capsuleOpen, setCapsuleOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [mobileBarVisible, setMobileBarVisible] = useState(true);
 
+  const capsuleRef = useRef<HTMLElement | null>(null);
   const hideTimerRef = useRef<number | null>(null);
-  const radialOpenRef = useRef(radialOpen);
+  const capsuleOpenRef = useRef(capsuleOpen);
   const settingsModalOpenRef = useRef(settingsModalOpen);
-  radialOpenRef.current = radialOpen;
+  capsuleOpenRef.current = capsuleOpen;
   settingsModalOpenRef.current = settingsModalOpen;
+
+  const closeCapsule = useCallback(() => {
+    setCapsuleOpen(false);
+  }, []);
 
   const scheduleAutoHide = useCallback(() => {
     if (hideTimerRef.current !== null) {
@@ -83,7 +79,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     hideTimerRef.current = window.setTimeout(() => {
       hideTimerRef.current = null;
       if (
-        !radialOpenRef.current &&
+        !capsuleOpenRef.current &&
         !settingsModalOpenRef.current &&
         window.scrollY >= 40
       ) {
@@ -92,9 +88,35 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     }, 2200);
   }, []);
 
-  const closeRadialWithPulse = useCallback(() => {
-    setRadialOpen(false);
-  }, []);
+  // Tutup kapsul otomatis saat klik/tap area luar (Mobile & Desktop)
+  useEffect(() => {
+    if (!capsuleOpen) return;
+    const handleOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node | null;
+      if (capsuleRef.current && target && !capsuleRef.current.contains(target)) {
+        setCapsuleOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('touchstart', handleOutside, { passive: true });
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('touchstart', handleOutside);
+    };
+  }, [capsuleOpen]);
+
+  // Tutup dengan tombol Escape
+  useEffect(() => {
+    if (!capsuleOpen && !settingsModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCapsuleOpen(false);
+        setSettingsModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [capsuleOpen, settingsModalOpen]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -137,7 +159,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   }, [scheduleAutoHide]);
 
   useEffect(() => {
-    if (radialOpen || settingsModalOpen) {
+    if (capsuleOpen || settingsModalOpen) {
       if (hideTimerRef.current !== null) {
         window.clearTimeout(hideTimerRef.current);
         hideTimerRef.current = null;
@@ -146,19 +168,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     } else if (typeof window !== 'undefined' && window.scrollY >= 40) {
       scheduleAutoHide();
     }
-  }, [radialOpen, settingsModalOpen, scheduleAutoHide]);
-
-  useEffect(() => {
-    if (!radialOpen && !settingsModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        closeRadialWithPulse();
-        setSettingsModalOpen(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [radialOpen, settingsModalOpen, closeRadialWithPulse]);
+  }, [capsuleOpen, settingsModalOpen, scheduleAutoHide]);
 
   const homeModule = useMemo(() => {
     return (
@@ -167,36 +177,24 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     );
   }, [allowedNavItems]);
 
-  // 5-Tab Mobile Floating Capsule (Kiri -> Kanan):
-  // 1. Dashboard Utama | 2. Arus Kas | 3. Settings (Tengah) | 4. Material | 5. Armada
-  // Tetap mematuhi hak akses RBAC peran yang login.
+  // 5-Tab Mobile Floating Bottom Bar (ringan, tanpa radial menu padat yang tumpang tindih)
   const mobileSlots = useMemo<MobileBarSlot[]>(() => {
     const byId = (id: ModuleId) => allowedNavItems.find((item) => item.id === id);
-    const reservedPreferred = new Set<ModuleId>();
+    const reserved = new Set<ModuleId>();
 
-    // Slot 1 (Paling Kiri): Dashboard Utama
     const slot1Primary = homeModule;
-    if (slot1Primary) reservedPreferred.add(slot1Primary.id);
+    if (slot1Primary) reserved.add(slot1Primary.id);
 
-    // Slot 2 (Kiri Kedua): Arus Kas
     const arusKasPrimary = byId('arus_kas');
-    if (arusKasPrimary && !reservedPreferred.has(arusKasPrimary.id)) {
-      reservedPreferred.add(arusKasPrimary.id);
-    }
+    if (arusKasPrimary && !reserved.has(arusKasPrimary.id)) reserved.add(arusKasPrimary.id);
 
-    // Slot 4 (Kanan Kedua): Material
     const materialPrimary = byId('material');
-    if (materialPrimary && !reservedPreferred.has(materialPrimary.id)) {
-      reservedPreferred.add(materialPrimary.id);
-    }
+    if (materialPrimary && !reserved.has(materialPrimary.id)) reserved.add(materialPrimary.id);
 
-    // Slot 5 (Paling Kanan): Armada
-    const armadaPrimary = byId('armada');
-    if (armadaPrimary && !reservedPreferred.has(armadaPrimary.id)) {
-      reservedPreferred.add(armadaPrimary.id);
-    }
+    const armadaPrimary = byId('armada') || byId('driver_armada');
+    if (armadaPrimary && !reserved.has(armadaPrimary.id)) reserved.add(armadaPrimary.id);
 
-    const usedIds = new Set<ModuleId>(reservedPreferred);
+    const usedIds = new Set<ModuleId>(reserved);
     const pickFallback = () => {
       const next = allowedNavItems.find((item) => !usedIds.has(item.id));
       if (next) usedIds.add(next.id);
@@ -216,15 +214,10 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         ? {
             key: `slot-1-${slot1Item.id}`,
             label: slot1Item.id === 'dashboard' ? 'Dashboard' : slot1Item.shortLabel,
-            icon: LayoutDashboard,
+            icon: slot1Item.id === 'dashboard' ? LayoutDashboard : slot1Item.icon,
             moduleId: slot1Item.id,
           }
-        : {
-            key: 'slot-1-sync',
-            label: 'Sinkron',
-            icon: RefreshCw,
-            isSync: true,
-          },
+        : { key: 'slot-1-sync', label: 'Sinkron', icon: RefreshCw, isSync: true },
       slot2Item
         ? {
             key: `slot-2-${slot2Item.id}`,
@@ -232,17 +225,12 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
             icon: slot2Item.id === 'arus_kas' ? Wallet : slot2Item.icon,
             moduleId: slot2Item.id,
           }
-        : {
-            key: 'slot-2-sync',
-            label: 'Sinkron',
-            icon: RefreshCw,
-            isSync: true,
-          },
+        : { key: 'slot-2-sync', label: 'Sinkron', icon: RefreshCw, isSync: true },
       {
-        key: 'slot-3-settings',
-        label: 'Settings',
-        icon: Settings,
-        isSettings: true,
+        key: 'slot-3-menu',
+        label: 'Menu',
+        icon: Menu,
+        isMenuToggle: true,
       },
       slot4Item
         ? {
@@ -251,324 +239,234 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
             icon: slot4Item.id === 'material' ? Package : slot4Item.icon,
             moduleId: slot4Item.id,
           }
-        : {
-            key: 'slot-4-sync',
-            label: 'Sinkron',
-            icon: RefreshCw,
-            isSync: true,
-          },
+        : { key: 'slot-4-sync', label: 'Sinkron', icon: RefreshCw, isSync: true },
       slot5Item
         ? {
             key: `slot-5-${slot5Item.id}`,
             label: slot5Item.id === 'armada' ? 'Armada' : slot5Item.shortLabel,
-            icon: slot5Item.id === 'armada' ? Truck : slot5Item.icon,
+            icon: slot5Item.id === 'armada' || slot5Item.id === 'driver_armada' ? Truck : slot5Item.icon,
             moduleId: slot5Item.id,
           }
-        : {
-            key: 'slot-5-sync',
-            label: 'Sinkron',
-            icon: RefreshCw,
-            isSync: true,
-          },
+        : { key: 'slot-5-sync', label: 'Sinkron', icon: RefreshCw, isSync: true },
     ];
   }, [allowedNavItems, homeModule]);
 
-  // Seluruh sisa fitur/modul RBAC + Profil & Logout untuk 360° Circular Radial Menu
-  const radialItems = useMemo<RadialActionItem[]>(() => {
-    const directIds = new Set<ModuleId>(
-      mobileSlots.map((s) => s.moduleId).filter((id): id is ModuleId => Boolean(id))
-    );
-
-    const remainingModules = allowedNavItems
-      .filter((item) => !directIds.has(item.id))
-      .map<RadialActionItem>((item) => ({
-        key: item.id,
-        label: item.shortLabel,
-        icon: item.icon,
-        badge: item.id === 'kelola_pengguna' && pendingUserCount > 0 ? pendingUserCount : undefined,
-        onClick: () => {
-          onSelectModule(item.id);
-          setRadialOpen(false);
-        },
-      }));
-
-    return [
-      ...remainingModules,
-      {
-        key: 'profil-akun',
-        label: 'Profil',
-        icon: User,
-        onClick: () => {
-          setRadialOpen(false);
-          setSettingsModalOpen(true);
-        },
-      },
-      {
-        key: 'logout-akun',
-        label: 'Logout',
-        icon: LogOut,
-        isLogout: true,
-        onClick: () => {
-          setRadialOpen(false);
-          onLogout();
-        },
-      },
-    ];
-  }, [allowedNavItems, mobileSlots, pendingUserCount, onSelectModule, onLogout]);
-
-  // Formasi 360° Circle Ring: angle = (index / totalItems) * 2 * Math.PI - Math.PI / 2, radius = 110px
-  const radialPositions = useMemo(() => {
-    const totalItems = radialItems.length;
-    const radius = 110;
-    return radialItems.map((_, index) => {
-      const angle = (index / totalItems) * 2 * Math.PI - Math.PI / 2;
-      return {
-        x: Math.round(Math.cos(angle) * radius),
-        y: Math.round(Math.sin(angle) * radius),
-      };
-    });
-  }, [radialItems]);
-
   const activeSlotIndex = useMemo(() => {
-    if (radialOpen) return 2;
+    if (capsuleOpen) return 2;
     const exactIdx = mobileSlots.findIndex((s) => s.moduleId && s.moduleId === activeModule);
     return exactIdx !== -1 ? exactIdx : 2;
-  }, [mobileSlots, activeModule, radialOpen]);
+  }, [mobileSlots, activeModule, capsuleOpen]);
 
-  const isCompactDesktop = allowedNavItems.length >= 9;
-
-  const handleDesktopNavClick = (id: ModuleId) => {
+  const handleNavClick = (id: ModuleId) => {
     onSelectModule(id);
-    setRadialOpen(false);
+    setCapsuleOpen(false);
     setSettingsModalOpen(false);
+  };
+
+  const handleLogoClick = () => {
+    // Pada HP/layar sentuh (atau klik langsung), toggle buka/tutup kapsul menu
+    setCapsuleOpen((prev) => !prev);
   };
 
   return (
     <>
-      {/* 1. DESKTOP / LAPTOP: FLOATING VERTICAL PILL NAVBAR (EXPAND ON HOVER) */}
+      {/* Scrim tipis (tanpa backdrop-blur!) khusus mobile saat kapsul terbuka agar tap luar terasa jelas */}
+      {capsuleOpen && (
+        <div
+          aria-hidden="true"
+          onClick={closeCapsule}
+          className="md:hidden fixed inset-0 z-40 bg-black/55 no-print"
+        />
+      )}
+
+      {/* 1. FLOATING PILL NAVBAR RINGKAS (KAPSUL LOGO left-4 top-6 — HOVER DI DESKTOP, TAP DI MOBILE) */}
       <aside
-        aria-label="Navigasi Utama Desktop"
-        className="hidden md:flex fixed left-4 top-1/2 -translate-y-1/2 z-50 no-print"
+        ref={capsuleRef}
+        aria-label="Navigasi Utama PT SMSI"
+        className="fixed left-4 top-6 z-50 no-print"
       >
-        <div className="group w-16 hover:w-60 transition-[width] duration-150 ease-out pill-nav-3d rounded-[32px] py-3.5 px-2.5 flex flex-col justify-between gap-2.5 overflow-hidden">
-          {/* Header Logo Mini PT SMSI */}
-          <button
-            type="button"
-            data-smsi-nav-logo="desktop"
-            onClick={() => homeModule && handleDesktopNavClick(homeModule.id)}
-            aria-label="Dashboard Utama PT SMSI"
-            className="w-full flex items-center gap-3 px-0.5 cursor-pointer text-left"
-          >
-            <div
-              className={`w-10 h-10 rounded-full border shadow-md flex items-center justify-center shrink-0 ${
-                isDark ? 'border-slate-200/45' : 'border-slate-300/80'
-              }`}
-              style={{
-                background: isDark
-                  ? 'radial-gradient(circle at 50% 45%, #1E222D 0%, #090A0D 78%)'
-                  : 'linear-gradient(145deg, #FFFFFF 0%, #E2E8F0 100%)',
-              }}
+        <div
+          className={`smsi-pill-capsule pill-nav-3d flex flex-col overflow-hidden ${
+            capsuleOpen ? 'is-open' : ''
+          }`}
+        >
+          {/* Kepala Kapsul: Logo Bulat PT SMSI + Indikator Titik Menu Kecil */}
+          <div className="shrink-0 flex items-center justify-between gap-2 p-1.5">
+            <button
+              type="button"
+              data-smsi-nav-logo="capsule"
+              onClick={handleLogoClick}
+              aria-expanded={capsuleOpen}
+              aria-label={capsuleOpen ? 'Tutup menu navigasi PT SMSI' : 'Buka menu navigasi PT SMSI'}
+              className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer text-left"
             >
-              <CompanyLogo size="sm" className="!h-7 !w-7" />
-            </div>
-            <div className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-150 min-w-0">
-              <p className={`font-display font-extrabold text-sm leading-tight ${isDark ? 'text-white' : 'text-[#050507]'}`}>
-                PT SMSI
-              </p>
-              <p className={`text-[10px] font-medium leading-tight ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-                Sistem Operasional PLN
-              </p>
-            </div>
-          </button>
-
-          <div className="w-full h-px bg-gradient-to-r from-transparent via-slate-400/45 to-transparent my-0.5" aria-hidden="true" />
-
-          {/* Daftar Menu RBAC */}
-          <nav
-            aria-label="Menu Modul RBAC"
-            className={`flex flex-col ${isCompactDesktop ? 'gap-1.5' : 'gap-2.5'}`}
-          >
-            {allowedNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeModule === item.id;
-              const showBadge = item.id === 'kelola_pengguna' && pendingUserCount > 0;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleDesktopNavClick(item.id)}
-                  aria-label={item.label}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`relative w-full ${
-                    isCompactDesktop ? 'h-9' : 'h-10'
-                  } px-2.5 rounded-full flex items-center gap-3 cursor-pointer ${
-                    isActive
-                      ? 'pill-item-active font-extrabold'
-                      : isDark
-                        ? 'text-slate-300 hover:text-white hover:bg-white/10'
-                        : 'text-slate-700 hover:text-[#050507] hover:bg-slate-900/5'
+              <div className="relative flex flex-col items-center shrink-0">
+                <div
+                  className={`w-10 h-10 rounded-full border shadow-md flex items-center justify-center shrink-0 ${
+                    isDark ? 'border-slate-200/45' : 'border-slate-300/80'
                   }`}
+                  style={{
+                    background: isDark
+                      ? 'radial-gradient(circle at 50% 45%, #1E222D 0%, #090A0D 78%)'
+                      : 'linear-gradient(145deg, #FFFFFF 0%, #E2E8F0 100%)',
+                  }}
                 >
-                  <span className="relative w-6 h-6 flex items-center justify-center shrink-0">
-                    <Icon className="w-[18px] h-[18px]" />
+                  <CompanyLogo size="sm" className="!h-7 !w-7" />
+                </div>
+
+                {/* Indikator titik menu kecil di bawah logo saat kapsul diam (collapsed) */}
+                <span
+                  aria-hidden="true"
+                  className="smsi-pill-dots flex items-center justify-center gap-0.5 mt-1"
+                >
+                  <span className={`w-1 h-1 rounded-full ${isDark ? 'bg-slate-300/80' : 'bg-slate-600/80'}`} />
+                  <span className={`w-1 h-1 rounded-full ${isDark ? 'bg-slate-200' : 'bg-slate-800'}`} />
+                  <span className={`w-1 h-1 rounded-full ${isDark ? 'bg-slate-300/80' : 'bg-slate-600/80'}`} />
+                </span>
+
+                {/* Titik notifikasi user pending saat kapsul diam */}
+                {pendingUserCount > 0 && (
+                  <span
+                    className={`smsi-pill-dots absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[9px] font-extrabold font-mono-num flex items-center justify-center border ${
+                      isDark ? 'border-[#08080A]' : 'border-white'
+                    }`}
+                  >
+                    {pendingUserCount > 9 ? '9+' : pendingUserCount}
+                  </span>
+                )}
+              </div>
+
+              <div className="smsi-pill-label min-w-0 flex-1 pr-1">
+                <p className={`font-display font-extrabold text-sm leading-tight truncate ${isDark ? 'text-white' : 'text-[#050507]'}`}>
+                  PT SMSI
+                </p>
+                <p className={`text-[10px] font-medium leading-tight truncate ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                  {ROLE_LABELS[user.role]}
+                </p>
+              </div>
+            </button>
+
+            {capsuleOpen && (
+              <button
+                type="button"
+                onClick={closeCapsule}
+                aria-label="Tutup panel menu"
+                className={`md:hidden shrink-0 w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
+                  isDark
+                    ? 'text-slate-300 hover:text-white bg-white/10'
+                    : 'text-slate-700 hover:text-slate-950 bg-slate-900/10'
+                }`}
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Isi Menu yang Muncul saat Hover (Desktop) atau Tap (Mobile) — Anti-Kepotong max-height 82vh + scrollbar-none */}
+          <div className="smsi-pill-body flex flex-col px-2 pb-2.5">
+            <div
+              className="w-full h-px bg-gradient-to-r from-transparent via-slate-400/40 to-transparent mb-2 shrink-0"
+              aria-hidden="true"
+            />
+
+            <nav
+              aria-label="Menu Modul RBAC"
+              className="overflow-y-auto scrollbar-none overscroll-contain flex flex-col gap-1 pr-0.5 max-h-[calc(82vh-188px)]"
+            >
+              {allowedNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeModule === item.id;
+                const showBadge = item.id === 'kelola_pengguna' && pendingUserCount > 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleNavClick(item.id)}
+                    aria-label={item.label}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`relative w-full min-h-[38px] px-3 py-1.5 rounded-full flex items-center gap-2.5 cursor-pointer shrink-0 ${
+                      isActive
+                        ? 'pill-item-active font-extrabold'
+                        : isDark
+                          ? 'text-slate-300 hover:text-white hover:bg-white/10'
+                          : 'text-slate-700 hover:text-[#050507] hover:bg-slate-900/5'
+                    }`}
+                  >
+                    <Icon className="w-[17px] h-[17px] shrink-0" />
+                    <span className="text-xs font-bold flex-1 text-left truncate">
+                      {item.label}
+                    </span>
                     {showBadge && (
-                      <span className="group-hover:opacity-0 absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 rounded-full bg-red-600 text-white text-[9px] font-extrabold font-mono-num flex items-center justify-center border border-[#08080A]">
+                      <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold font-mono-num shrink-0">
                         {pendingUserCount}
                       </span>
                     )}
-                  </span>
-                  <span className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-150 text-xs font-bold flex-1 text-left truncate">
-                    {item.label}
-                  </span>
-                  {showBadge && (
-                    <span className="opacity-0 group-hover:opacity-100 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold font-mono-num shrink-0">
-                      {pendingUserCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+                  </button>
+                );
+              })}
+            </nav>
 
-          <div className="w-full h-px bg-gradient-to-r from-transparent via-slate-400/45 to-transparent my-0.5" aria-hidden="true" />
+            <div
+              className="w-full h-px bg-gradient-to-r from-transparent via-slate-400/40 to-transparent my-2 shrink-0"
+              aria-hidden="true"
+            />
 
-          {/* Bagian Bawah Kapsul: Pengaturan & Logout */}
-          <div className="flex flex-col gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSettingsModalOpen(true)}
-              aria-label="Pengaturan & Profil Akun"
-              className={`w-full h-9 px-2.5 rounded-full flex items-center gap-3 cursor-pointer ${
-                isDark
-                  ? 'text-slate-300 hover:text-white hover:bg-white/10'
-                  : 'text-slate-700 hover:text-[#050507] hover:bg-slate-900/5'
-              }`}
-            >
-              <span className="w-6 h-6 flex items-center justify-center shrink-0">
-                <Settings className="w-[18px] h-[18px]" />
-              </span>
-              <span className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-150 text-xs font-bold">
-                Pengaturan &amp; Profil
-              </span>
-            </button>
+            {/* Bagian Bawah Kapsul: Settings & Keluar */}
+            <div className="flex flex-col gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setCapsuleOpen(false);
+                  setSettingsModalOpen(true);
+                }}
+                aria-label="Settings dan Profil Akun"
+                className={`w-full min-h-[38px] px-3 py-1.5 rounded-full flex items-center gap-2.5 cursor-pointer ${
+                  isDark
+                    ? 'text-slate-300 hover:text-white hover:bg-white/10'
+                    : 'text-slate-700 hover:text-[#050507] hover:bg-slate-900/5'
+                }`}
+              >
+                <Settings className="w-[17px] h-[17px] shrink-0" />
+                <span className="text-xs font-bold truncate">Settings &amp; Profil</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={onLogout}
-              aria-label="Logout"
-              className={`w-full h-9 px-2.5 rounded-full flex items-center gap-3 cursor-pointer ${
-                isDark
-                  ? 'text-red-300 hover:text-white hover:bg-red-600/30'
-                  : 'text-red-600 hover:text-red-700 hover:bg-red-50'
-              }`}
-            >
-              <span className="w-6 h-6 flex items-center justify-center shrink-0">
-                <LogOut className="w-[18px] h-[18px]" />
-              </span>
-              <span className="opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity duration-150 text-xs font-bold">
-                Logout
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setCapsuleOpen(false);
+                  onLogout();
+                }}
+                aria-label="Keluar"
+                className={`w-full min-h-[38px] px-3 py-1.5 rounded-full flex items-center gap-2.5 cursor-pointer ${
+                  isDark
+                    ? 'text-red-300 hover:text-white hover:bg-red-600/30'
+                    : 'text-red-600 hover:text-red-700 hover:bg-red-50'
+                }`}
+              >
+                <LogOut className="w-[17px] h-[17px] shrink-0" />
+                <span className="text-xs font-bold truncate">Keluar</span>
+              </button>
+            </div>
           </div>
         </div>
       </aside>
 
-      {/* 2. MOBILE: RADIAL TAB BAR STATIS & STABIL (TANPA ROTASI / SPIN / BLUR) */}
-      {radialOpen && (
-        <>
-          <div
-            key="radial-backdrop"
-            onClick={closeRadialWithPulse}
-            className="md:hidden fixed inset-0 z-40 bg-slate-950/75 no-print"
-          />
-
-          {/* Pusat Ring 360° diam stabil di atas Bottom Tab Bar (radius 110px) agar mudah ditekan */}
-          <div
-            role="dialog"
-            aria-label="Menu Radial Fitur Lainnya"
-            className="md:hidden fixed bottom-[256px] left-1/2 -translate-x-1/2 z-[45] no-print pointer-events-none"
-          >
-            <div className="relative w-0 h-0">
-              {/* Lingkaran Pandu Orbit 360° (diameter 220px = radius 110px) */}
-              <div className="pointer-events-none absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 w-[220px] h-[220px] rounded-full border border-slate-300/25" />
-
-              {/* Emblem PT SMSI di pusat orbit */}
-              <div className="pointer-events-none absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2">
-                <div
-                  className="w-12 h-12 rounded-full border-2 border-slate-200/50 flex items-center justify-center p-1.5"
-                  style={{
-                    background: 'radial-gradient(circle at 50% 45%, #1E222D 0%, #090A0D 78%)',
-                    boxShadow:
-                      '0 12px 24px -6px rgba(0, 0, 0, 0.85), 0 0 14px rgba(226, 232, 240, 0.25)',
-                  }}
-                >
-                  <CompanyLogo size="sm" className="!h-8 !w-8" />
-                </div>
-              </div>
-
-              {/* Tombol Menu Radial dalam posisi diam stabil */}
-              {radialItems.map((rItem, idx) => {
-                const Icon = rItem.icon;
-                const pos = radialPositions[idx] || { x: 0, y: -110 };
-                return (
-                  <div
-                    key={rItem.key}
-                    style={{ left: pos.x, top: pos.y }}
-                    className="pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center gap-1"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        closeRadialWithPulse();
-                        rItem.onClick();
-                      }}
-                      aria-label={rItem.label}
-                      className="relative w-12 h-12 rounded-full flex items-center justify-center text-white cursor-pointer active:scale-95"
-                      style={{
-                        background: rItem.isLogout
-                          ? 'linear-gradient(145deg, #DC2626, #7F1D1D)'
-                          : 'linear-gradient(145deg, #1E222D 0%, #08080A 100%)',
-                        border: rItem.isLogout
-                          ? '1.5px solid rgba(248, 113, 113, 0.65)'
-                          : '1.5px solid rgba(203, 213, 225, 0.72)',
-                        boxShadow:
-                          '0 10px 22px -4px rgba(0, 0, 0, 0.75), 0 0 12px rgba(226, 232, 240, 0.16)',
-                      }}
-                    >
-                      <Icon className="w-5 h-5 shrink-0" />
-                      {rItem.badge && rItem.badge > 0 && (
-                        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold font-mono-num flex items-center justify-center border border-[#08080A]">
-                          {rItem.badge}
-                        </span>
-                      )}
-                    </button>
-                    <span className="px-2 py-0.5 rounded-full bg-[#0D0F14]/95 text-white text-[10px] font-bold border border-slate-300/45 shadow-md whitespace-nowrap">
-                      {rItem.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* Zona Sentuh Tepi Bawah untuk Memunculkan Kembali Capsule Bar saat Auto-Hide */}
-      {!mobileBarVisible && !radialOpen && (
+      {/* Zona Sentuh Tepi Bawah untuk Memunculkan Kembali Capsule Bar Mobile saat Auto-Hide */}
+      {!mobileBarVisible && !capsuleOpen && (
         <button
           type="button"
           aria-label="Tampilkan Navigasi Bawah"
           onClick={scheduleAutoHide}
-          className="md:hidden fixed bottom-0 inset-x-0 h-12 z-40 bg-transparent no-print"
+          className="md:hidden fixed bottom-0 inset-x-0 h-12 z-30 bg-transparent no-print"
         />
       )}
 
-      {/* 3. MOBILE: KAPSUL FANTA BLACK METALIK BERBINGKAI SILVER + TOMBOL INSTAN */}
-      <div className="flex md:hidden fixed bottom-4 inset-x-0 justify-center z-50 pointer-events-none no-print">
+      {/* 2. MOBILE: KAPSUL BAWAH 5-TAB RINGAN (TOMBOL TENGAH MEMBUKA KAPSUL MENU LENGKAP) */}
+      <div className="flex md:hidden fixed bottom-4 inset-x-0 justify-center z-40 pointer-events-none no-print">
         <nav
           aria-label="Navigasi Bawah Mobile"
           className={`w-[92%] max-w-md rounded-full p-[1.5px] select-none transition-[transform,opacity] duration-150 ${
-            mobileBarVisible || radialOpen
+            mobileBarVisible || capsuleOpen
               ? 'translate-y-0 opacity-100 pointer-events-auto'
               : 'translate-y-28 opacity-0 pointer-events-none'
           }`}
@@ -581,7 +479,6 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
               : '10px 12px 28px rgba(148, 163, 184, 0.42), -6px -6px 18px rgba(255, 255, 255, 0.92)',
           }}
         >
-          {/* Lapisan Dalam: Kapsul Dual-Theme */}
           <div
             className="relative w-full h-14 rounded-full grid grid-cols-5 items-center px-1.5"
             style={{
@@ -595,17 +492,17 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
           >
             {mobileSlots.map((slot, idx) => {
               const Icon = slot.icon;
-              const isActive = idx === activeSlotIndex && !radialOpen;
-              const showSettingsBadge =
-                slot.isSettings && pendingUserCount > 0 && !radialOpen;
+              const isActive = idx === activeSlotIndex && !capsuleOpen;
+              const showMenuBadge =
+                slot.isMenuToggle && pendingUserCount > 0 && !capsuleOpen;
 
               const handleSlotClick = () => {
                 scheduleAutoHide();
-                if (slot.isSettings) {
-                  setRadialOpen((prev) => !prev);
+                if (slot.isMenuToggle) {
+                  setCapsuleOpen((prev) => !prev);
                   return;
                 }
-                closeRadialWithPulse();
+                setCapsuleOpen(false);
                 if (slot.isSync) {
                   onSyncData();
                   return;
@@ -615,7 +512,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                 }
               };
 
-              if (slot.isSettings) {
+              if (slot.isMenuToggle) {
                 return (
                   <div
                     key={slot.key}
@@ -623,10 +520,9 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                   >
                     <button
                       type="button"
-                      data-smsi-nav-logo="mobile"
                       onClick={handleSlotClick}
-                      aria-label="Settings dan Menu Lainnya"
-                      aria-expanded={radialOpen}
+                      aria-label={capsuleOpen ? 'Tutup semua menu' : 'Buka semua menu divisi'}
+                      aria-expanded={capsuleOpen}
                       className="-mt-6 w-14 h-14 rounded-full flex items-center justify-center text-white cursor-pointer active:scale-95"
                       style={{
                         background: 'linear-gradient(145deg, #1E222D 0%, #08080A 100%)',
@@ -635,8 +531,12 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                           '0 12px 24px -4px rgba(0, 0, 0, 0.8), 0 0 12px rgba(226, 232, 240, 0.25)',
                       }}
                     >
-                      <Settings className="w-6 h-6 shrink-0" />
-                      {showSettingsBadge && (
+                      {capsuleOpen ? (
+                        <X className="w-6 h-6 shrink-0" />
+                      ) : (
+                        <Menu className="w-6 h-6 shrink-0" />
+                      )}
+                      {showMenuBadge && (
                         <span className="absolute -top-0.5 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white text-[9px] font-extrabold font-mono-num flex items-center justify-center border border-[#08080A]">
                           {pendingUserCount}
                         </span>
@@ -666,7 +566,6 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                         : 'text-slate-600 hover:text-[#050507] font-semibold'
                   }`}
                 >
-                  {/* Kapsul Aktif Instan: Putih Metalik 3D (Dark) / Hitam Metalik 3D (Light) */}
                   {isActive && (
                     <span
                       aria-hidden="true"
@@ -738,11 +637,11 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                 </p>
               </div>
 
-              {user.role === 'admin_aplikasi' && (
+              {(user.role === 'admin_kantor' || user.role === 'direktur_utama') && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <button
                     type="button"
-                    onClick={() => handleDesktopNavClick('kelola_pengguna')}
+                    onClick={() => handleNavClick('kelola_pengguna')}
                     className="btn-neu min-h-[44px] px-3.5 py-2 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <Shield className="w-4 h-4 text-[#F8FAFC] shrink-0" />
@@ -750,7 +649,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                   </button>
                   <button
                     type="button"
-                    onClick={() => handleDesktopNavClick('pengaturan_absensi')}
+                    onClick={() => handleNavClick('pengaturan_absensi')}
                     className="btn-neu min-h-[44px] px-3.5 py-2 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
                   >
                     <MapPin className="w-4 h-4 text-[#F8FAFC] shrink-0" />
@@ -782,7 +681,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                   className="btn-silver-neu-3d min-h-[44px] px-4 py-2 text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <LogOut className="w-4 h-4 shrink-0 text-[#DC2626]" />
-                  <span>Logout</span>
+                  <span>Keluar</span>
                 </button>
               </div>
             </div>

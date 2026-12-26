@@ -8,6 +8,9 @@ import {
   Calculator,
   CheckCircle2,
   ChevronDown,
+  ClipboardList,
+  Compass,
+  Crown,
   Eye,
   EyeOff,
   HardHat,
@@ -16,9 +19,11 @@ import {
   Loader2,
   Lock,
   Mail,
+  Package,
   PackageCheck,
   Shield,
   ShieldCheck,
+  Truck,
   User,
   UserCheck,
   UserPlus,
@@ -31,7 +36,9 @@ import { getLocalRbac } from '../lib/localUsersDb';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { preloadSupabaseProfiles } from '../lib/supabaseData';
 import {
+  ROLE_DESCRIPTIONS,
   ROLE_LABELS,
+  normalizeRole,
   type ModuleId,
   type UserProfile,
   type UserRole,
@@ -58,46 +65,70 @@ interface DemoRoleOption {
 
 const DEMO_ROLES: DemoRoleOption[] = [
   {
-    role: 'direktur',
-    title: 'Adib Setiawan (Direktur)',
-    subtitle: 'Executive Dashboard, Approval & Audit',
-    icon: ShieldCheck,
+    role: 'direktur_utama',
+    title: 'Adib Setiawan (Direktur Utama)',
+    subtitle: ROLE_DESCRIPTIONS.direktur_utama,
+    icon: Crown,
   },
   {
-    role: 'admin_keuangan',
-    title: ROLE_LABELS.admin_keuangan,
-    subtitle: 'Arus Kas, Bayar Pengeluaran & Piutang',
+    role: 'direktur_teknik',
+    title: ROLE_LABELS.direktur_teknik,
+    subtitle: ROLE_DESCRIPTIONS.direktur_teknik,
+    icon: Compass,
+  },
+  {
+    role: 'direktur_keuangan',
+    title: ROLE_LABELS.direktur_keuangan,
+    subtitle: ROLE_DESCRIPTIONS.direktur_keuangan,
     icon: Calculator,
   },
   {
-    role: 'supervisor',
-    title: ROLE_LABELS.supervisor,
-    subtitle: 'Input Nota, Makan/BBM & Material',
-    icon: HardHat,
+    role: 'admin_kantor',
+    title: 'Admin Kantor (Super Admin)',
+    subtitle: ROLE_DESCRIPTIONS.admin_kantor,
+    icon: Shield,
   },
   {
-    role: 'staff_gudang',
-    title: ROLE_LABELS.staff_gudang,
-    subtitle: 'Stok Material Beli / Pakai / Jual Sisa',
+    role: 'kepala_gudang',
+    title: ROLE_LABELS.kepala_gudang,
+    subtitle: ROLE_DESCRIPTIONS.kepala_gudang,
     icon: PackageCheck,
   },
   {
-    role: 'hrd',
-    title: ROLE_LABELS.hrd,
-    subtitle: 'Master Karyawan & Rekap Payroll',
-    icon: Users,
+    role: 'staf_gudang',
+    title: ROLE_LABELS.staf_gudang,
+    subtitle: ROLE_DESCRIPTIONS.staf_gudang,
+    icon: Package,
   },
   {
-    role: 'karyawan',
-    title: ROLE_LABELS.karyawan,
-    subtitle: 'Absensi GPS, Kinerja & Slip Gaji',
+    role: 'kepala_mandor',
+    title: ROLE_LABELS.kepala_mandor,
+    subtitle: ROLE_DESCRIPTIONS.kepala_mandor,
+    icon: HardHat,
+  },
+  {
+    role: 'mandor',
+    title: ROLE_LABELS.mandor,
+    subtitle: ROLE_DESCRIPTIONS.mandor,
+    icon: ShieldCheck,
+  },
+  {
+    role: 'laden',
+    title: ROLE_LABELS.laden,
+    subtitle: ROLE_DESCRIPTIONS.laden,
+    icon: ClipboardList,
+  },
+  {
+    role: 'karyawan_lapangan',
+    title: ROLE_LABELS.karyawan_lapangan,
+    subtitle: ROLE_DESCRIPTIONS.karyawan_lapangan,
     icon: UserCheck,
   },
   {
-    role: 'admin_aplikasi',
-    title: 'Admin Aplikasi (Super Admin)',
-    subtitle: 'Kelola Pengguna, Absensi & RBAC',
-    icon: Shield,
+    role: 'driver',
+    title: ROLE_LABELS.driver,
+    subtitle: ROLE_DESCRIPTIONS.driver,
+    icon: Truck,
   },
 ];
 
@@ -245,7 +276,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 (data.user.user_metadata?.nama_lengkap as string) ||
                 cleanEmail.split('@')[0] ||
                 'Pengguna PT SMSI',
-              role: (data.user.user_metadata?.role as UserRole) || 'supervisor',
+              role: normalizeRole(data.user.user_metadata?.role || 'karyawan_lapangan'),
               jabatan: (data.user.user_metadata?.jabatan as string) || 'Staf Operasional',
               status_akun: 'Aktif',
               created_at: data.user.created_at || new Date().toISOString(),
@@ -693,7 +724,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               onClick={() => openModal('demo')}
               className="mt-3 text-xs font-semibold text-slate-400 hover:text-white underline underline-offset-4 cursor-pointer transition-colors"
             >
-              Masuk Cepat Akun Demo (7 Peran)
+              Masuk Cepat Akun Demo (11 Peran)
             </button>
           )}
         </motion.div>
@@ -718,7 +749,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             ? 'Form Log in PT SMSI'
             : sheetView === 'register'
               ? 'Form Pendaftaran Akun Baru PT SMSI'
-              : 'Masuk Cepat Akun Demo 7 Peran'
+              : 'Masuk Cepat Akun Demo 11 Peran'
         }
         className={`smsi-bottom-sheet ${isSheetOpen ? 'smsi-bottom-sheet-open' : ''}`}
       >
@@ -746,8 +777,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 {sheetView === 'login'
                   ? 'Masukkan Email/Username dan Password Anda'
                   : sheetView === 'register'
-                    ? 'Pendaftaran masuk ke antrean persetujuan Admin Aplikasi'
-                    : 'Pilih salah satu dari 7 peran RBAC untuk masuk 1 klik'}
+                    ? 'Pendaftaran masuk ke antrean persetujuan Admin Kantor'
+                    : 'Pilih salah satu dari 11 peran RBAC untuk masuk 1 klik'}
               </p>
             </div>
             <button

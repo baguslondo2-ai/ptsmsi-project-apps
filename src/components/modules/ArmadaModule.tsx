@@ -23,7 +23,9 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
   user,
   onRefresh,
 }) => {
-  const canAddUnit = user.role !== 'supervisor';
+  const isFieldOnly =
+    user.role === 'kepala_mandor' || user.role === 'mandor' || user.role === 'driver';
+  const canAddUnit = !isFieldOnly;
   const now = new Date();
   const [bulan, setBulan] = useState(now.getMonth() + 1);
   const [tahun, setTahun] = useState(now.getFullYear());
@@ -128,7 +130,7 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
           biaya: Number(srvBiaya),
           keterangan: srvKet,
           foto_nota_url: srvNota,
-          rekening_id: user.role === 'supervisor' ? undefined : srvRekeningId || undefined,
+          rekening_id: isFieldOnly ? undefined : srvRekeningId || undefined,
           kondisi_terbaru: srvKondisi,
         },
       });
@@ -380,7 +382,7 @@ export const ArmadaModule: React.FC<ArmadaModuleProps> = ({
                   </select>
                 </div>
 
-                {user.role !== 'supervisor' && (
+                {!isFieldOnly && (
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-[#94A3B8]">Rekening Pembayaran</label>
                     <select

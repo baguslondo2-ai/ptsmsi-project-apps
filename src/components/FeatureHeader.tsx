@@ -1,10 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Cloud, HardDrive, Lightbulb, RefreshCw, type LucideIcon } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
+import { useNotifications } from '../context/NotificationContext';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { ROLE_LABELS, type UserProfile } from '../types';
 import { COMPANY_FULL_NAME } from '../utils/format';
 import { CompanyLogo } from './CompanyLogo';
+import { NotificationCenter } from './NotificationCenter';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface FeatureHeaderProps {
   title: string;
@@ -22,6 +25,7 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
   className = '',
 }) => {
   const { isDark, toggleTheme } = useTheme();
+  const { role: notifRole, notifications } = useNotifications();
   const [syncSpinning, setSyncSpinning] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
@@ -153,6 +157,13 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
                 {isDark ? 'Terang' : 'Gelap'}
               </span>
             </button>
+
+            <PWAInstallButton />
+
+            <NotificationCenter
+              role={user?.role || notifRole}
+              notifications={notifications}
+            />
 
             <button
               type="button"

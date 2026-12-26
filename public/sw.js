@@ -1,4 +1,6 @@
-const CACHE_NAME = 'ptsmsi-network-first-v1';
+const CACHE_NAME = 'ptsmsi-network-first-v2';
+const DEFAULT_ICON =
+  'https://cdn.phototourl.com/anon/2026-12-18-4556a098-4f27-4119-be45-563abe2030f8.png';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(self.skipWaiting());
@@ -11,6 +13,72 @@ self.addEventListener('activate', (event) => {
       await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
       await self.clients.claim();
     })()
+  );
+});
+
+// Handler Web Push Notification (muncul langsung di jendela notifikasi HP / Laptop)
+self.addEventListener('push', (event) => {
+  let payload = {
+    title: 'Peringatan Sistem PT SMSI',
+    body: 'Ada pembaruan operasional atau jadwal armada yang perlu perhatian.',
+    tag: 'pt-smsi-push',
+    url: '/',
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      payload = { ...payload, ...parsed };
+    } catch {
+      payload.body = event.data.text() || payload.body;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: DEFAULT_ICON,
+      badge: DEFAULT_ICON,
+      tag: payload.tag || 'pt-smsi-push',
+      data: { url: payload.url || '/' },
+    })
+  );
+});
+
+// Bridge dari aplikasi React ke Service Worker showNotification (bekerja di HP/Desktop PWA)
+self.addEventListener('message', (event) => {
+  const data = event.data;
+  if (data && data.type === 'SHOW_NOTIFICATION') {
+    const title = data.title || 'Notifikasi PT SMSI';
+    const options = {
+      icon: DEFAULT_ICON,
+      badge: DEFAULT_ICON,
+      tag: 'pt-smsi-alert',
+      data: { url: '/' },
+      ...(data.options || {}),
+    };
+    event.waitUntil(self.registration.showNotification(title, options));
+  }
+});
+
+// Klik notifikasi OS membuka/memfokuskan jendela aplikasi PT SMSI
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+      for (const client of clientList) {
+        if ('focus' in client) {
+          client.focus();
+          return;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    })
   );
 });
 

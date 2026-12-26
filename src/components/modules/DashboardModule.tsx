@@ -5,18 +5,30 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Award,
+  Briefcase,
+  ClipboardCheck,
+  ClipboardList,
   Download,
   FileSpreadsheet,
   History,
   LayoutDashboard,
+  PackagePlus,
   Printer,
   Receipt,
+  RefreshCcw,
+  Truck,
   UserCheck,
   Wallet,
 } from 'lucide-react';
 import type { AppDataset, KinerjaKaryawan, ModuleId, UserProfile } from '../../types';
-import { ROLE_LABELS } from '../../types';
-import { exportLaporanBulananExcel, exportLaporanBulananPdf } from '../../utils/export';
+import { ROLE_LABELS, isDirectorRole, isFullAccessRole } from '../../types';
+import {
+  exportLaporanBulananExcel,
+  exportLaporanBulananPdf,
+  exportLaporanGabunganDivisiExcel,
+  exportLaporanGabunganDivisiPdf,
+} from '../../utils/export';
+import { evaluateFleetHealth } from '../../utils/fleetMaintenance';
 import {
   NAMA_BULAN,
   formatRupiah,
@@ -210,6 +222,54 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
     };
   }, [pemasukanBulan, pengeluaranBulan, totalSaldo, data.piutang, totalPiutangBelumLunas]);
 
+  const proyekSummary = useMemo(() => {
+    const list = data.proyek || [];
+    const totalNilai = list.reduce((s, p) => s + (p.nilai_kontrak || 0), 0);
+    const totalDana = list.reduce((s, p) => s + (p.dana_terpakai || 0), 0);
+    const sisa = Math.max(0, totalNilai - totalDana);
+    const avgPct =
+      list.length > 0
+        ? Math.round(
+            list.reduce((acc, p) => {
+              const subs = p.sub_pekerjaan || [];
+              const tb = subs.reduce((sb, x) => sb + (x.bobot_persen || 0), 0);
+              const pct =
+                tb > 0
+                  ? subs.reduce(
+                      (sb, x) => sb + (x.progres_persen || 0) * (x.bobot_persen || 0),
+                      0
+                    ) / tb
+                  : 0;
+              return acc + pct;
+            }, 0) / list.length
+          )
+        : 0;
+    return { count: list.length, totalNilai, totalDana, sisa, avgPct };
+  }, [data.proyek]);
+
+  const fleetAlerts = useMemo(
+    () =>
+      evaluateFleetHealth(data.armada || []).filter(
+        (h) => h.hasH7Alert || h.hasCraneAlert
+      ),
+    [data.armada]
+  );
+
+  const activeMandor = useMemo(
+    () => (data.rotasi_mandor?.anggota || []).find((a) => a.is_mandor_aktif) || null,
+    [data.rotasi_mandor]
+  );
+
+  const recentLaden = useMemo(
+    () => (data.laporan_laden || []).slice(0, 4),
+    [data.laporan_laden]
+  );
+
+  const formatMiliar = (val: number) =>
+    Math.abs(val) >= 1_000_000_000
+      ? `Rp ${(val / 1_000_000_000).toFixed(2).replace('.', ',')} M`
+      : formatRupiah(val);
+
   return (
     <BentoContainer className="space-y-6">
       {/* Kop Laporan Resmi PT SMSI (khusus cetak/PDF) */}
@@ -318,9 +378,181 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
               <Printer className="w-4 h-4 shrink-0" />
               <span>Cetak Laporan PDF</span>
             </button>
+
+            {isFullAccessRole(user.role) && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => exportLaporanGabunganDivisiExcel(data)}
+                  className="btn-neu min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 border-sky-400/35"
+                >
+                  <FileSpreadsheet className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span>Rekap Semua Divisi (Excel)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => exportLaporanGabunganDivisiPdf(data)}
+                  className="btn-neu min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 border-sky-400/35"
+                >
+                  <Download className="w-4 h-4 text-sky-400 shrink-0" />
+                  <span>Rekap Semua Divisi (PDF)</span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </BentoCard>
+
+      {/* Pusat Navigasi Terpadu Multi-Divisi (DirUt & Admin Kantor) */}
+      {(isFullAccessRole(user.role) || isDirectorRole(user.role)) && (
+        <BentoCard className="silver-frame-3d no-print">
+          <div className="neu-surface p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-extrabold uppercase tracking-wider text-[#94A3B8]">
+                Akses Cepat Terpadu Multi-Divisi
+              </p>
+              {activeMandor && (
+                <span className="text-[11px] font-bold text-amber-400">
+                  Mandor Aktif Hari Ini: {activeMandor.nama}
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              {[
+                { id: 'proyek' as ModuleId, label: 'Proyek Miliaran', icon: Briefcase, badge: `${proyekSummary.count} Proyek` },
+                { id: 'laporan_laden' as ModuleId, label: 'Laporan Laden', icon: ClipboardList, badge: `${(data.laporan_laden || []).length} Feed` },
+                { id: 'rotasi_mandor' as ModuleId, label: 'Rotasi Mandor', icon: RefreshCcw, badge: '8 Anggota' },
+                { id: 'gudang_pengajuan' as ModuleId, label: 'Pengajuan Alat', icon: PackagePlus, badge: `${(data.pengajuan_alat || []).filter((a) => a.status === 'Menunggu Persetujuan').length} Baru` },
+                { id: 'inventaris_fasilitas' as ModuleId, label: 'Inventaris', icon: ClipboardCheck, badge: `${(data.inventaris_fasilitas || []).length} Item` },
+                { id: 'driver_armada' as ModuleId, label: '12 Armada & H-7', icon: Truck, badge: fleetAlerts.length > 0 ? `${fleetAlerts.length} Alert` : 'Normal' },
+              ].map(({ id, label, icon: IconComp, badge }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => onNavigate(id)}
+                  className="neu-inset p-3 rounded-2xl text-left hover:border-sky-400/50 border border-slate-700/40 cursor-pointer flex flex-col gap-1"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <IconComp className="w-4 h-4 text-sky-400 shrink-0" />
+                    <span className="text-[10px] font-extrabold text-[#94A3B8] truncate">{badge}</span>
+                  </div>
+                  <span className="text-xs font-extrabold text-[#F8FAFC] truncate">{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </BentoCard>
+      )}
+
+      {/* Ringkasan KPI Proyek Skala Rp Miliar */}
+      {proyekSummary.count > 0 && (
+        <BentoCard className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="silver-frame-3d">
+            <div className="neu-surface p-4 space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">Total Nilai Proyek</p>
+              <p className="text-xl font-extrabold text-[#F8FAFC]">{formatMiliar(proyekSummary.totalNilai)}</p>
+              <p className="text-[11px] text-[#94A3B8]">{proyekSummary.count} kontrak aktif</p>
+            </div>
+          </div>
+          <div className="silver-frame-3d">
+            <div className="neu-surface p-4 space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">% Progres Fisik</p>
+              <p className="text-xl font-extrabold text-emerald-400">{proyekSummary.avgPct}%</p>
+              <div className="w-full h-2 rounded-full bg-slate-800/80 overflow-hidden">
+                <div className="h-full rounded-full bg-emerald-500" style={{ width: `${proyekSummary.avgPct}%` }} />
+              </div>
+            </div>
+          </div>
+          <div className="silver-frame-3d">
+            <div className="neu-surface p-4 space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">Dana Terpakai</p>
+              <p className="text-xl font-extrabold text-amber-400">{formatMiliar(proyekSummary.totalDana)}</p>
+              <p className="text-[11px] text-[#94A3B8]">Realisasi kumulatif</p>
+            </div>
+          </div>
+          <div className="silver-frame-3d">
+            <div className="neu-surface p-4 space-y-1">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">Sisa Anggaran</p>
+              <p className="text-xl font-extrabold text-sky-400">{formatMiliar(proyekSummary.sisa)}</p>
+              <p className="text-[11px] text-[#94A3B8]">Saldo kontrak tersisa</p>
+            </div>
+          </div>
+        </BentoCard>
+      )}
+
+      {/* Peringatan Armada H-7 & Kondisi Crane (3 Direktur + Admin Kantor) */}
+      {(isDirectorRole(user.role) || isFullAccessRole(user.role)) && fleetAlerts.length > 0 && (
+        <BentoCard className="silver-frame-3d no-print">
+          <div className="neu-surface p-4 sm:p-5 space-y-3 border-amber-500/35">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Truck className="w-5 h-5 text-amber-400 shrink-0" />
+                <div>
+                  <p className="text-sm font-extrabold text-amber-400">
+                    Peringatan Armada H-7 &amp; Crane ({fleetAlerts.length} Unit)
+                  </p>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    Dikirim otomatis ke Direktur Keuangan, Direktur Utama &amp; Direktur Teknik
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('driver_armada')}
+                className="btn-neu px-3 py-1.5 !rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Kelola 12 Armada
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {fleetAlerts.map((h) => (
+                <div key={h.unit.id} className="neu-inset p-3 rounded-xl border border-rose-500/35 space-y-1">
+                  <p className="text-xs font-extrabold text-[#F8FAFC]">
+                    {h.unit.kode_unit} · {h.unit.plat_nomor}
+                  </p>
+                  <p className="text-[11px] text-[#94A3B8] truncate">{h.unit.nama_unit}</p>
+                  <p className="text-[11px] font-bold text-rose-400">
+                    {h.urgentReasons.join(' · ')}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </BentoCard>
+      )}
+
+      {/* Preview Laporan Progres Laden Terbaru */}
+      {recentLaden.length > 0 && (
+        <BentoCard className="silver-frame-3d no-print">
+          <div className="neu-surface p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ClipboardList className="w-4 h-4 text-sky-400" />
+                <p className="text-sm font-extrabold text-[#F8FAFC]">Laporan Progres Laden Terbaru</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('laporan_laden')}
+                className="btn-neu px-3 py-1.5 !rounded-xl text-xs font-bold cursor-pointer"
+              >
+                Lihat Semua
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {recentLaden.map((rep) => (
+                <div key={rep.id} className="neu-inset p-3 rounded-xl space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[#F8FAFC] truncate">{rep.nama_sub}</span>
+                    <span className="text-xs font-extrabold text-emerald-400 shrink-0">{rep.progres_persen}%</span>
+                  </div>
+                  <p className="text-[11px] text-[#94A3B8] truncate">{rep.catatan}</p>
+                  <p className="text-[10px] text-slate-400">{rep.pelapor_nama} · {formatTanggal(rep.tanggal)} {rep.waktu}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </BentoCard>
+      )}
 
       {/* Peringatan Jatuh Tempo Piutang */}
       {urgentPiutang.length > 0 && (
