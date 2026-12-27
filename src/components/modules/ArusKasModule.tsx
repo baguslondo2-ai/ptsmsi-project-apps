@@ -352,7 +352,7 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
                 <button
                   type="button"
                   onClick={() => setSelectedRekening(isSelected ? 'ALL' : rek.id)}
-                  className={`w-full text-left neu-surface h-full p-5 flex flex-col justify-between gap-3 transition-transform cursor-pointer ${
+                  className={`w-full text-left dark-metallic-card neu-surface h-full p-5 flex flex-col justify-between gap-3 transition-transform cursor-pointer ${
                     isSelected ? 'ring-2 ring-white/80' : ''
                   }`}
                 >
@@ -366,14 +366,14 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
 
                   <div>
                     <p className="text-[11px] text-[#94A3B8]">Saldo Berjalan</p>
-                    <p className="text-xl sm:text-2xl font-bold text-rupiah-metallic font-mono-num">
+                    <p className="text-2xl sm:text-3xl font-bold dark-metallic-number tracking-tight font-mono-num">
                       {formatRupiah(rek.saldo_berjalan)}
                     </p>
                   </div>
 
                   <div className="pt-2 border-t border-slate-400/20 flex items-center justify-between text-[11px]">
                     <span className="text-[#94A3B8]">
-                      Awal: <span className="font-mono-num font-bold text-rupiah-metallic">{formatRupiah(rek.saldo_awal)}</span>
+                      Awal: <span className="font-mono-num font-bold dark-metallic-number text-rupiah-metallic">{formatRupiah(rek.saldo_awal)}</span>
                     </span>
                     <span className="text-[#22C55E] font-mono-num font-semibold">
                       +{formatRupiah(rek.totalMasuk)}
@@ -391,7 +391,7 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
 
       {/* Filter & Tabel Mutasi dalam Metallic Silver Outer Frame */}
       <BentoCard className="silver-frame-3d">
-        <div className="neu-surface p-5 space-y-4">
+        <div className="dark-metallic-card neu-surface p-5 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               {(['ALL', 'MASUK', 'KELUAR'] as const).map((t) => (

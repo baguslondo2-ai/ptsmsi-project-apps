@@ -822,8 +822,7 @@ async function startServer() {
     const isEmployeeScopedOnly =
       (role === 'karyawan_lapangan' || role === 'laden' || role === 'driver') &&
       !canView('dashboard') &&
-      !canView('payroll') &&
-      !canView('makan_bbm');
+      !canView('payroll');
 
     const canViewAllPerformance =
       isFullAccessRole(role) || isDirectorRole(role) || role === 'admin_kantor' || canView('dashboard');
@@ -843,11 +842,16 @@ async function startServer() {
       material_transaksi: isEmployeeScopedOnly ? [] : db.material_transaksi,
       armada: isEmployeeScopedOnly && role !== 'driver' && req.currentUser!.peran_hari_ini !== 'driver' ? [] : db.armada,
       servis_armada: isEmployeeScopedOnly && role !== 'driver' && req.currentUser!.peran_hari_ini !== 'driver' ? [] : db.servis_armada,
-      payroll: canView('payroll')
-        ? db.payroll
-        : myKaryawanId
-          ? db.payroll.filter((p) => p.karyawan_id === myKaryawanId)
-          : [],
+      payroll:
+        canView('payroll') &&
+        (isFullAccessRole(role) ||
+          role === 'direktur_utama' ||
+          role === 'direktur_keuangan' ||
+          role === 'admin_kantor')
+          ? db.payroll
+          : myKaryawanId
+            ? db.payroll.filter((p) => p.karyawan_id === myKaryawanId)
+            : [],
       piutang: canView('dashboard') || canView('piutang') ? db.piutang : [],
       audit_logs:
         canView('dashboard') || isFullAccessRole(role)
@@ -1077,10 +1081,11 @@ async function startServer() {
   });
 
   app.patch('/api/pengeluaran/:id/workflow', requireAuth(['direktur_utama', 'direktur_keuangan', 'admin_kantor']), (req: AuthedRequest, res) => {
-    const { action, catatan_approval, rekening_id } = req.body as {
-      action?: 'APPROVE' | 'REJECT' | 'PAY';
+    const { action, catatan_approval, rekening_id, auto_pay } = req.body as {
+      action?: 'APPROVE' | 'REJECT' | 'PAY' | 'HOLD';
       catatan_approval?: string;
       rekening_id?: string;
+      auto_pay?: boolean;
     };
     const db = loadDatabase();
     const exp = db.pengeluaran.find((e) => e.id === req.params.id);
@@ -1102,12 +1107,20 @@ async function startServer() {
       exp.approved_by_name = req.currentUser!.nama_lengkap;
       exp.approved_at = now;
 
-      // Jika rekening dipilih langsung saat Approve, otomatis ubah jadi Dibayar & potong kas
-      if (rekening_id) {
+      let chosenRekId = rekening_id;
+      if (!chosenRekId && auto_pay && exp.nominal > 0) {
+        const sortedRek = [...db.rekening].sort(
+          (a, b) => Number(b.saldo_berjalan || 0) - Number(a.saldo_berjalan || 0)
+        );
+        const sufficient = sortedRek.find((r) => Number(r.saldo_berjalan || 0) >= exp.nominal);
+        if (sufficient) chosenRekId = sufficient.id;
+      }
+
+      if (chosenRekId) {
         try {
           recordCashFlow(db, {
             tanggal: now.slice(0, 10),
-            rekening_id,
+            rekening_id: chosenRekId,
             tipe: 'KELUAR',
             kategori: exp.kategori,
             nominal: exp.nominal,
@@ -1117,21 +1130,23 @@ async function startServer() {
             user: req.currentUser!,
           });
           exp.status = 'Dibayar';
-          exp.rekening_id = rekening_id;
+          exp.rekening_id = chosenRekId;
           exp.paid_at = now;
         } catch (err) {
-          res.status(400).json({ error: (err as Error).message });
-          return;
+          if (rekening_id) {
+            res.status(400).json({ error: (err as Error).message });
+            return;
+          }
         }
       }
 
       appendAuditLog(
         db,
         req.currentUser!,
-        rekening_id ? 'PAY' : 'APPROVE',
+        exp.status === 'Dibayar' ? 'PAY' : 'APPROVE',
         'Pengeluaran',
         exp.id,
-        `${rekening_id ? 'Setujui & Bayar' : 'Setujui'} pengeluaran ${exp.uraian} (Rp ${exp.nominal.toLocaleString('id-ID')})`
+        `${exp.status === 'Dibayar' ? 'Setujui & Bayar Otomatis' : 'Setujui'} pengeluaran ${exp.uraian} (Rp ${exp.nominal.toLocaleString('id-ID')})`
       );
       saveDatabase(db);
       res.json(exp);
@@ -1143,12 +1158,12 @@ async function startServer() {
         res.status(400).json({ error: 'Hanya pengajuan berstatus Diajukan yang dapat ditolak.' });
         return;
       }
-      if (!catatan_approval || !catatan_approval.trim()) {
-        res.status(400).json({ error: 'Catatan alasan penolakan wajib diisi.' });
-        return;
-      }
+      const reason =
+        catatan_approval && catatan_approval.trim()
+          ? catatan_approval.trim()
+          : 'Ditolak oleh Direktur Utama';
       exp.status = 'Ditolak';
-      exp.catatan_approval = catatan_approval.trim();
+      exp.catatan_approval = reason;
       exp.approved_by = req.currentUser!.id;
       exp.approved_by_name = req.currentUser!.nama_lengkap;
       exp.approved_at = now;
@@ -1158,7 +1173,30 @@ async function startServer() {
         'REJECT',
         'Pengeluaran',
         exp.id,
-        `Tolak pengeluaran ${exp.uraian} — Alasan: ${exp.catatan_approval}`
+        `Tolak pengeluaran ${exp.uraian} — Alasan: ${reason}`
+      );
+      saveDatabase(db);
+      res.json(exp);
+      return;
+    }
+
+    if (action === 'HOLD') {
+      const note =
+        catatan_approval && catatan_approval.trim()
+          ? catatan_approval.trim()
+          : 'Ditunda / perlu revisi oleh Direktur Utama';
+      exp.status = 'Diajukan';
+      exp.catatan_approval = note;
+      exp.approved_by = req.currentUser!.id;
+      exp.approved_by_name = req.currentUser!.nama_lengkap;
+      exp.approved_at = now;
+      appendAuditLog(
+        db,
+        req.currentUser!,
+        'UPDATE',
+        'Pengeluaran',
+        exp.id,
+        `Tunda / Revisi pengeluaran ${exp.uraian} — ${note}`
       );
       saveDatabase(db);
       res.json(exp);
@@ -1216,7 +1254,7 @@ async function startServer() {
   });
 
   // --- MODUL 4: UANG MAKAN & BBM KARYAWAN ---
-  app.post('/api/makan-bbm', requireModuleAccess('makan_bbm', ['direktur_utama', 'direktur_keuangan', 'kepala_mandor', 'mandor', 'admin_kantor']), (req: AuthedRequest, res) => {
+  app.post('/api/makan-bbm', requireModuleAccess('payroll', ['direktur_utama', 'direktur_keuangan', 'kepala_mandor', 'mandor', 'driver', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { tanggal, karyawan_id, jenis, nominal, lokasi_proyek, keterangan, foto_nota_url, rekening_id } = req.body as {
       tanggal?: string;
       karyawan_id?: string;
@@ -1235,6 +1273,7 @@ async function startServer() {
     }
     const cleanDate = tanggal || new Date().toISOString().slice(0, 10);
     const id = `mb-${crypto.randomUUID().slice(0, 8)}`;
+    const nowIso = new Date().toISOString();
     let statusBayar: 'Dicatat' | 'Dibayar' = 'Dicatat';
 
     if (rekening_id) {
@@ -1249,6 +1288,24 @@ async function startServer() {
           referensi_modul: 'Makan & BBM',
           referensi_id: id,
           user: req.currentUser!,
+        });
+        db.pengeluaran.unshift({
+          id: `exp-${crypto.randomUUID().slice(0, 8)}`,
+          tanggal: cleanDate,
+          kategori: 'Makan & BBM',
+          uraian: `${jenis} - ${kar.nama}`,
+          lokasi_proyek: String(lokasi_proyek).trim(),
+          nominal: Number(nominal),
+          status: 'Dibayar',
+          rekening_id,
+          catatan_approval: `Auto-sinkron klaim ${jenis} (${kar.nama})`,
+          created_by: req.currentUser!.id,
+          created_by_name: req.currentUser!.nama_lengkap,
+          approved_by: req.currentUser!.id,
+          approved_by_name: req.currentUser!.nama_lengkap,
+          approved_at: nowIso,
+          paid_at: nowIso,
+          created_at: nowIso,
         });
         statusBayar = 'Dibayar';
       } catch (err) {
@@ -1271,7 +1328,7 @@ async function startServer() {
       status_bayar: statusBayar,
       created_by: req.currentUser!.id,
       created_by_name: req.currentUser!.nama_lengkap,
-      created_at: new Date().toISOString(),
+      created_at: nowIso,
     };
     db.makan_bbm.unshift(item);
     appendAuditLog(
@@ -1284,6 +1341,64 @@ async function startServer() {
     );
     saveDatabase(db);
     res.status(201).json(item);
+  });
+
+  app.patch('/api/makan-bbm/:id/pay', requireModuleAccess('payroll', ['direktur_utama', 'direktur_keuangan', 'admin_kantor']), (req: AuthedRequest, res) => {
+    const { rekening_id } = req.body as { rekening_id?: string };
+    if (!rekening_id) {
+      res.status(400).json({ error: 'Pilih rekening sumber dana terlebih dahulu.' });
+      return;
+    }
+    const db = loadDatabase();
+    const mb = db.makan_bbm.find((m) => m.id === req.params.id);
+    if (!mb) {
+      res.status(404).json({ error: 'Data klaim Makan & BBM tidak ditemukan.' });
+      return;
+    }
+    if (mb.status_bayar === 'Dibayar') {
+      res.status(400).json({ error: 'Klaim ini sudah dibayarkan.' });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const todayStr = nowIso.slice(0, 10);
+    try {
+      recordCashFlow(db, {
+        tanggal: todayStr,
+        rekening_id,
+        tipe: 'KELUAR',
+        kategori: 'Makan & BBM',
+        nominal: mb.nominal,
+        keterangan: `${mb.jenis} - ${mb.nama_karyawan} (${mb.lokasi_proyek})`,
+        referensi_modul: 'Makan & BBM',
+        referensi_id: mb.id,
+        user: req.currentUser!,
+      });
+      db.pengeluaran.unshift({
+        id: `exp-${crypto.randomUUID().slice(0, 8)}`,
+        tanggal: todayStr,
+        kategori: 'Makan & BBM',
+        uraian: `${mb.jenis} - ${mb.nama_karyawan}`,
+        lokasi_proyek: mb.lokasi_proyek,
+        nominal: mb.nominal,
+        status: 'Dibayar',
+        rekening_id,
+        catatan_approval: `Auto-sinkron pembayaran ${mb.jenis} (${mb.nama_karyawan})`,
+        created_by: req.currentUser!.id,
+        created_by_name: req.currentUser!.nama_lengkap,
+        approved_by: req.currentUser!.id,
+        approved_by_name: req.currentUser!.nama_lengkap,
+        approved_at: nowIso,
+        paid_at: nowIso,
+        created_at: nowIso,
+      });
+      mb.status_bayar = 'Dibayar';
+      mb.rekening_id = rekening_id;
+      appendAuditLog(db, req.currentUser!, 'PAY', 'Makan & BBM', mb.id, `Bayar klaim ${mb.jenis} ${mb.nama_karyawan} Rp ${mb.nominal.toLocaleString('id-ID')}`);
+      saveDatabase(db);
+      res.json(mb);
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
   });
 
   // --- MODUL 5: MATERIAL (MASTER, PEMBELIAN, PEMAKAIAN, PENJUALAN SISA) ---
@@ -1470,7 +1585,7 @@ async function startServer() {
     res.status(201).json(item);
   });
 
-  app.post('/api/servis-armada', requireModuleAccess('armada', ['direktur_utama', 'direktur_keuangan', 'direktur_teknik', 'kepala_gudang', 'staf_gudang', 'driver']), (req: AuthedRequest, res) => {
+  app.post('/api/servis-armada', requireModuleAccess('driver_armada', ['direktur_utama', 'direktur_keuangan', 'direktur_teknik', 'kepala_gudang', 'staf_gudang', 'driver', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { tanggal, armada_id, jenis_servis, bengkel_vendor, biaya, keterangan, foto_nota_url, rekening_id, kondisi_terbaru } = req.body as {
       tanggal?: string;
       armada_id?: string;
@@ -1685,9 +1800,10 @@ async function startServer() {
         return;
       }
       const now = new Date().toISOString();
+      const todayStr = now.slice(0, 10);
       try {
         recordCashFlow(db, {
-          tanggal: now.slice(0, 10),
+          tanggal: todayStr,
           rekening_id,
           tipe: 'KELUAR',
           kategori: 'Gaji',
@@ -1696,6 +1812,24 @@ async function startServer() {
           referensi_modul: 'Payroll',
           referensi_id: pay.id,
           user: req.currentUser!,
+        });
+        db.pengeluaran.unshift({
+          id: `exp-${crypto.randomUUID().slice(0, 8)}`,
+          tanggal: todayStr,
+          kategori: 'Gaji & Payroll',
+          uraian: `Pembayaran Gaji ${pay.nama_karyawan} (${pay.bulan}/${pay.tahun})`,
+          lokasi_proyek: 'Kantor & Lapangan PT SMSI',
+          nominal: pay.total_bersih,
+          status: 'Dibayar',
+          rekening_id,
+          catatan_approval: `Auto-sinkron pembayaran gaji (${pay.nama_karyawan})`,
+          created_by: req.currentUser!.id,
+          created_by_name: req.currentUser!.nama_lengkap,
+          approved_by: req.currentUser!.id,
+          approved_by_name: req.currentUser!.nama_lengkap,
+          approved_at: now,
+          paid_at: now,
+          created_at: now,
         });
         pay.status = 'Dibayar';
         pay.rekening_id = rekening_id;
@@ -1711,6 +1845,119 @@ async function startServer() {
     }
 
     res.status(400).json({ error: 'Aksi payroll tidak valid.' });
+  });
+
+  app.post('/api/payroll/bayar-semua', requireModuleAccess('payroll', ['direktur_utama', 'direktur_keuangan', 'admin_kantor']), (req: AuthedRequest, res) => {
+    const { bulan, tahun, rekening_id } = req.body as { bulan?: number; tahun?: number; rekening_id?: string };
+    const m = Number(bulan);
+    const y = Number(tahun);
+    if (!m || !y || !rekening_id) {
+      res.status(400).json({ error: 'Periode bulan/tahun dan rekening sumber dana wajib dipilih.' });
+      return;
+    }
+    const db = loadDatabase();
+    const monthPrefix = `${y}-${String(m).padStart(2, '0')}`;
+    const unpaidPayrolls = db.payroll.filter((p) => p.bulan === m && p.tahun === y && p.status !== 'Dibayar');
+    const unpaidMakans = db.makan_bbm.filter((mb) => mb.tanggal.startsWith(monthPrefix) && mb.status_bayar !== 'Dibayar');
+
+    const totalNeeded =
+      unpaidPayrolls.reduce((s, p) => s + p.total_bersih, 0) +
+      unpaidMakans.reduce((s, mb) => s + mb.nominal, 0);
+
+    if (totalNeeded <= 0) {
+      res.json({ paidPayrollCount: 0, paidMakanCount: 0, totalNominal: 0 });
+      return;
+    }
+
+    const rek = db.rekening.find((r) => r.id === rekening_id);
+    if (!rek) {
+      res.status(404).json({ error: 'Rekening tidak ditemukan.' });
+      return;
+    }
+    if (rek.saldo_berjalan < totalNeeded) {
+      res.status(400).json({ error: `Saldo ${rek.nama_bank} (Rp ${rek.saldo_berjalan.toLocaleString('id-ID')}) tidak mencukupi untuk total bayar Rp ${totalNeeded.toLocaleString('id-ID')}.` });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const todayStr = nowIso.slice(0, 10);
+
+    for (const p of unpaidPayrolls) {
+      if (p.total_bersih > 0) {
+        recordCashFlow(db, {
+          tanggal: todayStr,
+          rekening_id,
+          tipe: 'KELUAR',
+          kategori: 'Gaji',
+          nominal: p.total_bersih,
+          keterangan: `Pembayaran Gaji ${p.nama_karyawan} (${m}/${y})`,
+          referensi_modul: 'Payroll',
+          referensi_id: p.id,
+          user: req.currentUser!,
+        });
+        db.pengeluaran.unshift({
+          id: `exp-${crypto.randomUUID().slice(0, 8)}`,
+          tanggal: todayStr,
+          kategori: 'Gaji & Payroll',
+          uraian: `Pembayaran Gaji ${p.nama_karyawan} (${m}/${y})`,
+          lokasi_proyek: 'Kantor & Lapangan PT SMSI',
+          nominal: p.total_bersih,
+          status: 'Dibayar',
+          rekening_id,
+          catatan_approval: `Auto-sinkron Bayar Semua (${p.nama_karyawan})`,
+          created_by: req.currentUser!.id,
+          created_by_name: req.currentUser!.nama_lengkap,
+          approved_by: req.currentUser!.id,
+          approved_by_name: req.currentUser!.nama_lengkap,
+          approved_at: nowIso,
+          paid_at: nowIso,
+          created_at: nowIso,
+        });
+      }
+      p.status = 'Dibayar';
+      p.rekening_id = rekening_id;
+      p.dibayar_at = nowIso;
+    }
+
+    for (const mb of unpaidMakans) {
+      if (mb.nominal > 0) {
+        recordCashFlow(db, {
+          tanggal: todayStr,
+          rekening_id,
+          tipe: 'KELUAR',
+          kategori: 'Makan & BBM',
+          nominal: mb.nominal,
+          keterangan: `${mb.jenis} - ${mb.nama_karyawan} (${mb.lokasi_proyek})`,
+          referensi_modul: 'Makan & BBM',
+          referensi_id: mb.id,
+          user: req.currentUser!,
+        });
+        db.pengeluaran.unshift({
+          id: `exp-${crypto.randomUUID().slice(0, 8)}`,
+          tanggal: todayStr,
+          kategori: 'Makan & BBM',
+          uraian: `${mb.jenis} - ${mb.nama_karyawan}`,
+          lokasi_proyek: mb.lokasi_proyek,
+          nominal: mb.nominal,
+          status: 'Dibayar',
+          rekening_id,
+          catatan_approval: `Auto-sinkron Bayar Semua (${mb.nama_karyawan})`,
+          created_by: req.currentUser!.id,
+          created_by_name: req.currentUser!.nama_lengkap,
+          approved_by: req.currentUser!.id,
+          approved_by_name: req.currentUser!.nama_lengkap,
+          approved_at: nowIso,
+          paid_at: nowIso,
+          created_at: nowIso,
+        });
+      }
+      mb.status_bayar = 'Dibayar';
+      mb.rekening_id = rekening_id;
+    }
+
+    appendAuditLog(db, req.currentUser!, 'PAY', 'Payroll', `batch-pay-${m}-${y}`, `Bayar Semua SDM (${m}/${y}): ${unpaidPayrolls.length} gaji + ${unpaidMakans.length} makan/BBM`);
+    saveDatabase(db);
+    res.json({ paidPayrollCount: unpaidPayrolls.length, paidMakanCount: unpaidMakans.length, totalNominal: totalNeeded });
   });
 
   // --- MODUL 8: PIUTANG & PENGINGAT JATUH TEMPO ---
@@ -2435,6 +2682,223 @@ async function startServer() {
     target.updated_at = now;
     saveDatabase(db);
     res.json(target);
+  });
+
+  app.post('/api/inventaris-fasilitas', requireAuth(), (req: AuthedRequest, res) => {
+    const db = loadDatabase() as unknown as Record<string, unknown> & {
+      inventaris_fasilitas?: Array<Record<string, unknown>>;
+    };
+    if (!Array.isArray(db.inventaris_fasilitas)) db.inventaris_fasilitas = [];
+    const body = (req.body || {}) as Record<string, unknown>;
+    const namaItem = String(body.nama_item || '').trim();
+    if (!namaItem) {
+      res.status(400).json({ error: 'Nama fasilitas/alat wajib diisi.' });
+      return;
+    }
+    const now = new Date().toISOString();
+    const item = {
+      id: `inv-${crypto.randomUUID().slice(0, 8)}`,
+      kode_inventaris: String(
+        body.kode_inventaris || `FAS-${String(db.inventaris_fasilitas.length + 1).padStart(3, '0')}`
+      )
+        .trim()
+        .toUpperCase(),
+      nama_item: namaItem,
+      kategori: String(body.kategori || 'Alat Kerja'),
+      lokasi: String(body.lokasi || 'Gudang Utama').trim(),
+      jumlah: Math.max(1, Number(body.jumlah || 1)),
+      kondisi: String(body.kondisi || 'Baik'),
+      jadwal_cek_berikutnya: String(body.jadwal_cek_berikutnya || now.slice(0, 10)),
+      terakhir_dicek: now.slice(0, 10),
+      catatan: String(body.catatan || '').trim(),
+      petugas: req.currentUser!.nama_lengkap,
+      updated_at: now,
+    };
+    db.inventaris_fasilitas.unshift(item);
+    saveDatabase(db as unknown as DatabaseState);
+    res.status(201).json(item);
+  });
+
+  app.patch('/api/inventaris-fasilitas/:id', requireAuth(), (req: AuthedRequest, res) => {
+    const db = loadDatabase() as unknown as Record<string, unknown> & {
+      inventaris_fasilitas?: Array<Record<string, unknown>>;
+    };
+    if (!Array.isArray(db.inventaris_fasilitas)) db.inventaris_fasilitas = [];
+    const target = db.inventaris_fasilitas.find((i) => i.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Data inventaris tidak ditemukan.' });
+      return;
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const now = new Date().toISOString();
+    if (body.kondisi) target.kondisi = String(body.kondisi);
+    if (body.jumlah !== undefined) target.jumlah = Math.max(0, Number(body.jumlah) || 0);
+    if (body.catatan !== undefined) target.catatan = String(body.catatan).trim();
+    if (body.jadwal_cek_berikutnya) target.jadwal_cek_berikutnya = String(body.jadwal_cek_berikutnya);
+    target.terakhir_dicek = now.slice(0, 10);
+    target.petugas = req.currentUser!.nama_lengkap;
+    target.updated_at = now;
+    saveDatabase(db as unknown as DatabaseState);
+    res.json(target);
+  });
+
+  app.post('/api/pengajuan-alat', requireAuth(), (req: AuthedRequest, res) => {
+    const db = loadDatabase() as unknown as Record<string, unknown> & {
+      pengajuan_alat?: Array<Record<string, unknown>>;
+    };
+    if (!Array.isArray(db.pengajuan_alat)) db.pengajuan_alat = [];
+    const body = (req.body || {}) as Record<string, unknown>;
+    const namaAlat = String(body.nama_alat || '').trim();
+    if (!namaAlat) {
+      res.status(400).json({ error: 'Nama item pengajuan wajib diisi.' });
+      return;
+    }
+    const qty = Math.max(1, Number(body.qty || 1));
+    const harga = Math.max(0, Number(body.estimasi_harga_satuan || 0));
+    const kategoriInput = String(body.kategori || 'Beli Alat').trim();
+    const kodePrefix = /armada baru|pembelian armada/i.test(kategoriInput)
+      ? 'REQ-ARM'
+      : /servis|oli|ban|crane|bengkel|kendaraan/i.test(kategoriInput)
+      ? 'REQ-SRV'
+      : 'REQ-ALT';
+    const now = new Date().toISOString();
+    const item = {
+      id: `pga-${crypto.randomUUID().slice(0, 8)}`,
+      tanggal: now.slice(0, 10),
+      kode_pengajuan: `${kodePrefix}-${String(db.pengajuan_alat.length + 1).padStart(3, '0')}`,
+      nama_alat: namaAlat,
+      kategori: kategoriInput,
+      qty,
+      satuan: String(body.satuan || 'Unit').trim(),
+      estimasi_harga_satuan: harga,
+      total_estimasi: qty * harga,
+      proyek_terkait: String(body.proyek_terkait || '-').trim(),
+      prioritas: (body.prioritas as 'Normal' | 'Mendesak' | 'Kritis') || 'Normal',
+      keterangan: String(body.keterangan || '').trim(),
+      status: 'Menunggu Persetujuan',
+      diajukan_oleh: `${req.currentUser!.nama_lengkap} (${ROLE_LABELS[req.currentUser!.role]})`,
+      created_at: now,
+      updated_at: now,
+    };
+    db.pengajuan_alat.unshift(item);
+    appendAuditLog(
+      db as never,
+      req.currentUser!,
+      'CREATE',
+      'Pengajuan',
+      item.id,
+      `${item.kode_pengajuan} · ${item.kategori}: ${item.nama_alat} — Rp ${item.total_estimasi.toLocaleString('id-ID')}`
+    );
+    saveDatabase(db as never);
+    res.status(201).json(item);
+  });
+
+  app.patch('/api/pengajuan-alat/:id', requireAuth(['direktur_utama', 'direktur_keuangan', 'admin_kantor']), (req: AuthedRequest, res) => {
+    const db = loadDatabase();
+    const list = (db as unknown as { pengajuan_alat?: Array<Record<string, unknown>> }).pengajuan_alat || [];
+    const target = list.find((p) => p.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Pengajuan tidak ditemukan.' });
+      return;
+    }
+    const body = (req.body || {}) as Record<string, unknown>;
+    const now = new Date().toISOString();
+    const prevStatus = String(target.status || '');
+    if (body.status) target.status = String(body.status);
+    if (body.catatan_keuangan !== undefined) target.catatan_keuangan = String(body.catatan_keuangan).trim();
+    target.disetujui_oleh = `${req.currentUser!.nama_lengkap} (${ROLE_LABELS[req.currentUser!.role]})`;
+    target.updated_at = now;
+
+    let syncedExpenseStatus: 'Dibayar' | 'Disetujui' | null = null;
+    const isNowApproved =
+      target.status === 'Disetujui Direktur' || target.status === 'Disetujui Keuangan';
+    const wasAlreadyApprovedOrSynced =
+      prevStatus === 'Disetujui Direktur' ||
+      prevStatus === 'Disetujui Keuangan' ||
+      prevStatus === 'Dibeli';
+
+    if (isNowApproved && !wasAlreadyApprovedOrSynced && Boolean(body.auto_sync_expense !== false)) {
+      const combinedText = `${target.kategori || ''} ${target.nama_alat || ''} ${target.keterangan || ''}`.toLowerCase();
+      const autoKategori =
+        /pembelian armada|beli armada|armada baru|unit baru|beli truk|beli mobil|truk baru|mobil baru|pick up baru|innova baru|pengadaan armada|pengadaan kendaraan/.test(
+          combinedText
+        )
+          ? 'Pembelian Armada'
+          : /servis|service|ganti oli|oli mesin|oli gardan|ganti ban|ban baru|crane|bengkel|perbaikan kendaraan|perbaikan armada|armada|kendaraan|truk|mobil/.test(
+              combinedText
+            )
+          ? 'Servis Kendaraan'
+          : 'Beli Alat';
+      const nominal = Math.max(0, Number(target.total_estimasi) || 0);
+      const uraian = `${target.kode_pengajuan} · ${target.nama_alat} (${target.qty} ${target.satuan})${target.keterangan ? ` — ${target.keterangan}` : ''}`;
+      const lokasiProyek = String(target.proyek_terkait || 'Operasional Gudang');
+      const expId = `exp-${crypto.randomUUID().slice(0, 8)}`;
+
+      const sortedRek = [...db.rekening].sort(
+        (a, b) => Number(b.saldo_berjalan || 0) - Number(a.saldo_berjalan || 0)
+      );
+      const chosenRek = nominal > 0 ? sortedRek.find((r) => Number(r.saldo_berjalan || 0) >= nominal) : undefined;
+      let paidSuccessfully = false;
+
+      if (chosenRek && nominal > 0) {
+        try {
+          recordCashFlow(db, {
+            tanggal: now.slice(0, 10),
+            rekening_id: chosenRek.id,
+            tipe: 'KELUAR',
+            kategori: autoKategori,
+            nominal,
+            keterangan: `${uraian} (${lokasiProyek})`,
+            referensi_modul: 'Pengeluaran',
+            referensi_id: expId,
+            user: req.currentUser!,
+          });
+          paidSuccessfully = true;
+        } catch {
+          paidSuccessfully = false;
+        }
+      }
+
+      db.pengeluaran.unshift({
+        id: expId,
+        tanggal: now.slice(0, 10),
+        kategori: autoKategori,
+        uraian,
+        lokasi_proyek: lokasiProyek,
+        nominal,
+        status: paidSuccessfully ? 'Dibayar' : 'Disetujui',
+        catatan_approval: String(target.catatan_keuangan || `Disetujui (ACC) oleh ${ROLE_LABELS[req.currentUser!.role]}`),
+        rekening_id: paidSuccessfully && chosenRek ? chosenRek.id : undefined,
+        created_by: req.currentUser!.id,
+        created_by_name: req.currentUser!.nama_lengkap,
+        approved_by: req.currentUser!.id,
+        approved_by_name: req.currentUser!.nama_lengkap,
+        approved_at: now,
+        paid_at: paidSuccessfully ? now : undefined,
+        created_at: now,
+      });
+
+      syncedExpenseStatus = paidSuccessfully ? 'Dibayar' : 'Disetujui';
+      appendAuditLog(
+        db,
+        req.currentUser!,
+        paidSuccessfully ? 'PAY' : 'CREATE',
+        'Pengeluaran',
+        expId,
+        `Auto-sinkron ACC ${target.kode_pengajuan} (${autoKategori}): ${target.nama_alat} — Rp ${nominal.toLocaleString('id-ID')}`
+      );
+    }
+
+    appendAuditLog(
+      db,
+      req.currentUser!,
+      target.status === 'Ditolak' ? 'REJECT' : isNowApproved ? 'APPROVE' : 'UPDATE',
+      'Pengajuan',
+      String(target.id),
+      `${target.kode_pengajuan} · ${target.nama_alat} (${prevStatus} → ${target.status})`
+    );
+    saveDatabase(db);
+    res.json({ ...target, synced_expense_status: syncedExpenseStatus });
   });
 
   // Vite / Static Frontend

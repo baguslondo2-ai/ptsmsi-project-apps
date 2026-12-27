@@ -17,6 +17,7 @@ import type {
   ManifestStatus,
   UserProfile,
 } from '../types';
+import { buildFieldWorkerRoster } from '../utils/dailyRole';
 import { formatTanggal } from '../utils/format';
 
 interface ManifestTimPanelProps {
@@ -32,11 +33,20 @@ interface ManifestTimPanelProps {
   onToast: (type: 'success' | 'error' | 'info', text: string) => void;
 }
 
+const STATUS_OPTIONS: ManifestStatus[] = ['Siap Berangkat', 'Di Lapangan', 'Kembali'];
+
 const STATUS_BADGE: Record<ManifestStatus, string> = {
-  'Siap Berangkat': 'bg-amber-500/15 text-amber-400 border border-amber-500/40',
-  'Di Lapangan': 'bg-sky-500/15 text-sky-400 border border-sky-500/40',
-  Kembali: 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/35',
+  'Siap Berangkat': 'bg-amber-500/15 text-amber-300 border border-amber-500/40',
+  'Di Lapangan': 'bg-sky-500/15 text-sky-300 border border-sky-500/40',
+  Kembali: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35',
 };
+
+const MUATAN_PRESETS = [
+  'Tiang Beton, Kabel AAAC & Perlengkapan K3',
+  'Material Jaringan, Isolator & Alat Kerja',
+  'Perbaikan Jaringan & Inspeksi Jalur',
+  'Mobilisasi Alat Berat & Tim Teknis',
+];
 
 export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
   data,
@@ -52,41 +62,51 @@ export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
 }) => {
   const manifests = useMemo(() => data.manifest_keberangkatan || [], [data.manifest_keberangkatan]);
   const alatLogs = useMemo(() => data.alat_dibawa || [], [data.alat_dibawa]);
-  const anggotaTim = data.rotasi_mandor?.anggota || [];
+  const roster = useMemo(() => buildFieldWorkerRoster(data), [data]);
+
+  const mandorCandidates = useMemo(() => {
+    const byRole = roster.filter((w) => w.peran_hari_ini === 'mandor');
+    return byRole.length > 0 ? byRole : roster;
+  }, [roster]);
+
+  const ladenCandidates = useMemo(() => {
+    const byRole = roster.filter((w) => w.peran_hari_ini === 'laden');
+    return byRole.length > 0 ? byRole : roster;
+  }, [roster]);
+
+  const karyawanCandidates = useMemo(() => {
+    const byRole = roster.filter(
+      (w) => w.peran_hari_ini === 'karyawan_lapangan' || w.peran_hari_ini === 'driver'
+    );
+    return byRole.length > 0 ? byRole : roster;
+  }, [roster]);
 
   const [showForm, setShowForm] = useState(false);
-  const [armadaId, setArmadaId] = useState(data.armada[0]?.id || '');
-  const [mandorNama, setMandorNama] = useState(
-    anggotaTim.find((a) => a.is_mandor_aktif)?.nama || anggotaTim[0]?.nama || ''
-  );
-  const [ladenText, setLadenText] = useState(
-    anggotaTim
-      .filter((a) => a.peran_hari_ini === 'laden' || a.peran_normal === 'laden')
-      .map((a) => a.nama)
-      .slice(0, 2)
-      .join(', ')
-  );
-  const [karyawanText, setKaryawanText] = useState(
-    anggotaTim
-      .filter((a) => !a.is_mandor_aktif && a.peran_normal !== 'laden')
-      .map((a) => a.nama)
-      .slice(0, 3)
-      .join(', ')
-  );
-  const [proyekId, setProyekId] = useState(data.proyek[0]?.id || '');
-  const [catatan, setCatatan] = useState('');
+  const [selectedArmadaId, setSelectedArmadaId] = useState<string>('');
+  const [selectedProyekId, setSelectedProyekId] = useState<string>('');
+  const [selectedMandor, setSelectedMandor] = useState<string>('');
+  const [selectedLadens, setSelectedLadens] = useState<string[]>([]);
+  const [selectedKaryawans, setSelectedKaryawans] = useState<string[]>([]);
+  const [selectedCatatan, setSelectedCatatan] = useState<string>(MUATAN_PRESETS[0]);
   const [statusAwal, setStatusAwal] = useState<ManifestStatus>('Siap Berangkat');
   const [saving, setSaving] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
+  const activeArmadaId = selectedArmadaId || data.armada[0]?.id || '';
+  const activeProyekId = selectedProyekId || data.proyek[0]?.id || '';
+  const activeMandorNama = selectedMandor || mandorCandidates[0]?.nama || user.nama_lengkap;
+
   const visibleManifests = compact ? manifests.slice(0, 4) : manifests;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const armada = data.armada.find((a) => a.id === armadaId);
-    const proyek = data.proyek.find((p) => p.id === proyekId);
-    if (!armada || !mandorNama.trim() || !proyek) {
-      onToast('error', 'Pilih armada, isi nama Mandor, dan pilih proyek tujuan.');
+  const toggleItem = (list: string[], setList: React.Dispatch<React.SetStateAction<string[]>>, name: string) => {
+    setList((prev) => (prev.includes(name) ? prev.filter((n) => n !== name) : [...prev, name]));
+  };
+
+  const handleCreateManifest = async () => {
+    const armada = data.armada.find((a) => a.id === activeArmadaId);
+    const proyek = data.proyek.find((p) => p.id === activeProyekId);
+    if (!armada || !activeMandorNama.trim() || !proyek) {
+      onToast('error', 'Pastikan armada, mandor pendamping, dan proyek tujuan sudah tersedia.');
       return;
     }
 
@@ -100,17 +120,18 @@ export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
           nama_armada: armada.nama_unit,
           plat_nomor: armada.plat_nomor,
           driver_nama: user.nama_lengkap,
-          mandor_nama: mandorNama.trim(),
-          laden_list: ladenText.split(',').map((s) => s.trim()).filter(Boolean),
-          karyawan_list: karyawanText.split(',').map((s) => s.trim()).filter(Boolean),
+          mandor_nama: activeMandorNama.trim(),
+          laden_list: selectedLadens,
+          karyawan_list: selectedKaryawans,
           proyek_id: proyek.id,
           tujuan_proyek: proyek.nama_proyek,
           status: statusAwal,
-          catatan: catatan.trim(),
+          catatan: selectedCatatan,
         },
       });
-      setCatatan('');
       setShowForm(false);
+      setSelectedLadens([]);
+      setSelectedKaryawans([]);
       await onRefresh();
       onToast('success', `Manifest keberangkatan ${armada.nama_unit} berhasil disimpan & disiarkan.`);
     } catch (err) {
@@ -121,6 +142,7 @@ export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
   };
 
   const handleStatusChange = async (manifest: ManifestKeberangkatan, status: ManifestStatus) => {
+    if (manifest.status === status) return;
     setUpdatingId(manifest.id);
     try {
       await apiFetch(`/api/manifest-keberangkatan/${manifest.id}`, {
@@ -139,7 +161,7 @@ export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
 
   return (
     <section className="silver-frame-3d">
-      <div className="neu-surface p-4 sm:p-5 space-y-4">
+      <div className="dark-metallic-card neu-surface p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-start gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl neu-inset flex items-center justify-center shrink-0 text-amber-400">
@@ -153,142 +175,218 @@ export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
             </div>
           </div>
 
-          {canCreate && (
-            <button
-              type="button"
-              onClick={() => setShowForm((v) => !v)}
-              className={`${showForm ? 'btn-neu' : 'btn-silver-neu-3d'} min-h-[38px] px-3.5 py-2 !rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer`}
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{showForm ? 'Tutup Form' : 'Buat Manifest'}</span>
-            </button>
-          )}
+          <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+            <span className="text-[11px] font-bold font-mono-num px-3 py-1 rounded-full bg-slate-500/15 text-slate-200 border border-slate-400/35">
+              <span className="dark-metallic-number">{manifests.length}</span> Manifest
+            </span>
+            {canCreate && (
+              <button
+                type="button"
+                onClick={() => setShowForm((v) => !v)}
+                className={`${showForm ? 'btn-neu text-[#F8FAFC]' : 'btn-silver-neu-3d'} min-h-[36px] px-3.5 py-1.5 !rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer`}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{showForm ? 'Tutup' : 'Buat Manifest'}</span>
+              </button>
+            )}
+          </div>
         </div>
 
+        {/* Form Pembuatan Manifest 100% Berbasis Tombol Klik */}
         {canCreate && showForm && (
-          <form onSubmit={handleSubmit} className="neu-inset p-3.5 sm:p-4 space-y-3 rounded-2xl">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              <div>
-                <label className="block text-[11px] font-bold text-[#94A3B8] mb-1">
-                  Armada Berangkat
-                </label>
-                <select
-                  value={armadaId}
-                  onChange={(e) => setArmadaId(e.target.value)}
-                  className="w-full h-10 rounded-xl neu-inset px-3 text-xs font-semibold text-[#F8FAFC] bg-transparent outline-none"
-                >
-                  {data.armada.map((a) => (
-                    <option key={a.id} value={a.id} className="bg-slate-900">
-                      {a.kode_unit} · {a.nama_unit} ({a.plat_nomor})
-                    </option>
+          <div className="dark-metallic-card p-3.5 sm:p-4 space-y-3.5 rounded-2xl">
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-bold text-[#94A3B8]">
+                1. Pilih Armada Berangkat
+              </span>
+              {data.armada.length === 0 ? (
+                <p className="text-[11px] text-amber-300">Belum ada unit armada terdaftar di database.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {data.armada.map((a) => {
+                    const active = a.id === activeArmadaId;
+                    return (
+                      <button
+                        key={a.id}
+                        type="button"
+                        onClick={() => setSelectedArmadaId(a.id)}
+                        className={`px-3 py-1.5 !rounded-full text-[11px] font-extrabold cursor-pointer ${
+                          active ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                        }`}
+                      >
+                        {a.kode_unit} · {a.nama_unit} ({a.plat_nomor})
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-bold text-[#94A3B8]">
+                2. Pilih Proyek Tujuan
+              </span>
+              {data.proyek.length === 0 ? (
+                <p className="text-[11px] text-amber-300">Belum ada proyek aktif di database.</p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {data.proyek.map((p) => {
+                    const active = p.id === activeProyekId;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => setSelectedProyekId(p.id)}
+                        className={`px-3 py-1.5 !rounded-full text-[11px] font-extrabold cursor-pointer ${
+                          active ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                        }`}
+                      >
+                        {p.kode_proyek} · {p.nama_proyek}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-bold text-[#94A3B8]">
+                  3. Status Awal Keberangkatan
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {STATUS_OPTIONS.map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setStatusAwal(st)}
+                      className={`px-3 py-1.5 !rounded-full text-[11px] font-extrabold cursor-pointer ${
+                        statusAwal === st ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                      }`}
+                    >
+                      {st}
+                    </button>
                   ))}
-                </select>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] font-bold text-[#94A3B8] mb-1">
-                  Proyek Tujuan
-                </label>
-                <select
-                  value={proyekId}
-                  onChange={(e) => setProyekId(e.target.value)}
-                  className="w-full h-10 rounded-xl neu-inset px-3 text-xs font-semibold text-[#F8FAFC] bg-transparent outline-none"
-                >
-                  {data.proyek.map((p) => (
-                    <option key={p.id} value={p.id} className="bg-slate-900">
-                      {p.kode_proyek} · {p.nama_proyek}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-[#94A3B8] mb-1">
-                  Status Keberangkatan
-                </label>
-                <select
-                  value={statusAwal}
-                  onChange={(e) => setStatusAwal(e.target.value as ManifestStatus)}
-                  className="w-full h-10 rounded-xl neu-inset px-3 text-xs font-semibold text-[#F8FAFC] bg-transparent outline-none"
-                >
-                  <option value="Siap Berangkat" className="bg-slate-900">Siap Berangkat</option>
-                  <option value="Di Lapangan" className="bg-slate-900">Di Lapangan</option>
-                  <option value="Kembali" className="bg-slate-900">Kembali</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-[#94A3B8] mb-1">
-                  Mandor Pendamping
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={mandorNama}
-                  onChange={(e) => setMandorNama(e.target.value)}
-                  placeholder="Nama Mandor aktif"
-                  className="w-full h-10 rounded-xl neu-inset px-3 text-xs font-semibold text-[#F8FAFC] placeholder:text-[#94A3B8]/60 bg-transparent outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-[#94A3B8] mb-1">
-                  Daftar Laden (pisahkan koma)
-                </label>
-                <input
-                  type="text"
-                  value={ladenText}
-                  onChange={(e) => setLadenText(e.target.value)}
-                  placeholder="Contoh: Slamet Riyadi, Imam Safii"
-                  className="w-full h-10 rounded-xl neu-inset px-3 text-xs font-semibold text-[#F8FAFC] placeholder:text-[#94A3B8]/60 bg-transparent outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-[#94A3B8] mb-1">
-                  Karyawan Lapangan (pisahkan koma)
-                </label>
-                <input
-                  type="text"
-                  value={karyawanText}
-                  onChange={(e) => setKaryawanText(e.target.value)}
-                  placeholder="Contoh: Ahmad Fauzi, Eko Prasetyo"
-                  className="w-full h-10 rounded-xl neu-inset px-3 text-xs font-semibold text-[#F8FAFC] placeholder:text-[#94A3B8]/60 bg-transparent outline-none"
-                />
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-bold text-[#94A3B8]">
+                  4. Mandor Pendamping
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {mandorCandidates.length === 0 ? (
+                    <span className="text-[11px] text-[#CBD5E1] font-bold">{activeMandorNama}</span>
+                  ) : (
+                    mandorCandidates.slice(0, 8).map((m) => {
+                      const active = activeMandorNama === m.nama;
+                      return (
+                        <button
+                          key={m.key}
+                          type="button"
+                          onClick={() => setSelectedMandor(m.nama)}
+                          className={`px-3 py-1.5 !rounded-full text-[11px] font-extrabold cursor-pointer ${
+                            active ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                          }`}
+                        >
+                          {m.nama}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-[#94A3B8] mb-1">
-                Catatan Muatan / Keberangkatan
-              </label>
-              <input
-                type="text"
-                value={catatan}
-                onChange={(e) => setCatatan(e.target.value)}
-                placeholder="Contoh: Bawa tiang 12m, kabel AAAC & perlengkapan K3"
-                className="w-full h-10 rounded-xl neu-inset px-3 text-xs font-semibold text-[#F8FAFC] placeholder:text-[#94A3B8]/60 bg-transparent outline-none"
-              />
+            {ladenCandidates.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-bold text-[#94A3B8]">
+                  5. Pilih Laden ({selectedLadens.length} dipilih)
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {ladenCandidates.map((l) => {
+                    const active = selectedLadens.includes(l.nama);
+                    return (
+                      <button
+                        key={l.key}
+                        type="button"
+                        onClick={() => toggleItem(selectedLadens, setSelectedLadens, l.nama)}
+                        className={`px-3 py-1 !rounded-full text-[11px] font-extrabold cursor-pointer ${
+                          active ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                        }`}
+                      >
+                        {l.nama}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {karyawanCandidates.length > 0 && (
+              <div className="space-y-1.5">
+                <span className="block text-[11px] font-bold text-[#94A3B8]">
+                  6. Pilih Karyawan Lapangan ({selectedKaryawans.length} dipilih)
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {karyawanCandidates.map((k) => {
+                    const active = selectedKaryawans.includes(k.nama);
+                    return (
+                      <button
+                        key={k.key}
+                        type="button"
+                        onClick={() => toggleItem(selectedKaryawans, setSelectedKaryawans, k.nama)}
+                        className={`px-3 py-1 !rounded-full text-[11px] font-extrabold cursor-pointer ${
+                          active ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                        }`}
+                      >
+                        {k.nama}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <span className="block text-[11px] font-bold text-[#94A3B8]">
+                7. Paket Muatan / Catatan Cepat
+              </span>
+              <div className="flex flex-wrap gap-1.5">
+                {MUATAN_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setSelectedCatatan(preset)}
+                    className={`px-3 py-1 !rounded-full text-[11px] font-bold cursor-pointer ${
+                      selectedCatatan === preset ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2 pt-1">
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-400/15">
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className="btn-neu min-h-[38px] px-4 py-1.5 !rounded-xl text-xs font-bold cursor-pointer"
+                className="btn-neu min-h-[36px] px-4 py-1.5 !rounded-full text-xs font-bold cursor-pointer"
               >
                 Batal
               </button>
               <button
-                type="submit"
-                disabled={saving}
-                className="btn-silver-neu-3d min-h-[38px] px-4 py-1.5 !rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                type="button"
+                disabled={saving || data.armada.length === 0 || data.proyek.length === 0}
+                onClick={handleCreateManifest}
+                className="btn-silver-neu-3d min-h-[36px] px-4 py-1.5 !rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
                 <span>{saving ? 'Menyimpan...' : 'Simpan Manifest'}</span>
               </button>
             </div>
-          </form>
+          </div>
         )}
 
         {visibleManifests.length === 0 ? (
@@ -296,7 +394,7 @@ export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
             <ClipboardList className="w-6 h-6 text-[#94A3B8] mx-auto mb-2" />
             <p className="text-xs font-bold text-[#CBD5E1]">Belum ada manifest keberangkatan tercatat</p>
             <p className="text-[11px] text-[#94A3B8] mt-1">
-              Driver atau Admin Aplikasi dapat mencatat manifest keberangkatan armada &amp; tim di sini.
+              Driver, Mandor, atau Kepala Mandor dapat mencatat manifest armada &amp; tim melalui tombol Buat Manifest.
             </p>
           </div>
         ) : (
@@ -311,7 +409,7 @@ export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
               const totalAlatItems = relatedAlat.reduce((sum, l) => sum + l.items.length, 0);
 
               return (
-                <div key={m.id} className="neu-inset rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+                <div key={m.id} className="dark-metallic-card rounded-2xl p-3.5 sm:p-4 space-y-2.5">
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -337,21 +435,29 @@ export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
                     </div>
 
                     {canUpdateStatus && (
-                      <select
-                        value={m.status}
-                        disabled={updatingId === m.id}
-                        onChange={(e) => handleStatusChange(m, e.target.value as ManifestStatus)}
-                        className="h-8 rounded-xl neu-inset px-2.5 text-[11px] font-bold text-[#F8FAFC] bg-transparent outline-none shrink-0 cursor-pointer disabled:opacity-60"
-                      >
-                        <option value="Siap Berangkat" className="bg-slate-900">Siap Berangkat</option>
-                        <option value="Di Lapangan" className="bg-slate-900">Di Lapangan</option>
-                        <option value="Kembali" className="bg-slate-900">Kembali</option>
-                      </select>
+                      <div className="flex flex-wrap items-center gap-1 shrink-0">
+                        {STATUS_OPTIONS.map((st) => {
+                          const isCurrent = m.status === st;
+                          return (
+                            <button
+                              key={st}
+                              type="button"
+                              disabled={updatingId === m.id || isCurrent}
+                              onClick={() => handleStatusChange(m, st)}
+                              className={`px-2.5 py-1 !rounded-full text-[10px] font-extrabold cursor-pointer disabled:opacity-75 ${
+                                isCurrent ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                              }`}
+                            >
+                              {st}
+                            </button>
+                          );
+                        })}
+                      </div>
                     )}
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
-                    <div className="rounded-xl border border-slate-400/15 bg-black/20 px-2.5 py-2">
+                    <div className="rounded-xl border border-slate-400/15 bg-black/25 px-2.5 py-2">
                       <span className="text-[#94A3B8] font-bold block">Driver &amp; Mandor</span>
                       <span className="text-[#F8FAFC] font-semibold inline-flex items-center gap-1 mt-0.5">
                         <HardHat className="w-3 h-3 text-amber-400 shrink-0" />
@@ -359,14 +465,14 @@ export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
                       </span>
                     </div>
 
-                    <div className="rounded-xl border border-slate-400/15 bg-black/20 px-2.5 py-2">
+                    <div className="rounded-xl border border-slate-400/15 bg-black/25 px-2.5 py-2">
                       <span className="text-[#94A3B8] font-bold block">Laden</span>
                       <span className="text-[#CBD5E1] font-semibold mt-0.5 block truncate">
                         {m.laden_list.length > 0 ? m.laden_list.join(', ') : '-'}
                       </span>
                     </div>
 
-                    <div className="rounded-xl border border-slate-400/15 bg-black/20 px-2.5 py-2">
+                    <div className="rounded-xl border border-slate-400/15 bg-black/25 px-2.5 py-2">
                       <span className="text-[#94A3B8] font-bold block">Karyawan Lapangan</span>
                       <span className="text-[#CBD5E1] font-semibold inline-flex items-center gap-1 mt-0.5 truncate">
                         <Users className="w-3 h-3 text-sky-400 shrink-0" />

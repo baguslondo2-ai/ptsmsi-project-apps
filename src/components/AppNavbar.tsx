@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Briefcase,
+  CalendarCheck,
+  CheckCircle2,
   LayoutDashboard,
   LogOut,
   MapPin,
-  Menu,
   Package,
   RefreshCw,
   Settings,
@@ -47,8 +49,47 @@ interface MobileBarSlot {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   moduleId?: ModuleId;
-  isMenuToggle?: boolean;
+  isSettingsToggle?: boolean;
   isSync?: boolean;
+}
+
+interface RadialMenuItem {
+  key: string;
+  label: string;
+  ariaLabel: string;
+  icon: React.ComponentType<{ className?: string }>;
+  moduleId?: ModuleId;
+  scrollTargetId?: string;
+  isLogout?: boolean;
+}
+
+function getRadialOffset(index: number, total: number): { x: number; y: number } {
+  if (total <= 1) return { x: 0, y: -120 };
+
+  // Koordinat busur setengah lingkaran simetris presisi untuk 7 ikon di layar HP 360px–430px
+  if (total === 7) {
+    const preset: Array<{ x: number; y: number }> = [
+      { x: -130, y: -52 },
+      { x: -108, y: -120 },
+      { x: -56, y: -168 },
+      { x: 0, y: -188 },
+      { x: 56, y: -168 },
+      { x: 108, y: -120 },
+      { x: 130, y: -52 },
+    ];
+    return preset[index] || { x: 0, y: -120 };
+  }
+
+  const startDeg = 162;
+  const endDeg = 18;
+  const deg = startDeg - (index * (startDeg - endDeg)) / (total - 1);
+  const rad = (deg * Math.PI) / 180;
+  const rx = 124;
+  const ry = 148;
+  return {
+    x: Math.round(Math.cos(rad) * rx),
+    y: Math.round(-Math.sin(rad) * ry - 26),
+  };
 }
 
 export const AppNavbar: React.FC<AppNavbarProps> = ({
@@ -63,19 +104,18 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   dailyRole,
 }) => {
   const { isDark } = useTheme();
-  const [capsuleOpen, setCapsuleOpen] = useState(false);
+  const [radialOpen, setRadialOpen] = useState(false);
   const [settingsModalOpen, setSettingsModalOpen] = useState(false);
   const [mobileBarVisible, setMobileBarVisible] = useState(true);
 
-  const capsuleRef = useRef<HTMLElement | null>(null);
   const hideTimerRef = useRef<number | null>(null);
-  const capsuleOpenRef = useRef(capsuleOpen);
+  const radialOpenRef = useRef(radialOpen);
   const settingsModalOpenRef = useRef(settingsModalOpen);
-  capsuleOpenRef.current = capsuleOpen;
+  radialOpenRef.current = radialOpen;
   settingsModalOpenRef.current = settingsModalOpen;
 
-  const closeCapsule = useCallback(() => {
-    setCapsuleOpen(false);
+  const closeRadial = useCallback(() => {
+    setRadialOpen(false);
   }, []);
 
   const scheduleAutoHide = useCallback(() => {
@@ -88,7 +128,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     hideTimerRef.current = window.setTimeout(() => {
       hideTimerRef.current = null;
       if (
-        !capsuleOpenRef.current &&
+        !radialOpenRef.current &&
         !settingsModalOpenRef.current &&
         window.scrollY >= 40
       ) {
@@ -97,35 +137,18 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     }, 2200);
   }, []);
 
-  // Tutup kapsul otomatis saat klik/tap area luar (Mobile & Desktop)
-  useEffect(() => {
-    if (!capsuleOpen) return;
-    const handleOutside = (e: MouseEvent | TouchEvent) => {
-      const target = e.target as Node | null;
-      if (capsuleRef.current && target && !capsuleRef.current.contains(target)) {
-        setCapsuleOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('touchstart', handleOutside, { passive: true });
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('touchstart', handleOutside);
-    };
-  }, [capsuleOpen]);
-
   // Tutup dengan tombol Escape
   useEffect(() => {
-    if (!capsuleOpen && !settingsModalOpen) return;
+    if (!radialOpen && !settingsModalOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setCapsuleOpen(false);
+        setRadialOpen(false);
         setSettingsModalOpen(false);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [capsuleOpen, settingsModalOpen]);
+  }, [radialOpen, settingsModalOpen]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -137,7 +160,9 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         setMobileBarVisible(true);
         return;
       }
-      scheduleAutoHide();
+      if (!radialOpenRef.current) {
+        scheduleAutoHide();
+      }
     };
 
     const onBottomEdgeTouch = (clientY: number) => {
@@ -168,7 +193,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
   }, [scheduleAutoHide]);
 
   useEffect(() => {
-    if (capsuleOpen || settingsModalOpen) {
+    if (radialOpen || settingsModalOpen) {
       if (hideTimerRef.current !== null) {
         window.clearTimeout(hideTimerRef.current);
         hideTimerRef.current = null;
@@ -177,7 +202,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     } else if (typeof window !== 'undefined' && window.scrollY >= 40) {
       scheduleAutoHide();
     }
-  }, [capsuleOpen, settingsModalOpen, scheduleAutoHide]);
+  }, [radialOpen, settingsModalOpen, scheduleAutoHide]);
 
   const homeModule = useMemo(() => {
     return (
@@ -186,7 +211,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     );
   }, [allowedNavItems]);
 
-  // 5-Tab Mobile Floating Bottom Bar (ringan, tanpa radial menu padat yang tumpang tindih)
+  // 5-Tab Mobile Floating Bottom Bar dengan tombol utama Settings di posisi tengah
   const mobileSlots = useMemo<MobileBarSlot[]>(() => {
     const byId = (id: ModuleId) => allowedNavItems.find((item) => item.id === id);
     const reserved = new Set<ModuleId>();
@@ -194,14 +219,21 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     const slot1Primary = homeModule;
     if (slot1Primary) reserved.add(slot1Primary.id);
 
-    const arusKasPrimary = byId('arus_kas');
-    if (arusKasPrimary && !reserved.has(arusKasPrimary.id)) reserved.add(arusKasPrimary.id);
+    const slot2Preferred =
+      user.role === 'direktur_teknik' ? byId('proyek') : byId('arus_kas');
+    if (slot2Preferred && !reserved.has(slot2Preferred.id)) reserved.add(slot2Preferred.id);
 
-    const materialPrimary = byId('material');
-    if (materialPrimary && !reserved.has(materialPrimary.id)) reserved.add(materialPrimary.id);
+    const slot4Preferred =
+      user.role === 'direktur_teknik'
+        ? byId('rotasi_mandor')
+        : user.role === 'direktur_keuangan'
+          ? byId('gudang_pengajuan')
+          : byId('material');
+    if (slot4Preferred && !reserved.has(slot4Preferred.id)) reserved.add(slot4Preferred.id);
 
-    const armadaPrimary = byId('armada') || byId('driver_armada');
-    if (armadaPrimary && !reserved.has(armadaPrimary.id)) reserved.add(armadaPrimary.id);
+    const slot5Preferred =
+      user.role === 'direktur_keuangan' ? byId('payroll') : byId('driver_armada');
+    if (slot5Preferred && !reserved.has(slot5Preferred.id)) reserved.add(slot5Preferred.id);
 
     const usedIds = new Set<ModuleId>(reserved);
     const pickFallback = () => {
@@ -212,17 +244,17 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
 
     const slot1Item = slot1Primary || pickFallback();
     const slot2Item =
-      arusKasPrimary && arusKasPrimary.id !== slot1Item?.id ? arusKasPrimary : pickFallback();
+      slot2Preferred && slot2Preferred.id !== slot1Item?.id ? slot2Preferred : pickFallback();
     const slot4Item =
-      materialPrimary && materialPrimary.id !== slot1Item?.id ? materialPrimary : pickFallback();
+      slot4Preferred && slot4Preferred.id !== slot1Item?.id ? slot4Preferred : pickFallback();
     const slot5Item =
-      armadaPrimary && armadaPrimary.id !== slot1Item?.id ? armadaPrimary : pickFallback();
+      slot5Preferred && slot5Preferred.id !== slot1Item?.id ? slot5Preferred : pickFallback();
 
     return [
       slot1Item
         ? {
             key: `slot-1-${slot1Item.id}`,
-            label: slot1Item.id === 'dashboard' ? 'Dashboard' : slot1Item.shortLabel,
+            label: slot1Item.id === 'dashboard' ? 'Ringkasan' : slot1Item.shortLabel,
             icon: slot1Item.id === 'dashboard' ? LayoutDashboard : slot1Item.icon,
             moduleId: slot1Item.id,
           }
@@ -230,21 +262,21 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
       slot2Item
         ? {
             key: `slot-2-${slot2Item.id}`,
-            label: slot2Item.id === 'arus_kas' ? 'Arus Kas' : slot2Item.shortLabel,
+            label: slot2Item.id === 'arus_kas' ? 'Keuangan' : slot2Item.shortLabel,
             icon: slot2Item.id === 'arus_kas' ? Wallet : slot2Item.icon,
             moduleId: slot2Item.id,
           }
         : { key: 'slot-2-sync', label: 'Sinkron', icon: RefreshCw, isSync: true },
       {
-        key: 'slot-3-menu',
-        label: 'Menu',
-        icon: Menu,
-        isMenuToggle: true,
+        key: 'slot-3-settings',
+        label: 'Settings',
+        icon: Settings,
+        isSettingsToggle: true,
       },
       slot4Item
         ? {
             key: `slot-4-${slot4Item.id}`,
-            label: slot4Item.id === 'material' ? 'Material' : slot4Item.shortLabel,
+            label: slot4Item.id === 'material' ? 'Gudang' : slot4Item.shortLabel,
             icon: slot4Item.id === 'material' ? Package : slot4Item.icon,
             moduleId: slot4Item.id,
           }
@@ -252,62 +284,211 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
       slot5Item
         ? {
             key: `slot-5-${slot5Item.id}`,
-            label: slot5Item.id === 'armada' ? 'Armada' : slot5Item.shortLabel,
-            icon: slot5Item.id === 'armada' || slot5Item.id === 'driver_armada' ? Truck : slot5Item.icon,
+            label:
+              slot5Item.id === 'driver_armada'
+                ? 'Armada'
+                : slot5Item.shortLabel,
+            icon:
+              slot5Item.id === 'driver_armada'
+                ? Truck
+                : slot5Item.icon,
             moduleId: slot5Item.id,
           }
         : { key: 'slot-5-sync', label: 'Sinkron', icon: RefreshCw, isSync: true },
     ];
-  }, [allowedNavItems, homeModule]);
+  }, [allowedNavItems, homeModule, user.role]);
+
+  // Daftar ikon fitur yang melayang membentuk busur radial melingkar di atas tombol Settings tengah
+  const radialItems = useMemo<RadialMenuItem[]>(() => {
+    const byId = (id: ModuleId) => allowedNavItems.find((item) => item.id === id);
+
+    if (user.role === 'direktur_utama' || user.role === 'admin_aplikasi') {
+      const items: RadialMenuItem[] = [];
+      const proyekItem = byId('proyek');
+      const dashboardItem = byId('dashboard');
+      const pengajuanItem = byId('gudang_pengajuan');
+      const arusKasItem = byId('arus_kas');
+      const usersOrAbsensiItem =
+        user.role === 'admin_aplikasi' ? byId('kelola_pengguna') || byId('rotasi_mandor') : byId('rotasi_mandor');
+      const armadaItem = byId('driver_armada');
+      const gudangItem = byId('material');
+
+      if (proyekItem) {
+        items.push({
+          key: 'rad-proyek',
+          label: 'Proyek',
+          ariaLabel: 'Ringkasan Proyek',
+          icon: Briefcase,
+          moduleId: proyekItem.id,
+        });
+      }
+      if (pengajuanItem) {
+        items.push({
+          key: 'rad-approval',
+          label: 'Pengajuan',
+          ariaLabel: 'Pengajuan',
+          icon: CheckCircle2,
+          moduleId: pengajuanItem.id,
+        });
+      } else if (dashboardItem) {
+        items.push({
+          key: 'rad-approval',
+          label: 'Pengajuan',
+          ariaLabel: 'Pengajuan',
+          icon: CheckCircle2,
+          moduleId: dashboardItem.id,
+          scrollTargetId: 'approval-dirut-section',
+        });
+      }
+      if (arusKasItem) {
+        items.push({
+          key: 'rad-keuangan',
+          label: 'Keuangan',
+          ariaLabel: 'Laporan Keuangan',
+          icon: Wallet,
+          moduleId: arusKasItem.id,
+        });
+      }
+      if (usersOrAbsensiItem) {
+        items.push({
+          key: `rad-${usersOrAbsensiItem.id}`,
+          label: usersOrAbsensiItem.id === 'kelola_pengguna' ? 'Pengguna' : 'Tim/Absen',
+          ariaLabel: usersOrAbsensiItem.label,
+          icon: usersOrAbsensiItem.id === 'kelola_pengguna' ? Shield : CalendarCheck,
+          moduleId: usersOrAbsensiItem.id,
+        });
+      }
+      if (armadaItem) {
+        items.push({
+          key: 'rad-armada',
+          label: 'Armada',
+          ariaLabel: 'Armada & Perawatan',
+          icon: Truck,
+          moduleId: armadaItem.id,
+        });
+      }
+      if (gudangItem) {
+        items.push({
+          key: 'rad-gudang',
+          label: 'Gudang',
+          ariaLabel: 'Gudang & Fasilitas',
+          icon: Package,
+          moduleId: gudangItem.id,
+        });
+      }
+      items.push({
+        key: 'rad-logout',
+        label: 'Keluar',
+        ariaLabel: 'Keluar dari Aplikasi',
+        icon: LogOut,
+        isLogout: true,
+      });
+      return items;
+    }
+
+    const rolePriorities: Partial<Record<UserProfile['role'], ModuleId[]>> = {
+      direktur_teknik: [
+        'proyek',
+        'gudang_pengajuan',
+        'rotasi_mandor',
+        'driver_armada',
+        'material',
+        'pengeluaran',
+      ],
+      direktur_keuangan: [
+        'arus_kas',
+        'pengeluaran',
+        'gudang_pengajuan',
+        'payroll',
+        'proyek',
+        'driver_armada',
+      ],
+    };
+
+    const priorityIds: ModuleId[] = rolePriorities[user.role] || [
+      'dashboard',
+      'proyek',
+      'pengeluaran',
+      'gudang_pengajuan',
+      'rotasi_mandor',
+      'material',
+      'arus_kas',
+      'driver_armada',
+    ];
+    const picked: typeof allowedNavItems = [];
+    for (const pid of priorityIds) {
+      const found = allowedNavItems.find((item) => item.id === pid);
+      if (found && picked.length < 6) picked.push(found);
+    }
+    for (const item of allowedNavItems) {
+      if (picked.length >= 6) break;
+      if (!picked.some((p) => p.id === item.id)) picked.push(item);
+    }
+
+    const dynamicItems: RadialMenuItem[] = picked.map((item) => ({
+      key: `rad-${item.id}`,
+      label: item.shortLabel,
+      ariaLabel: item.label,
+      icon: item.icon,
+      moduleId: item.id,
+    }));
+    dynamicItems.push({
+      key: 'rad-logout',
+      label: 'Keluar',
+      ariaLabel: 'Keluar dari Aplikasi',
+      icon: LogOut,
+      isLogout: true,
+    });
+    return dynamicItems;
+  }, [allowedNavItems, user.role]);
 
   const activeSlotIndex = useMemo(() => {
-    if (capsuleOpen) return 2;
+    if (radialOpen) return 2;
     const exactIdx = mobileSlots.findIndex((s) => s.moduleId && s.moduleId === activeModule);
     return exactIdx !== -1 ? exactIdx : 2;
-  }, [mobileSlots, activeModule, capsuleOpen]);
+  }, [mobileSlots, activeModule, radialOpen]);
 
   const handleNavClick = (id: ModuleId) => {
     onSelectModule(id);
-    setCapsuleOpen(false);
+    setRadialOpen(false);
     setSettingsModalOpen(false);
   };
 
-  const handleLogoClick = () => {
-    // Pada HP/layar sentuh (atau klik langsung), toggle buka/tutup kapsul menu
-    setCapsuleOpen((prev) => !prev);
+  const handleRadialItemClick = (item: RadialMenuItem) => {
+    setRadialOpen(false);
+    if (item.isLogout) {
+      onLogout();
+      return;
+    }
+    if (item.moduleId) {
+      onSelectModule(item.moduleId);
+      if (item.scrollTargetId) {
+        window.setTimeout(() => {
+          if (item.scrollTargetId === 'approval-dirut-section') {
+            window.dispatchEvent(new CustomEvent('smsi:focus-dirut-approval'));
+          }
+          const el = document.getElementById(item.scrollTargetId!);
+          if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        }, 120);
+      }
+    }
   };
 
   return (
     <>
-      {/* Scrim tipis (tanpa backdrop-blur!) khusus mobile saat kapsul terbuka agar tap luar terasa jelas */}
-      {capsuleOpen && (
-        <div
-          aria-hidden="true"
-          onClick={closeCapsule}
-          className="md:hidden fixed inset-0 z-40 bg-black/55 no-print"
-        />
-      )}
-
-      {/* 1. FLOATING PILL NAVBAR RINGKAS (KAPSUL LOGO left-4 top-6 — HOVER DI DESKTOP, TAP DI MOBILE) */}
+      {/* 1. MODE LAPTOP / PC (min-width: 768px): KHUSUS FLOATING PILL NAVBAR KIRI */}
       <aside
-        ref={capsuleRef}
         aria-label="Navigasi Utama PT SMSI"
-        className="fixed left-4 top-6 z-50 no-print"
+        className="hidden md:flex fixed left-4 top-6 z-50 no-print"
       >
-        <div
-          className={`smsi-pill-capsule pill-nav-3d flex flex-col overflow-hidden ${
-            capsuleOpen ? 'is-open' : ''
-          }`}
-        >
+        <div className="smsi-pill-capsule pill-nav-3d flex flex-col overflow-hidden">
           {/* Kepala Kapsul: Logo Bulat PT SMSI + Indikator Titik Menu Kecil */}
           <div className="shrink-0 flex items-center justify-between gap-2 p-1.5">
-            <button
-              type="button"
+            <div
               data-smsi-nav-logo="capsule"
-              onClick={handleLogoClick}
-              aria-expanded={capsuleOpen}
-              aria-label={capsuleOpen ? 'Tutup menu navigasi PT SMSI' : 'Buka menu navigasi PT SMSI'}
-              className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer text-left"
+              className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
             >
               <div className="relative flex flex-col items-center shrink-0">
                 <div
@@ -323,14 +504,26 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
                   <CompanyLogo size="sm" className="!h-7 !w-7" />
                 </div>
 
-                {/* Indikator titik menu kecil di bawah logo saat kapsul diam (collapsed) */}
+                {/* Indikator titik menu kecil di bawah logo saat kapsul diam */}
                 <span
                   aria-hidden="true"
                   className="smsi-pill-dots flex items-center justify-center gap-0.5 mt-1"
                 >
-                  <span className={`w-1 h-1 rounded-full ${isDark ? 'bg-slate-300/80' : 'bg-slate-600/80'}`} />
-                  <span className={`w-1 h-1 rounded-full ${isDark ? 'bg-slate-200' : 'bg-slate-800'}`} />
-                  <span className={`w-1 h-1 rounded-full ${isDark ? 'bg-slate-300/80' : 'bg-slate-600/80'}`} />
+                  <span
+                    className={`w-1 h-1 rounded-full ${
+                      isDark ? 'bg-slate-300/80' : 'bg-slate-600/80'
+                    }`}
+                  />
+                  <span
+                    className={`w-1 h-1 rounded-full ${
+                      isDark ? 'bg-slate-200' : 'bg-slate-800'
+                    }`}
+                  />
+                  <span
+                    className={`w-1 h-1 rounded-full ${
+                      isDark ? 'bg-slate-300/80' : 'bg-slate-600/80'
+                    }`}
+                  />
                 </span>
 
                 {/* Titik notifikasi user pending saat kapsul diam */}
@@ -346,34 +539,27 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
               </div>
 
               <div className="smsi-pill-label min-w-0 flex-1 pr-1">
-                <p className={`font-display font-extrabold text-sm leading-tight truncate ${isDark ? 'text-white' : 'text-[#050507]'}`}>
+                <p
+                  className={`font-display font-extrabold text-sm leading-tight truncate ${
+                    isDark ? 'text-white' : 'text-[#050507]'
+                  }`}
+                >
                   PT SMSI
                 </p>
-                <p className={`text-[10px] font-medium leading-tight truncate ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                <p
+                  className={`text-[10px] font-medium leading-tight truncate ${
+                    isDark ? 'text-slate-300' : 'text-slate-600'
+                  }`}
+                >
                   {isFieldWorkerRole(user.role) && dailyRole
                     ? `Tugas: ${DAILY_FIELD_ROLE_LABELS[dailyRole]}`
                     : ROLE_LABELS[user.role]}
                 </p>
               </div>
-            </button>
-
-            {capsuleOpen && (
-              <button
-                type="button"
-                onClick={closeCapsule}
-                aria-label="Tutup panel menu"
-                className={`md:hidden shrink-0 w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
-                  isDark
-                    ? 'text-slate-300 hover:text-white bg-white/10'
-                    : 'text-slate-700 hover:text-slate-950 bg-slate-900/10'
-                }`}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
+            </div>
           </div>
 
-          {/* Isi Menu yang Muncul saat Hover (Desktop) atau Tap (Mobile) — Anti-Kepotong max-height 82vh + scrollbar-none */}
+          {/* Isi Menu yang Memanjang Halus saat Hover */}
           <div className="smsi-pill-body flex flex-col px-2 pb-2.5">
             <div
               className="w-full h-px bg-gradient-to-r from-transparent via-slate-400/40 to-transparent mb-2 shrink-0"
@@ -426,10 +612,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
             <div className="flex flex-col gap-1 shrink-0">
               <button
                 type="button"
-                onClick={() => {
-                  setCapsuleOpen(false);
-                  setSettingsModalOpen(true);
-                }}
+                onClick={() => setSettingsModalOpen(true)}
                 aria-label="Settings dan Profil Akun"
                 className={`w-full min-h-[38px] px-3 py-1.5 rounded-full flex items-center gap-2.5 cursor-pointer ${
                   isDark
@@ -443,10 +626,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
 
               <button
                 type="button"
-                onClick={() => {
-                  setCapsuleOpen(false);
-                  onLogout();
-                }}
+                onClick={onLogout}
                 aria-label="Keluar"
                 className={`w-full min-h-[38px] px-3 py-1.5 rounded-full flex items-center gap-2.5 cursor-pointer ${
                   isDark
@@ -462,8 +642,8 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         </div>
       </aside>
 
-      {/* Zona Sentuh Tepi Bawah untuk Memunculkan Kembali Capsule Bar Mobile saat Auto-Hide */}
-      {!mobileBarVisible && !capsuleOpen && (
+      {/* Zona Sentuh Tepi Bawah untuk Memunculkan Kembali Bottom Bar Mobile saat Auto-Hide */}
+      {!mobileBarVisible && !radialOpen && (
         <button
           type="button"
           aria-label="Tampilkan Navigasi Bawah"
@@ -472,151 +652,230 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         />
       )}
 
-      {/* 2. MOBILE: KAPSUL BAWAH 5-TAB RINGAN (TOMBOL TENGAH MEMBUKA KAPSUL MENU LENGKAP) */}
-      <div className="flex md:hidden fixed bottom-4 inset-x-0 justify-center z-40 pointer-events-none no-print">
-        <nav
-          aria-label="Navigasi Bawah Mobile"
-          className={`w-[92%] max-w-md rounded-full p-[1.5px] select-none transition-[transform,opacity] duration-150 ${
-            mobileBarVisible || capsuleOpen
-              ? 'translate-y-0 opacity-100 pointer-events-auto'
-              : 'translate-y-28 opacity-0 pointer-events-none'
-          }`}
-          style={{
-            background: isDark
-              ? 'linear-gradient(135deg, #F1F5F9 0%, #94A3B8 35%, #334155 50%, #CBD5E1 80%, #FFFFFF 100%)'
-              : 'linear-gradient(135deg, rgba(255,255,255,0.98) 0%, rgba(203,213,225,0.55) 50%, rgba(255,255,255,0.95) 100%)',
-            boxShadow: isDark
-              ? '0 20px 40px -10px rgba(0, 0, 0, 0.88), 0 0 18px rgba(226, 232, 240, 0.16)'
-              : '10px 12px 28px rgba(148, 163, 184, 0.42), -6px -6px 18px rgba(255, 255, 255, 0.92)',
-          }}
-        >
+      {/* 2. MODE MOBILE / ANDROID & IPHONE (max-width: 767px): SCRIM + BOTTOM TAB BAR + RADIAL ARC MENU */}
+      <div
+        aria-hidden={!radialOpen}
+        onClick={closeRadial}
+        className={`flex md:hidden fixed inset-0 z-40 bg-black/65 smsi-radial-scrim no-print ${
+          radialOpen ? 'is-open' : ''
+        }`}
+      />
+
+      <div className="flex md:hidden fixed bottom-4 left-4 right-4 z-50 justify-center pointer-events-none no-print">
+        <div className="relative w-full max-w-md flex justify-center">
+          {/* Ikon-ikon Fitur yang Keluar Melayang Membentuk Busur Radial Melingkar ke Atas */}
           <div
-            className="relative w-full h-14 rounded-full grid grid-cols-5 items-center px-1.5"
-            style={{
-              background: isDark
-                ? 'linear-gradient(180deg, #181B24 0%, #08080A 100%)'
-                : 'linear-gradient(180deg, #FFFFFF 0%, #E8EDF4 100%)',
-              boxShadow: isDark
-                ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -3px 6px rgba(0, 0, 0, 0.65)'
-                : 'inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -2px 5px rgba(148, 163, 184, 0.22)',
-            }}
+            aria-label="Menu Radial Melayang"
+            aria-hidden={!radialOpen}
+            className="absolute inset-x-0 bottom-0 h-0 pointer-events-none z-10"
           >
-            {mobileSlots.map((slot, idx) => {
-              const Icon = slot.icon;
-              const isActive = idx === activeSlotIndex && !capsuleOpen;
-              const showMenuBadge =
-                slot.isMenuToggle && pendingUserCount > 0 && !capsuleOpen;
-
-              const handleSlotClick = () => {
-                scheduleAutoHide();
-                if (slot.isMenuToggle) {
-                  setCapsuleOpen((prev) => !prev);
-                  return;
-                }
-                setCapsuleOpen(false);
-                if (slot.isSync) {
-                  onSyncData();
-                  return;
-                }
-                if (slot.moduleId) {
-                  onSelectModule(slot.moduleId);
-                }
-              };
-
-              if (slot.isMenuToggle) {
-                return (
-                  <div
-                    key={slot.key}
-                    className="relative z-10 flex flex-col items-center justify-center"
-                  >
-                    <button
-                      type="button"
-                      onClick={handleSlotClick}
-                      aria-label={capsuleOpen ? 'Tutup semua menu' : 'Buka semua menu divisi'}
-                      aria-expanded={capsuleOpen}
-                      className="-mt-6 w-14 h-14 rounded-full flex items-center justify-center text-white cursor-pointer active:scale-95"
-                      style={{
-                        background: 'linear-gradient(145deg, #1E222D 0%, #08080A 100%)',
-                        border: '2px solid #CBD5E1',
-                        boxShadow:
-                          '0 12px 24px -4px rgba(0, 0, 0, 0.8), 0 0 12px rgba(226, 232, 240, 0.25)',
-                      }}
-                    >
-                      {capsuleOpen ? (
-                        <X className="w-6 h-6 shrink-0" />
-                      ) : (
-                        <Menu className="w-6 h-6 shrink-0" />
-                      )}
-                      {showMenuBadge && (
-                        <span className="absolute -top-0.5 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white text-[9px] font-extrabold font-mono-num flex items-center justify-center border border-[#08080A]">
-                          {pendingUserCount}
-                        </span>
-                      )}
-                    </button>
-                    <span className={`text-[9px] font-extrabold leading-none mt-0.5 ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
-                      {slot.label}
-                    </span>
-                  </div>
-                );
-              }
+            {radialItems.map((item, idx) => {
+              const Icon = item.icon;
+              const { x, y } = getRadialOffset(idx, radialItems.length);
+              const isItemActive = !item.isLogout && item.moduleId === activeModule && !item.scrollTargetId;
+              const itemStyle = {
+                '--rad-x': `${x}px`,
+                '--rad-y': `${y}px`,
+                transitionDelay: radialOpen ? `${idx * 24}ms` : '0ms',
+              } as React.CSSProperties;
 
               return (
                 <button
-                  key={slot.key}
+                  key={item.key}
                   type="button"
-                  onClick={handleSlotClick}
-                  aria-label={slot.label}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`relative z-10 h-11 rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
-                    isActive
-                      ? isDark
-                        ? 'text-[#050507] font-extrabold'
-                        : 'text-white font-extrabold'
-                      : isDark
-                        ? 'text-slate-300 hover:text-white font-semibold'
-                        : 'text-slate-600 hover:text-[#050507] font-semibold'
+                  tabIndex={radialOpen ? 0 : -1}
+                  onClick={() => handleRadialItemClick(item)}
+                  aria-label={item.ariaLabel}
+                  style={itemStyle}
+                  className={`smsi-radial-item cursor-pointer active:scale-95 ${
+                    radialOpen ? 'is-open' : ''
                   }`}
                 >
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-0.5 rounded-full"
-                      style={{
-                        background: isDark
-                          ? 'linear-gradient(145deg, #FFFFFF 0%, #CBD5E1 100%)'
-                          : 'linear-gradient(145deg, #1E2028 0%, #050507 100%)',
-                        border: isDark
-                          ? '1px solid rgba(255, 255, 255, 0.92)'
-                          : '1px solid rgba(30, 32, 40, 0.92)',
-                        boxShadow: isDark
-                          ? '0 8px 18px -4px rgba(0, 0, 0, 0.75), 0 0 12px rgba(255, 255, 255, 0.25), inset 0 -2px 4px rgba(148, 163, 184, 0.25)'
-                          : '0 8px 18px -4px rgba(15, 23, 42, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.22)',
-                      }}
-                    />
-                  )}
-                  <Icon
-                    className={`relative z-10 w-[18px] h-[18px] shrink-0 ${
-                      slot.isSync && loadingData ? 'animate-spin' : ''
+                  <span
+                    className={`dark-metallic-card smsi-radial-node !rounded-full ${
+                      item.isLogout ? 'is-danger' : isItemActive ? 'is-active' : ''
                     }`}
-                  />
-                  <span className="relative z-10 text-[9.5px] leading-none truncate max-w-[60px]">
-                    {slot.label}
+                  >
+                    <Icon
+                      className={`w-5 h-5 shrink-0 ${
+                        item.isLogout
+                          ? 'text-red-400'
+                          : isItemActive
+                            ? 'text-white'
+                            : 'text-[#E2E8F0]'
+                      }`}
+                    />
+                  </span>
+                  <span
+                    className={`text-[10px] font-extrabold leading-tight tracking-tight text-center whitespace-nowrap px-1.5 py-0.5 rounded-md border ${
+                      item.isLogout
+                        ? 'bg-[#17090b] text-red-300 border-red-500/40'
+                        : 'bg-[#090A0E] text-[#F8FAFC] border-slate-300/30'
+                    }`}
+                    style={{
+                      boxShadow: '0 4px 10px rgba(0,0,0,0.78)',
+                    }}
+                  >
+                    {item.label}
                   </span>
                 </button>
               );
             })}
           </div>
-        </nav>
+
+          {/* Kapsul Bottom Tab Bar Gelap + Lis Besi Silver 3D */}
+          <nav
+            aria-label="Navigasi Bawah Mobile"
+            className={`relative z-20 w-full rounded-full p-[1.5px] select-none transition-[transform,opacity] duration-150 ${
+              mobileBarVisible || radialOpen
+                ? 'translate-y-0 opacity-100 pointer-events-auto'
+                : 'translate-y-28 opacity-0 pointer-events-none'
+            }`}
+            style={{
+              background: isDark
+                ? 'linear-gradient(135deg, #F1F5F9 0%, #94A3B8 35%, #334155 50%, #CBD5E1 80%, #FFFFFF 100%)'
+                : 'linear-gradient(135deg, rgba(255,255,255,0.98) 0%, rgba(203,213,225,0.55) 50%, rgba(255,255,255,0.95) 100%)',
+              boxShadow: isDark
+                ? '0 20px 40px -10px rgba(0, 0, 0, 0.88), 0 0 18px rgba(226, 232, 240, 0.16)'
+                : '10px 12px 28px rgba(148, 163, 184, 0.42), -6px -6px 18px rgba(255, 255, 255, 0.92)',
+            }}
+          >
+            <div
+              className="relative w-full h-14 rounded-full grid grid-cols-5 items-center px-1.5"
+              style={{
+                background: isDark
+                  ? 'linear-gradient(180deg, #181B24 0%, #08080A 100%)'
+                  : 'linear-gradient(180deg, #FFFFFF 0%, #E8EDF4 100%)',
+                boxShadow: isDark
+                  ? 'inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 -3px 6px rgba(0, 0, 0, 0.65)'
+                  : 'inset 0 1px 0 rgba(255, 255, 255, 1), inset 0 -2px 5px rgba(148, 163, 184, 0.22)',
+              }}
+            >
+              {mobileSlots.map((slot, idx) => {
+                const Icon = slot.icon;
+                const isActive = idx === activeSlotIndex && !radialOpen;
+                const showBadge =
+                  slot.isSettingsToggle && pendingUserCount > 0 && !radialOpen;
+
+                const handleSlotClick = () => {
+                  scheduleAutoHide();
+                  if (slot.isSettingsToggle) {
+                    setRadialOpen((prev) => !prev);
+                    return;
+                  }
+                  setRadialOpen(false);
+                  if (slot.isSync) {
+                    onSyncData();
+                    return;
+                  }
+                  if (slot.moduleId) {
+                    onSelectModule(slot.moduleId);
+                  }
+                };
+
+                if (slot.isSettingsToggle) {
+                  return (
+                    <div
+                      key={slot.key}
+                      className="relative z-10 flex flex-col items-center justify-center"
+                    >
+                      <button
+                        type="button"
+                        onClick={handleSlotClick}
+                        aria-label={radialOpen ? 'Tutup menu radial' : 'Buka menu Settings radial'}
+                        aria-expanded={radialOpen}
+                        className="btn-silver-neu-3d -mt-6 w-14 h-14 !rounded-full flex items-center justify-center cursor-pointer active:scale-95"
+                        style={{
+                          background: isDark
+                            ? 'linear-gradient(145deg, #FFFFFF 0%, #E2E8F0 52%, #94A3B8 100%)'
+                            : 'linear-gradient(145deg, #1E2028 0%, #050507 100%)',
+                          color: isDark ? '#090A0F' : '#F8FAFC',
+                          border: isDark ? '2px solid #FFFFFF' : '2px solid #CBD5E1',
+                          boxShadow: isDark
+                            ? '0 12px 24px -4px rgba(0, 0, 0, 0.85), 0 0 16px rgba(255, 255, 255, 0.34), inset 0 2px 3px rgba(255, 255, 255, 1), inset 0 -3px 6px rgba(15, 23, 42, 0.25)'
+                            : '0 12px 24px -4px rgba(15, 23, 42, 0.65), inset 0 1px 2px rgba(255, 255, 255, 0.28)',
+                        }}
+                      >
+                        {radialOpen ? (
+                          <X className="w-6 h-6 shrink-0" />
+                        ) : (
+                          <Settings className="w-6 h-6 shrink-0" />
+                        )}
+                        {showBadge && (
+                          <span className="absolute -top-0.5 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-red-600 text-white text-[9px] font-extrabold font-mono-num flex items-center justify-center border border-[#08080A]">
+                            {pendingUserCount}
+                          </span>
+                        )}
+                      </button>
+                      <span
+                        className={`text-[9px] font-extrabold leading-none mt-0.5 ${
+                          isDark ? 'text-slate-200' : 'text-slate-800'
+                        }`}
+                      >
+                        {slot.label}
+                      </span>
+                    </div>
+                  );
+                }
+
+                return (
+                  <button
+                    key={slot.key}
+                    type="button"
+                    onClick={handleSlotClick}
+                    aria-label={slot.label}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`relative z-10 h-11 rounded-full flex flex-col items-center justify-center gap-0.5 cursor-pointer ${
+                      isActive
+                        ? isDark
+                          ? 'text-[#050507] font-extrabold'
+                          : 'text-white font-extrabold'
+                        : isDark
+                          ? 'text-slate-300 hover:text-white font-semibold'
+                          : 'text-slate-600 hover:text-[#050507] font-semibold'
+                    }`}
+                  >
+                    {isActive && (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0.5 rounded-full"
+                        style={{
+                          background: isDark
+                            ? 'linear-gradient(145deg, #FFFFFF 0%, #CBD5E1 100%)'
+                            : 'linear-gradient(145deg, #1E2028 0%, #050507 100%)',
+                          border: isDark
+                            ? '1px solid rgba(255, 255, 255, 0.92)'
+                            : '1px solid rgba(30, 32, 40, 0.92)',
+                          boxShadow: isDark
+                            ? '0 8px 18px -4px rgba(0, 0, 0, 0.75), 0 0 12px rgba(255, 255, 255, 0.25), inset 0 -2px 4px rgba(148, 163, 184, 0.25)'
+                            : '0 8px 18px -4px rgba(15, 23, 42, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.22)',
+                        }}
+                      />
+                    )}
+                    <Icon
+                      className={`relative z-10 w-[18px] h-[18px] shrink-0 ${
+                        slot.isSync && loadingData ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span className="relative z-10 text-[9.5px] leading-none truncate max-w-[60px]">
+                      {slot.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        </div>
       </div>
 
-      {/* MODAL PENGATURAN & PROFIL AKUN */}
+      {/* MODAL PENGATURAN & PROFIL AKUN (Mode Laptop/PC) */}
       {settingsModalOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 no-print"
           onClick={() => setSettingsModalOpen(false)}
         >
           <div className="w-full max-w-md silver-frame-3d" onClick={(e) => e.stopPropagation()}>
-            <div className="neu-surface p-5 sm:p-6 space-y-5">
+            <div className="dark-metallic-card neu-surface p-5 sm:p-6 space-y-5">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#181B24] to-[#08080A] border border-slate-400/50 text-white flex items-center justify-center shadow-md shrink-0">

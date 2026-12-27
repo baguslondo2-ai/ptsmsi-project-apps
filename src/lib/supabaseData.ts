@@ -10,6 +10,7 @@ import {
   normalizeDailyFieldRole,
   normalizeRole,
   type AbsensiRecord,
+  type AnggotaTimMandor,
   type AppDataset,
   type Armada,
   type ArusKas,
@@ -46,6 +47,7 @@ import {
   type RotasiMandorState,
   type ServisArmada,
   type SubPekerjaan,
+  type SumberKlien,
   type UserProfile,
   type UserRole,
 } from '../types';
@@ -58,6 +60,7 @@ import {
   createInitialProyekList,
   createInitialRotasiMandor,
 } from '../utils/divisionSeeds';
+import { calcProjectProgress, DEFAULT_SKEMA_PEMBAYARAN } from '../utils/projectWorkflow';
 import { buildFleetAlerts, createDefault12FleetUnits } from '../utils/fleetMaintenance';
 import { formatJamWib } from '../utils/format';
 import { calculateHaversineDistanceMeters } from '../utils/geofencing';
@@ -202,6 +205,17 @@ async function safeSelectAll(
     throw new Error(`Gagal memuat tabel ${table}: ${error.message}`);
   }
   return (data || []) as Record<string, unknown>[];
+}
+
+async function safeSelectOptionalTable(tableName: string): Promise<Record<string, unknown>[]> {
+  try {
+    const sb = getSb();
+    const { data, error } = await sb.from(tableName).select('*');
+    if (error || !Array.isArray(data)) return [];
+    return data as Record<string, unknown>[];
+  } catch {
+    return [];
+  }
 }
 
 async function safeInsertRow(
@@ -372,9 +386,15 @@ function sanitizeRbac(
   for (const r of OPERATIONAL_ROLES) {
     const arr = incoming[r];
     if (Array.isArray(arr)) {
+      const normalized = arr.map((m) => {
+        const s = String(m);
+        if (s === 'makan_bbm') return 'payroll';
+        if (s === 'laporan_laden') return 'proyek';
+        return s;
+      });
       base[r] = Array.from(
         new Set(
-          arr.filter((m): m is OperationalModuleId =>
+          normalized.filter((m): m is OperationalModuleId =>
             OPERATIONAL_MODULES.includes(m as OperationalModuleId)
           )
         )
@@ -814,7 +834,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     safeSelectAll(['pengeluaran'], { column: 'created_at', ascending: false }),
     safeSelectAll(['karyawan'], { column: 'created_at', ascending: true }),
     safeSelectAll(['makan_bbm'], { column: 'created_at', ascending: false }),
-    safeSelectAll(['material', 'material_stok'], { column: 'nama_material', ascending: true }),
+    safeSelectAll(['material', 'material_stok', 'material_jaringan'], { column: 'nama_material', ascending: true }),
     safeSelectAll(['material_transaksi'], { column: 'created_at', ascending: false }),
     safeSelectAll(['armada'], { column: 'created_at', ascending: true }),
     safeSelectAll(['servis_armada', 'perawatan_armada'], { column: 'created_at', ascending: false }),
@@ -867,18 +887,25 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
   });
   const karyawanMap = new Map(karyawanList.map((k) => [k.id, k]));
 
-  const materialList: Material[] = rawMaterial.map((m) => ({
-    id: String(m.id),
-    kode_material: String(m.kode_material || ''),
-    nama_material: String(m.nama_material || ''),
-    satuan: String(m.satuan || ''),
-    stok_saat_ini: Number(m.stok_saat_ini ?? m.stok_tersedia ?? 0),
-    stok_minimum: Number(m.stok_minimum ?? 0),
-    harga_satuan_terakhir: Number(m.harga_satuan_terakhir || 0),
-    lokasi_gudang: String(m.lokasi_gudang || 'Gudang Utama PT SMSI'),
-    foto_url: m.foto_url ? String(m.foto_url) : undefined,
-    updated_at: String(m.updated_at || new Date().toISOString()),
-  }));
+  const rawMaterialJaringan = await safeSelectOptionalTable('material_jaringan');
+  const materialMapById = new Map<string, Material>();
+  for (const m of [...rawMaterial, ...rawMaterialJaringan]) {
+    const id = String(m.id || '');
+    if (!id || materialMapById.has(id)) continue;
+    materialMapById.set(id, {
+      id,
+      kode_material: String(m.kode_material || m.kode || ''),
+      nama_material: String(m.nama_material || m.nama || ''),
+      satuan: String(m.satuan || 'Unit'),
+      stok_saat_ini: Number(m.stok_saat_ini ?? m.stok_tersedia ?? m.stok ?? 0),
+      stok_minimum: Number(m.stok_minimum ?? m.stok_min ?? 0),
+      harga_satuan_terakhir: Number(m.harga_satuan_terakhir ?? m.harga_satuan ?? 0),
+      lokasi_gudang: String(m.lokasi_gudang || m.lokasi || 'Gudang Utama PT SMSI'),
+      foto_url: m.foto_url ? String(m.foto_url) : undefined,
+      updated_at: String(m.updated_at || new Date().toISOString()),
+    });
+  }
+  const materialList: Material[] = Array.from(materialMapById.values());
   const materialMap = new Map(materialList.map((m) => [m.id, m]));
 
   const armadaList: Armada[] = rawArmada.map((a) => ({
@@ -1172,8 +1199,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
   const isEmployeeScopedOnly =
     role === 'karyawan_lapangan' &&
     !canView('dashboard') &&
-    !canView('payroll') &&
-    !canView('makan_bbm');
+    !canView('payroll');
 
   const canViewAllPerformance =
     fullAccess || role === 'direktur_teknik' || role === 'direktur_keuangan' || role === 'kepala_mandor' || canView('dashboard');
@@ -1200,6 +1226,129 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     loadCloudDoc<Armada[]>('armada_meta', createDefault12FleetUnits),
     loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []),
   ]);
+
+  const [rawGudangAlat, rawOperasionalLapangan, rawTimLapangan] = await Promise.all([
+    safeSelectOptionalTable('gudang_alat'),
+    safeSelectOptionalTable('operasional_lapangan'),
+    safeSelectOptionalTable('tim_lapangan'),
+  ]);
+
+  if (rawTimLapangan.length > 0) {
+    const existingMemberByKey = new Set<string>();
+    for (const m of rotasiMandorState.anggota || []) {
+      if (m.id) existingMemberByKey.add(`id:${m.id}`);
+      if (m.email) existingMemberByKey.add(`email:${m.email.trim().toLowerCase()}`);
+      if (m.nama) existingMemberByKey.add(`nama:${m.nama.trim().toLowerCase()}`);
+    }
+    const extraMembers: AnggotaTimMandor[] = [];
+    for (const tl of rawTimLapangan) {
+      const tlId = String(tl.id || '');
+      const tlNama = String(tl.nama || tl.nama_lengkap || '').trim();
+      const tlEmail = String(tl.email || '').trim();
+      if (!tlNama && !tlEmail) continue;
+      if (
+        (tlId && existingMemberByKey.has(`id:${tlId}`)) ||
+        (tlEmail && existingMemberByKey.has(`email:${tlEmail.toLowerCase()}`)) ||
+        (tlNama && existingMemberByKey.has(`nama:${tlNama.toLowerCase()}`))
+      ) {
+        continue;
+      }
+      const normalRole = normalizeDailyFieldRole(tl.peran_normal || tl.role) || 'karyawan_lapangan';
+      const todayRole = normalizeDailyFieldRole(tl.peran_hari_ini);
+      extraMembers.push({
+        id: tlId || `tl-${extraMembers.length + 1}`,
+        nama: tlNama || tlEmail,
+        email: tlEmail,
+        keahlian: String(tl.keahlian || tl.jabatan || DAILY_FIELD_ROLE_LABELS[normalRole]),
+        no_hp: String(tl.no_hp || '-'),
+        profile_id: tl.profile_id ? String(tl.profile_id) : undefined,
+        is_mandor_aktif: Boolean(tl.is_mandor_aktif) || todayRole === 'mandor',
+        peran_normal: normalRole,
+        peran_hari_ini: todayRole,
+        tanggal_ditunjuk: tl.tanggal_ditunjuk ? String(tl.tanggal_ditunjuk).slice(0, 10) : undefined,
+      });
+    }
+    if (extraMembers.length > 0) {
+      rotasiMandorState.anggota = [...(rotasiMandorState.anggota || []), ...extraMembers];
+    }
+  }
+
+  const mergedInventarisMap = new Map<string, InventarisFasilitas>();
+  for (const item of inventarisFasilitasList) {
+    mergedInventarisMap.set(item.id, item);
+  }
+  for (const g of rawGudangAlat) {
+    const id = String(g.id || '');
+    if (!id || mergedInventarisMap.has(id)) continue;
+    const rawKondisi = String(g.kondisi || 'Baik');
+    const kondisi: InventarisFasilitas['kondisi'] =
+      rawKondisi === 'Perlu Perawatan' || rawKondisi === 'Rusak' ? rawKondisi : 'Baik';
+    mergedInventarisMap.set(id, {
+      id,
+      kode_inventaris: String(g.kode_inventaris || g.kode || `FAS-${id.slice(0, 6).toUpperCase()}`),
+      nama_item: String(g.nama_item || g.nama_alat || g.nama || 'Alat Gudang'),
+      kategori: (String(g.kategori || 'Alat Kerja') as InventarisFasilitas['kategori']),
+      lokasi: String(g.lokasi || g.lokasi_gudang || 'Gudang Utama'),
+      jumlah: Math.max(0, Number(g.jumlah ?? g.qty ?? 1)),
+      kondisi,
+      jadwal_cek_berikutnya: String(g.jadwal_cek_berikutnya || new Date().toISOString().slice(0, 10)),
+      terakhir_dicek: String(g.terakhir_dicek || new Date().toISOString().slice(0, 10)),
+      catatan: String(g.catatan || ''),
+      petugas: String(g.petugas || 'Gudang PT SMSI'),
+      updated_at: String(g.updated_at || new Date().toISOString()),
+    });
+  }
+  const finalInventarisList = Array.from(mergedInventarisMap.values());
+
+  const mergedAlatDibawaMap = new Map<string, AlatDibawaLog>();
+  for (const log of alatDibawaList) {
+    mergedAlatDibawaMap.set(log.id, log);
+  }
+  for (const op of rawOperasionalLapangan) {
+    const id = String(op.id || '');
+    if (!id || mergedAlatDibawaMap.has(id)) continue;
+    const rawItems = Array.isArray(op.items)
+      ? (op.items as AlatDibawaItem[])
+      : op.nama_alat
+        ? [
+            {
+              id: `${id}-item`,
+              nama_alat: String(op.nama_alat),
+              qty: Math.max(1, Number(op.qty || 1)),
+              satuan: String(op.satuan || 'Unit'),
+              kondisi_awal: (String(op.kondisi_awal || 'Baik') as AlatDibawaKondisi),
+              kondisi_akhir: op.kondisi_akhir ? (String(op.kondisi_akhir) as AlatDibawaKondisi) : undefined,
+            },
+          ]
+        : [];
+    if (rawItems.length === 0) continue;
+    const rawStatus = String(op.status || 'Menunggu Konfirmasi');
+    const status: AlatDibawaStatus =
+      rawStatus === 'Keluar di Lapangan' || rawStatus === 'Dikembalikan'
+        ? rawStatus
+        : 'Menunggu Konfirmasi';
+    mergedAlatDibawaMap.set(id, {
+      id,
+      tanggal: String(op.tanggal || new Date().toISOString().slice(0, 10)),
+      waktu: String(op.waktu || '08:00 WIB'),
+      proyek_id: op.proyek_id ? String(op.proyek_id) : undefined,
+      nama_proyek: String(op.nama_proyek || op.proyek || 'Proyek Lapangan'),
+      armada_nama: String(op.armada_nama || '-'),
+      mandor_nama: String(op.mandor_nama || '-'),
+      pelapor_nama: String(op.pelapor_nama || 'Laden Lapangan'),
+      pelapor_role: normalizeRole(op.pelapor_role || 'laden'),
+      items: rawItems,
+      status,
+      catatan: String(op.catatan || ''),
+      dikonfirmasi_oleh: op.dikonfirmasi_oleh ? String(op.dikonfirmasi_oleh) : undefined,
+      dikonfirmasi_at: op.dikonfirmasi_at ? String(op.dikonfirmasi_at) : undefined,
+      dikembalikan_oleh: op.dikembalikan_oleh ? String(op.dikembalikan_oleh) : undefined,
+      dikembalikan_at: op.dikembalikan_at ? String(op.dikembalikan_at) : undefined,
+      created_at: String(op.created_at || new Date().toISOString()),
+      updated_at: String(op.updated_at || new Date().toISOString()),
+    });
+  }
+  const finalAlatDibawaList = Array.from(mergedAlatDibawaMap.values());
 
   // Gabungkan 12 unit armada standar dengan data armada Supabase jika ada
   const defaultFleet = armadaMetaUnits.length >= 12 ? armadaMetaUnits : createDefault12FleetUnits();
@@ -1326,11 +1475,16 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     material_transaksi: isEmployeeScopedOnly ? [] : materialTrxList,
     armada: finalArmadaList,
     servis_armada: isEmployeeScopedOnly ? [] : servisList,
-    payroll: canView('payroll')
-      ? payrollList
-      : myKaryawanId
-        ? payrollList.filter((p) => p.karyawan_id === myKaryawanId)
-        : [],
+    payroll:
+      canView('payroll') &&
+      (fullAccess ||
+        role === 'direktur_utama' ||
+        role === 'direktur_keuangan' ||
+        role === 'admin_kantor')
+        ? payrollList
+        : myKaryawanId
+          ? payrollList.filter((p) => p.karyawan_id === myKaryawanId)
+          : [],
     piutang: canView('dashboard') || canView('piutang') ? piutangList : [],
     audit_logs:
       canView('dashboard') || fullAccess
@@ -1353,11 +1507,11 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     pending_user_count: pendingUserCount,
     proyek: proyekList,
     pengajuan_alat: pengajuanAlatList,
-    inventaris_fasilitas: inventarisFasilitasList,
+    inventaris_fasilitas: finalInventarisList,
     rotasi_mandor: rotasiMandorState,
     laporan_laden: laporanLadenList,
     manifest_keberangkatan: manifestKeberangkatanList,
-    alat_dibawa: alatDibawaList,
+    alat_dibawa: finalAlatDibawaList,
     notifikasi: finalNotifikasi,
     pekerja_lapangan: pekerjaLapangan,
   };
@@ -1953,7 +2107,7 @@ export async function handleSupabaseRequest<T>(
 
   if (url.startsWith('/api/pengeluaran/') && url.endsWith('/workflow') && method === 'PATCH') {
     const id = url.replace('/api/pengeluaran/', '').replace('/workflow', '');
-    const action = body.action as 'APPROVE' | 'REJECT' | 'PAY';
+    const action = body.action as 'APPROVE' | 'REJECT' | 'PAY' | 'HOLD';
     const catatanApproval = body.catatan_approval ? String(body.catatan_approval).trim() : '';
     const rekeningId = body.rekening_id ? String(body.rekening_id) : '';
 
@@ -1977,29 +2131,52 @@ export async function handleSupabaseRequest<T>(
         approved_by: toNullableUuid(currentUser.id),
         approved_at: now,
       };
-      if (rekeningId) {
-        await recordSupabaseCashFlow({
-          tanggal: now.slice(0, 10),
-          rekening_id: rekeningId,
-          tipe: 'KELUAR',
-          kategori: String(expRow.kategori),
-          nominal,
-          keterangan: `${expRow.uraian} (${expRow.lokasi_proyek})`,
-          referensi_modul: 'Pengeluaran',
-          referensi_id: id,
-          user: currentUser,
-        });
-        patch.status = 'Dibayar';
-        patch.rekening_id = rekeningId;
-        patch.paid_at = now;
+      let chosenRekId = rekeningId;
+      if (!chosenRekId && Boolean(body.auto_pay) && nominal > 0) {
+        try {
+          const { data: rekRows } = await sb
+            .from('rekening')
+            .select('id, saldo_berjalan')
+            .order('saldo_berjalan', { ascending: false });
+          const sufficient = (rekRows || []).find(
+            (r) => Number(r.saldo_berjalan || 0) >= nominal
+          );
+          if (sufficient?.id) {
+            chosenRekId = String(sufficient.id);
+          }
+        } catch {
+          // Tetap lanjutkan status Disetujui bila gagal membaca rekening
+        }
+      }
+      let autoPaid = false;
+      if (chosenRekId) {
+        try {
+          await recordSupabaseCashFlow({
+            tanggal: now.slice(0, 10),
+            rekening_id: chosenRekId,
+            tipe: 'KELUAR',
+            kategori: String(expRow.kategori),
+            nominal,
+            keterangan: `${expRow.uraian} (${expRow.lokasi_proyek})`,
+            referensi_modul: 'Pengeluaran',
+            referensi_id: id,
+            user: currentUser,
+          });
+          patch.status = 'Dibayar';
+          patch.rekening_id = chosenRekId;
+          patch.paid_at = now;
+          autoPaid = true;
+        } catch (err) {
+          if (rekeningId) throw err;
+        }
       }
       const updated = await safeUpdateRow(['pengeluaran'], 'id', id, patch);
       await insertAuditLog(
         currentUser,
-        rekeningId ? 'PAY' : 'APPROVE',
+        autoPaid ? 'PAY' : 'APPROVE',
         'Pengeluaran',
         id,
-        `${rekeningId ? 'Setujui & Bayar' : 'Setujui'} pengeluaran ${expRow.uraian} (Rp ${nominal.toLocaleString('id-ID')})`
+        `${autoPaid ? 'Setujui & Bayar Otomatis' : 'Setujui'} pengeluaran ${expRow.uraian} (Rp ${nominal.toLocaleString('id-ID')})`
       );
       return { ...updated, nominal: Number(updated.nominal || nominal) } as T;
     }
@@ -2008,12 +2185,10 @@ export async function handleSupabaseRequest<T>(
       if (expRow.status !== 'Diajukan') {
         throw new Error('Hanya pengajuan berstatus Diajukan yang dapat ditolak.');
       }
-      if (!catatanApproval) {
-        throw new Error('Catatan alasan penolakan wajib diisi.');
-      }
+      const reason = catatanApproval || 'Ditolak oleh Direktur Utama';
       const updated = await safeUpdateRow(['pengeluaran'], 'id', id, {
         status: 'Ditolak',
-        catatan_approval: catatanApproval,
+        catatan_approval: reason,
         approved_by: toNullableUuid(currentUser.id),
         approved_at: now,
       });
@@ -2022,7 +2197,25 @@ export async function handleSupabaseRequest<T>(
         'REJECT',
         'Pengeluaran',
         id,
-        `Tolak pengeluaran ${expRow.uraian} — Alasan: ${catatanApproval}`
+        `Tolak pengeluaran ${expRow.uraian} — Alasan: ${reason}`
+      );
+      return { ...updated, nominal: Number(updated.nominal || nominal) } as T;
+    }
+
+    if (action === 'HOLD') {
+      const note = catatanApproval || 'Ditunda / perlu revisi oleh Direktur Utama';
+      const updated = await safeUpdateRow(['pengeluaran'], 'id', id, {
+        status: 'Diajukan',
+        catatan_approval: note,
+        approved_by: toNullableUuid(currentUser.id),
+        approved_at: now,
+      });
+      await insertAuditLog(
+        currentUser,
+        'UPDATE',
+        'Pengeluaran',
+        id,
+        `Tunda / Revisi pengeluaran ${expRow.uraian} — ${note}`
       );
       return { ...updated, nominal: Number(updated.nominal || nominal) } as T;
     }
@@ -2088,6 +2281,7 @@ export async function handleSupabaseRequest<T>(
     }
 
     const id = newUuid();
+    const nowIso = new Date().toISOString();
     let statusBayar: 'Dicatat' | 'Dibayar' = 'Dicatat';
     if (rekeningId) {
       await recordSupabaseCashFlow({
@@ -2100,6 +2294,22 @@ export async function handleSupabaseRequest<T>(
         referensi_modul: 'Makan & BBM',
         referensi_id: id,
         user: currentUser,
+      });
+      await safeInsertRow(['pengeluaran'], {
+        id: newUuid(),
+        tanggal: cleanDate,
+        kategori: 'Makan & BBM',
+        uraian: `${jenis} - ${kar.nama}`,
+        lokasi_proyek: lokasiProyek,
+        nominal,
+        status: 'Dibayar',
+        rekening_id: rekeningId,
+        catatan_approval: `Auto-sinkron klaim ${jenis} (${kar.nama})`,
+        created_by: toNullableUuid(currentUser.id),
+        approved_by: toNullableUuid(currentUser.id),
+        approved_at: nowIso,
+        paid_at: nowIso,
+        created_at: nowIso,
       });
       statusBayar = 'Dibayar';
     }
@@ -2116,7 +2326,7 @@ export async function handleSupabaseRequest<T>(
       rekening_id: rekeningId || null,
       status_bayar: statusBayar,
       created_by: toNullableUuid(currentUser.id),
-      created_at: new Date().toISOString(),
+      created_at: nowIso,
     });
 
     await insertAuditLog(
@@ -2134,6 +2344,80 @@ export async function handleSupabaseRequest<T>(
     } as T;
   }
 
+  if (url.startsWith('/api/makan-bbm/') && url.endsWith('/pay') && method === 'PATCH') {
+    const id = url.replace('/api/makan-bbm/', '').replace('/pay', '');
+    const rekeningId = String(body.rekening_id || '');
+    if (!rekeningId) throw new Error('Pilih rekening sumber dana terlebih dahulu.');
+
+    const { data: mb, error: mbErr } = await sb
+      .from('makan_bbm')
+      .select('*')
+      .eq('id', id)
+      .single();
+    if (mbErr || !mb) throw new Error('Data klaim Makan & BBM tidak ditemukan.');
+    if (mb.status_bayar === 'Dibayar') throw new Error('Klaim ini sudah dibayarkan.');
+
+    const { data: kar } = await sb
+      .from('karyawan')
+      .select('nama')
+      .eq('id', String(mb.karyawan_id))
+      .maybeSingle();
+    const namaKaryawan = String(kar?.nama || 'Karyawan');
+    const nominal = Number(mb.nominal || 0);
+    const nowIso = new Date().toISOString();
+    const todayStr = nowIso.slice(0, 10);
+    const jenisLabel = String(mb.jenis || 'Makan & BBM');
+    const lokasi = String(mb.lokasi_proyek || 'Lapangan PT SMSI');
+
+    await recordSupabaseCashFlow({
+      tanggal: todayStr,
+      rekening_id: rekeningId,
+      tipe: 'KELUAR',
+      kategori: 'Makan & BBM',
+      nominal,
+      keterangan: `${jenisLabel} - ${namaKaryawan} (${lokasi})`,
+      referensi_modul: 'Makan & BBM',
+      referensi_id: id,
+      user: currentUser,
+    });
+
+    await safeInsertRow(['pengeluaran'], {
+      id: newUuid(),
+      tanggal: todayStr,
+      kategori: 'Makan & BBM',
+      uraian: `${jenisLabel} - ${namaKaryawan}`,
+      lokasi_proyek: lokasi,
+      nominal,
+      status: 'Dibayar',
+      rekening_id: rekeningId,
+      catatan_approval: `Auto-sinkron pembayaran ${jenisLabel} (${namaKaryawan})`,
+      created_by: toNullableUuid(currentUser.id),
+      approved_by: toNullableUuid(currentUser.id),
+      approved_at: nowIso,
+      paid_at: nowIso,
+      created_at: nowIso,
+    });
+
+    const updated = await safeUpdateRow(['makan_bbm'], 'id', id, {
+      status_bayar: 'Dibayar',
+      rekening_id: rekeningId,
+    });
+
+    await insertAuditLog(
+      currentUser,
+      'PAY',
+      'Makan & BBM',
+      id,
+      `Bayar klaim ${jenisLabel} ${namaKaryawan} Rp ${nominal.toLocaleString('id-ID')}`
+    );
+
+    return {
+      ...updated,
+      nama_karyawan: namaKaryawan,
+      nominal,
+    } as T;
+  }
+
   // 10. MODUL 5: MATERIAL
   if (url === '/api/material' && method === 'POST') {
     const kode = String(body.kode_material || '').trim().toUpperCase();
@@ -2143,7 +2427,7 @@ export async function handleSupabaseRequest<T>(
     if (!kode || !nama || !satuan) {
       throw new Error('Kode, nama material, dan satuan wajib diisi.');
     }
-    const saved = await safeInsertRow(['material', 'material_stok'], {
+    const saved = await safeInsertRow(['material', 'material_stok', 'material_jaringan'], {
       id: newUuid(),
       kode_material: kode,
       nama_material: nama,
@@ -2159,7 +2443,7 @@ export async function handleSupabaseRequest<T>(
     await insertAuditLog(
       currentUser,
       'CREATE',
-      'Master Material',
+      'Gudang & Fasilitas',
       String(saved.id),
       `Tambah material ${kode} - ${nama}`
     );
@@ -2179,13 +2463,25 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Mandor/Laden hanya dapat mencatat pemakaian material proyek.');
     }
 
-    const matTable = await resolveTable(['material', 'material_stok']);
-    const { data: mat, error: matErr } = await sb
-      .from(matTable)
-      .select('*')
-      .eq('id', materialId)
-      .single();
-    if (matErr || !mat || !tipe || numQty <= 0) {
+    let mat: Record<string, unknown> | null = null;
+    let foundMatTable = 'material';
+    for (const candidate of ['material', 'material_stok', 'material_jaringan']) {
+      try {
+        const { data: rowData, error: rowErr } = await sb
+          .from(candidate)
+          .select('*')
+          .eq('id', materialId)
+          .maybeSingle();
+        if (!rowErr && rowData) {
+          mat = rowData as Record<string, unknown>;
+          foundMatTable = candidate;
+          break;
+        }
+      } catch {
+        // Coba tabel berikutnya
+      }
+    }
+    if (!mat || !tipe || numQty <= 0) {
       throw new Error('Material, jenis transaksi, dan jumlah qty valid wajib diisi.');
     }
 
@@ -2239,7 +2535,7 @@ export async function handleSupabaseRequest<T>(
       }
     }
 
-    const updatedMat = await safeUpdateRow(['material', 'material_stok'], 'id', materialId, {
+    const updatedMat = await safeUpdateRow([foundMatTable, 'material', 'material_stok', 'material_jaringan'], 'id', materialId, {
       stok_saat_ini: nextStock,
       stok_tersedia: nextStock,
       harga_satuan_terakhir: nextPrice,
@@ -2307,22 +2603,60 @@ export async function handleSupabaseRequest<T>(
   }
 
   if (url === '/api/servis-armada' && method === 'POST') {
-    const armadaId = String(body.armada_id || '');
+    const armadaId = String(body.armada_id || '').trim();
+    const kodeUnitParam = String(body.kode_unit || '').trim();
     const jenisServis = String(body.jenis_servis || '').trim();
     const bengkel = String(body.bengkel_vendor || '').trim();
     const numBiaya = Number(body.biaya || 0);
     const rekeningId = body.rekening_id ? String(body.rekening_id) : '';
     const cleanDate = String(body.tanggal || new Date().toISOString().slice(0, 10));
 
-    const { data: unit, error: unitErr } = await sb
-      .from('armada')
-      .select('*')
-      .eq('id', armadaId)
-      .single();
-    if (unitErr || !unit || !jenisServis || !bengkel || numBiaya < 0) {
-      throw new Error('Unit armada, jenis servis, bengkel, dan biaya wajib diisi.');
+    if (!jenisServis || !bengkel || numBiaya < 0) {
+      throw new Error('Jenis servis, bengkel, dan biaya wajib diisi dengan benar.');
     }
-    const unitDisplayName = String(unit.nama_unit || unit.nama_kendaraan || 'Unit Armada');
+
+    const fleetMeta = await loadCloudDoc<Armada[]>('armada_meta', createDefault12FleetUnits);
+    const metaUnit = fleetMeta.find(
+      (u) =>
+        (armadaId && (u.id === armadaId || u.kode_unit === armadaId)) ||
+        (kodeUnitParam && u.kode_unit === kodeUnitParam)
+    );
+
+    const { data: allDbArmada } = await sb.from('armada').select('*');
+    const dbRows = (allDbArmada || []) as Record<string, unknown>[];
+    let dbUnit = dbRows.find(
+      (u) =>
+        (armadaId && String(u.id || '') === armadaId) ||
+        (kodeUnitParam && String(u.kode_unit || '') === kodeUnitParam) ||
+        (metaUnit?.kode_unit && String(u.kode_unit || '') === metaUnit.kode_unit)
+    );
+
+    if (!dbUnit && metaUnit) {
+      try {
+        dbUnit = await safeInsertRow(['armada'], {
+          id: newUuid(),
+          kode_unit: metaUnit.kode_unit,
+          nama_unit: metaUnit.nama_unit,
+          nama_kendaraan: metaUnit.nama_unit,
+          jenis: metaUnit.jenis || 'Kendaraan Operasional',
+          plat_nomor: metaUnit.plat_nomor || '-',
+          pemegang: metaUnit.pemegang || '-',
+          kondisi: String(body.kondisi_terbaru || metaUnit.kondisi || 'Baik'),
+          created_at: new Date().toISOString(),
+        });
+      } catch {
+        // Lanjut bila schema armada berbeda
+      }
+    }
+
+    if (!dbUnit && !metaUnit) {
+      throw new Error('Unit armada tidak ditemukan.');
+    }
+
+    const resolvedDbArmadaId = dbUnit ? String(dbUnit.id) : armadaId;
+    const unitDisplayName = String(
+      dbUnit?.nama_unit || dbUnit?.nama_kendaraan || metaUnit?.nama_unit || 'Unit Armada'
+    );
 
     const srvId = newUuid();
     if (rekeningId && numBiaya > 0) {
@@ -2339,16 +2673,31 @@ export async function handleSupabaseRequest<T>(
       });
     }
 
-    if (body.kondisi_terbaru) {
-      await safeUpdateRow(['armada'], 'id', armadaId, {
+    if (body.kondisi_terbaru && dbUnit?.id) {
+      await safeUpdateRow(['armada'], 'id', String(dbUnit.id), {
         kondisi: String(body.kondisi_terbaru),
       });
+    }
+
+    // Sinkronkan juga ke armada_meta jika cocok
+    if (metaUnit) {
+      if (body.kondisi_terbaru) {
+        metaUnit.kondisi = body.kondisi_terbaru as Armada['kondisi'];
+        if (metaUnit.punya_crane && body.kondisi_terbaru === 'Baik') {
+          metaUnit.kondisi_crane = 'Normal';
+        }
+      }
+      if (/oli mesin/i.test(jenisServis)) metaUnit.tgl_ganti_oli_mesin = cleanDate;
+      if (/oli gardan|transmisi/i.test(jenisServis)) metaUnit.tgl_ganti_oli_gardan = cleanDate;
+      if (/\bban\b/i.test(jenisServis)) metaUnit.tgl_ganti_ban = cleanDate;
+      metaUnit.updated_driver_at = new Date().toISOString();
+      await saveCloudDoc('armada_meta', fleetMeta);
     }
 
     const saved = await safeInsertRow(['servis_armada', 'perawatan_armada'], {
       id: srvId,
       tanggal: cleanDate,
-      armada_id: armadaId,
+      armada_id: resolvedDbArmadaId,
       jenis_servis: jenisServis,
       bengkel_vendor: bengkel,
       biaya: numBiaya,
@@ -2530,8 +2879,9 @@ export async function handleSupabaseRequest<T>(
       if (pay.status === 'Dibayar') throw new Error('Gaji ini sudah dibayarkan.');
       if (!rekeningId) throw new Error('Pilih rekening sumber dana pembayaran gaji.');
       const now = new Date().toISOString();
+      const todayStr = now.slice(0, 10);
       await recordSupabaseCashFlow({
-        tanggal: now.slice(0, 10),
+        tanggal: todayStr,
         rekening_id: rekeningId,
         tipe: 'KELUAR',
         kategori: 'Gaji',
@@ -2540,6 +2890,22 @@ export async function handleSupabaseRequest<T>(
         referensi_modul: 'Payroll',
         referensi_id: id,
         user: currentUser,
+      });
+      await safeInsertRow(['pengeluaran'], {
+        id: newUuid(),
+        tanggal: todayStr,
+        kategori: 'Gaji & Payroll',
+        uraian: `Pembayaran Gaji ${namaKaryawan} (${pay.bulan}/${pay.tahun})`,
+        lokasi_proyek: 'Kantor & Lapangan PT SMSI',
+        nominal: totalBersih,
+        status: 'Dibayar',
+        rekening_id: rekeningId,
+        catatan_approval: `Auto-sinkron pembayaran gaji (${namaKaryawan})`,
+        created_by: toNullableUuid(currentUser.id),
+        approved_by: toNullableUuid(currentUser.id),
+        approved_at: now,
+        paid_at: now,
+        created_at: now,
       });
       const updated = await safeUpdateRow(['payroll'], 'id', id, {
         status: 'Dibayar',
@@ -2557,6 +2923,161 @@ export async function handleSupabaseRequest<T>(
     }
 
     throw new Error('Aksi payroll tidak valid.');
+  }
+
+  if (url === '/api/payroll/bayar-semua' && method === 'POST') {
+    const m = Number(body.bulan);
+    const y = Number(body.tahun);
+    const rekeningId = String(body.rekening_id || '');
+    if (!m || !y || !rekeningId) {
+      throw new Error('Periode bulan/tahun dan rekening sumber dana wajib dipilih.');
+    }
+
+    const monthPrefix = `${y}-${String(m).padStart(2, '0')}`;
+    const [allKar, allPay, allMakan] = await Promise.all([
+      safeSelectAll(['karyawan']),
+      safeSelectAll(['payroll']),
+      safeSelectAll(['makan_bbm']),
+    ]);
+
+    const karNameMap = new Map<string, string>();
+    for (const k of allKar) {
+      karNameMap.set(String(k.id), String(k.nama || 'Karyawan'));
+    }
+
+    const unpaidPayrolls = allPay.filter(
+      (p) => Number(p.bulan) === m && Number(p.tahun) === y && p.status !== 'Dibayar'
+    );
+    const unpaidMakans = allMakan.filter(
+      (mb) => String(mb.tanggal || '').startsWith(monthPrefix) && mb.status_bayar !== 'Dibayar'
+    );
+
+    const totalNeeded =
+      unpaidPayrolls.reduce((s, p) => s + Number(p.total_bersih || 0), 0) +
+      unpaidMakans.reduce((s, mb) => s + Number(mb.nominal || 0), 0);
+
+    if (totalNeeded <= 0) {
+      return { paidPayrollCount: 0, paidMakanCount: 0, totalNominal: 0 } as T;
+    }
+
+    const { data: rekBefore } = await sb
+      .from('rekening')
+      .select('nama_bank, saldo_berjalan')
+      .eq('id', rekeningId)
+      .single();
+    if (!rekBefore) throw new Error('Rekening bank tidak ditemukan.');
+    const saldoSaatIni = Number(rekBefore.saldo_berjalan || 0);
+    if (saldoSaatIni < totalNeeded) {
+      throw new Error(
+        `Saldo ${String(rekBefore.nama_bank || 'Rekening')} (Rp ${saldoSaatIni.toLocaleString(
+          'id-ID'
+        )}) tidak mencukupi untuk total bayar Rp ${totalNeeded.toLocaleString('id-ID')}.`
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    const todayStr = nowIso.slice(0, 10);
+    let paidPayrollCount = 0;
+    let paidMakanCount = 0;
+
+    for (const p of unpaidPayrolls) {
+      const pid = String(p.id);
+      const nominal = Number(p.total_bersih || 0);
+      const namaKar = karNameMap.get(String(p.karyawan_id)) || 'Karyawan';
+      if (nominal > 0) {
+        await recordSupabaseCashFlow({
+          tanggal: todayStr,
+          rekening_id: rekeningId,
+          tipe: 'KELUAR',
+          kategori: 'Gaji',
+          nominal,
+          keterangan: `Pembayaran Gaji ${namaKar} (${m}/${y})`,
+          referensi_modul: 'Payroll',
+          referensi_id: pid,
+          user: currentUser,
+        });
+        await safeInsertRow(['pengeluaran'], {
+          id: newUuid(),
+          tanggal: todayStr,
+          kategori: 'Gaji & Payroll',
+          uraian: `Pembayaran Gaji ${namaKar} (${m}/${y})`,
+          lokasi_proyek: 'Kantor & Lapangan PT SMSI',
+          nominal,
+          status: 'Dibayar',
+          rekening_id: rekeningId,
+          catatan_approval: `Auto-sinkron Bayar Semua (${namaKar})`,
+          created_by: toNullableUuid(currentUser.id),
+          approved_by: toNullableUuid(currentUser.id),
+          approved_at: nowIso,
+          paid_at: nowIso,
+          created_at: nowIso,
+        });
+      }
+      await safeUpdateRow(['payroll'], 'id', pid, {
+        status: 'Dibayar',
+        rekening_id: rekeningId,
+        dibayar_at: nowIso,
+      });
+      paidPayrollCount += 1;
+    }
+
+    for (const mb of unpaidMakans) {
+      const mid = String(mb.id);
+      const nominal = Number(mb.nominal || 0);
+      const namaKar = karNameMap.get(String(mb.karyawan_id)) || 'Karyawan';
+      const jenisLabel = String(mb.jenis || 'Makan & BBM');
+      const lokasi = String(mb.lokasi_proyek || 'Lapangan PT SMSI');
+      if (nominal > 0) {
+        await recordSupabaseCashFlow({
+          tanggal: todayStr,
+          rekening_id: rekeningId,
+          tipe: 'KELUAR',
+          kategori: 'Makan & BBM',
+          nominal,
+          keterangan: `${jenisLabel} - ${namaKar} (${lokasi})`,
+          referensi_modul: 'Makan & BBM',
+          referensi_id: mid,
+          user: currentUser,
+        });
+        await safeInsertRow(['pengeluaran'], {
+          id: newUuid(),
+          tanggal: todayStr,
+          kategori: 'Makan & BBM',
+          uraian: `${jenisLabel} - ${namaKar}`,
+          lokasi_proyek: lokasi,
+          nominal,
+          status: 'Dibayar',
+          rekening_id: rekeningId,
+          catatan_approval: `Auto-sinkron Bayar Semua (${namaKar})`,
+          created_by: toNullableUuid(currentUser.id),
+          approved_by: toNullableUuid(currentUser.id),
+          approved_at: nowIso,
+          paid_at: nowIso,
+          created_at: nowIso,
+        });
+      }
+      await safeUpdateRow(['makan_bbm'], 'id', mid, {
+        status_bayar: 'Dibayar',
+        rekening_id: rekeningId,
+      });
+      paidMakanCount += 1;
+    }
+
+    await insertAuditLog(
+      currentUser,
+      'PAY',
+      'Payroll',
+      `batch-pay-${m}-${y}`,
+      `Bayar Semua SDM (${m}/${y}): ${paidPayrollCount} gaji + ${paidMakanCount} makan/BBM = Rp ${totalNeeded.toLocaleString(
+        'id-ID'
+      )}`
+    );
+
+    return {
+      paidPayrollCount,
+      paidMakanCount,
+      totalNominal: totalNeeded,
+    } as T;
   }
 
   // 13. MODUL 8: PIUTANG
@@ -3138,44 +3659,452 @@ export async function handleSupabaseRequest<T>(
 
   // ===== MULTI-DIVISION ENDPOINTS (PROYEK, ALAT, INVENTARIS, ROTASI MANDOR, LADEN, DRIVER 12 ARMADA) =====
 
-  // PROYEK & SUB-PEKERJAAN
+  // PROYEK & SUB-PEKERJAAN (ALUR PERSETUJUAN BERJENJANG: DIRTEK -> DIRKEU -> DIRUT -> KEPALA MANDOR -> MANDOR -> LADEN)
   if (url === '/api/proyek' && method === 'POST') {
+    const canSubmitWorkflow =
+      isFullAccessRole(currentUser.role) || currentUser.role === 'direktur_teknik';
+    if (!canSubmitWorkflow) {
+      throw new Error(
+        'Hanya Direktur Teknik atau Admin Aplikasi yang dapat mengajukan proyek baru ke alur persetujuan.'
+      );
+    }
+
     const nama = String(body.nama_proyek || '').trim();
-    const klien = String(body.klien || 'PT PLN (Persero)').trim();
+    const sumberRaw = String(body.sumber_klien || '').trim();
+    const sumberKlien: SumberKlien =
+      sumberRaw === 'Perusahaan Swasta / Lainnya' ? 'Perusahaan Swasta / Lainnya' : 'PLN';
+    const klien = String(
+      body.klien ||
+        (sumberKlien === 'PLN' ? 'PT PLN (Persero)' : 'Perusahaan Swasta')
+    ).trim();
+    const skemaPembayaran =
+      String(body.skema_pembayaran || DEFAULT_SKEMA_PEMBAYARAN).trim() || DEFAULT_SKEMA_PEMBAYARAN;
     const lokasi = String(body.lokasi || '').trim();
     const nilaiKontrak = Number(body.nilai_kontrak || 0);
-    if (!nama || nilaiKontrak <= 0) {
+    const estimasiBiayaRaw = body.estimasi_biaya_operasional;
+    const estimasiBiaya =
+      estimasiBiayaRaw !== undefined && estimasiBiayaRaw !== null && estimasiBiayaRaw !== ''
+        ? Math.max(0, Number(estimasiBiayaRaw) || 0)
+        : Math.round(nilaiKontrak * 0.7);
+    if (!nama || !Number.isFinite(nilaiKontrak) || nilaiKontrak <= 0) {
       throw new Error('Nama proyek dan nilai kontrak (Rp) wajib diisi.');
     }
+    if (estimasiBiaya < 0 || !Number.isFinite(estimasiBiaya)) {
+      throw new Error('Estimasi biaya operasional tidak valid.');
+    }
+
     const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
     const now = new Date().toISOString();
-    const nextCode = `PRY-PLN-${new Date().getFullYear()}-${String(list.length + 1).padStart(2, '0')}`;
+    const prefix = sumberKlien === 'PLN' ? 'PRY-PLN' : 'PRY-SWT';
+    const nextCode = `${prefix}-${new Date().getFullYear()}-${String(list.length + 1).padStart(2, '0')}`;
+    const proyekId = `pry-${newUuid().slice(0, 8)}`;
+
+    const rawSubs = Array.isArray(body.sub_pekerjaan) ? body.sub_pekerjaan : [];
+    const builtSubs: SubPekerjaan[] = rawSubs
+      .map((s) => {
+        const rec = s as Record<string, unknown>;
+        const namaSub = String(rec.nama_sub || '').trim();
+        if (!namaSub) return null;
+        const bobotVal = Math.max(1, Math.min(100, Number(rec.bobot_persen || 0) || 10));
+        const alokasiInput = Number(rec.anggaran_alokasi || 0);
+        return {
+          id: `sub-${newUuid().slice(0, 8)}`,
+          proyek_id: proyekId,
+          nama_sub: namaSub,
+          bobot_persen: bobotVal,
+          progres_persen: 0,
+          anggaran_alokasi:
+            Number.isFinite(alokasiInput) && alokasiInput > 0
+              ? alokasiInput
+              : Math.round((estimasiBiaya * bobotVal) / 100),
+          dana_terpakai: 0,
+          penanggung_jawab: String(rec.penanggung_jawab || 'Tim Lapangan').trim(),
+          catatan_terakhir: String(rec.catatan_terakhir || '').trim(),
+          updated_at: now,
+          updated_by: currentUser.nama_lengkap,
+        } satisfies SubPekerjaan;
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
     const newProyek: Proyek = {
-      id: `pry-${newUuid().slice(0, 8)}`,
+      id: proyekId,
       kode_proyek: String(body.kode_proyek || nextCode).trim().toUpperCase(),
       nama_proyek: nama,
       klien,
+      sumber_klien: sumberKlien,
+      skema_pembayaran: skemaPembayaran,
       lokasi: lokasi || 'Area Operasional PT SMSI',
       nilai_kontrak: nilaiKontrak,
-      dana_terpakai: Math.max(0, Number(body.dana_terpakai || 0)),
+      estimasi_biaya_operasional: estimasiBiaya,
+      dana_terpakai: 0,
+      progres_total_persen: 0,
       tanggal_mulai: String(body.tanggal_mulai || now.slice(0, 10)),
       target_selesai: String(body.target_selesai || now.slice(0, 10)),
-      status: (body.status as Proyek['status']) || 'Berjalan',
-      sub_pekerjaan: [],
-      created_by: currentUser.nama_lengkap,
+      status: 'Menunggu Dirkeu',
+      catatan_dirtek: String(body.catatan_dirtek || '').trim() || undefined,
+      sub_pekerjaan: builtSubs,
+      created_by: `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`,
       created_at: now,
       updated_at: now,
     };
+
     list.unshift(newProyek);
     await saveCloudDoc('proyek', list);
+
+    const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
+    notifs.unshift({
+      id: `notif-pry-new-${newProyek.id}`,
+      tipe: 'PROYEK_WORKFLOW',
+      judul: `Pengajuan Proyek Baru · ${newProyek.kode_proyek}`,
+      pesan: `${currentUser.nama_lengkap} mengajukan "${newProyek.nama_proyek}" (${sumberKlien}, ${skemaPembayaran}). Kontrak Rp ${nilaiKontrak.toLocaleString('id-ID')} · Estimasi Biaya Rp ${estimasiBiaya.toLocaleString('id-ID')}. Menunggu validasi Direktur Keuangan.`,
+      severity: 'warning',
+      target_roles: ['direktur_keuangan', 'direktur_utama', 'admin_kantor', 'admin_aplikasi'],
+      referensi_id: newProyek.id,
+      is_read: false,
+      created_at: now,
+    });
+    await saveCloudDoc('notifikasi', notifs.slice(0, 80));
+
     await insertAuditLog(
       currentUser,
       'CREATE',
       'Proyek',
       newProyek.id,
-      `Buat proyek baru ${newProyek.kode_proyek}: ${newProyek.nama_proyek} (Rp ${nilaiKontrak.toLocaleString('id-ID')})`
+      `Ajukan proyek ${newProyek.kode_proyek} (Menunggu Dirkeu): ${newProyek.nama_proyek} · Kontrak Rp ${nilaiKontrak.toLocaleString('id-ID')} · Estimasi Rp ${estimasiBiaya.toLocaleString('id-ID')}`
     );
     return newProyek as T;
+  }
+
+  // TAHAP 2A: PERSETUJUAN DIREKTUR KEUANGAN (Menunggu Dirkeu -> Menunggu Dirut / Perlu Revisi / Ditolak)
+  if (url.startsWith('/api/proyek/') && url.endsWith('/approve-dirkeu') && method === 'PATCH') {
+    if (currentUser.role !== 'direktur_keuangan' && !isFullAccessRole(currentUser.role)) {
+      throw new Error('Hanya Direktur Keuangan atau Admin Aplikasi yang berwenang memvalidasi estimasi biaya proyek.');
+    }
+    const proyekId = url.replace('/api/proyek/', '').replace('/approve-dirkeu', '');
+    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const proyek = list.find((p) => p.id === proyekId);
+    if (!proyek) throw new Error('Proyek tidak ditemukan.');
+    if (proyek.status !== 'Menunggu Dirkeu' && proyek.status !== 'Perlu Revisi') {
+      throw new Error(`Proyek berstatus "${proyek.status}" tidak berada pada antrean validasi Direktur Keuangan.`);
+    }
+
+    const decision = String(body.decision || 'approve').trim().toLowerCase();
+    const catatan = String(body.catatan || '').trim();
+    const now = new Date().toISOString();
+    const actorLabel = `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`;
+
+    if (body.estimasi_biaya_operasional !== undefined && body.estimasi_biaya_operasional !== '') {
+      const est = Number(body.estimasi_biaya_operasional);
+      if (Number.isFinite(est) && est >= 0) {
+        proyek.estimasi_biaya_operasional = est;
+      }
+    }
+
+    if (decision === 'revisi') {
+      if (!catatan) {
+        throw new Error('Mohon sertakan catatan revisi untuk Direktur Teknik.');
+      }
+      proyek.status = 'Perlu Revisi';
+      proyek.catatan_dirkeu = catatan;
+      proyek.approved_dirkeu_by = undefined;
+      proyek.approved_dirkeu_at = undefined;
+      proyek.approved_dirut_by = undefined;
+      proyek.approved_dirut_at = undefined;
+    } else if (decision === 'tolak') {
+      if (!catatan) {
+        throw new Error('Mohon sertakan alasan penolakan proyek.');
+      }
+      proyek.status = 'Ditolak';
+      proyek.catatan_dirkeu = catatan;
+      proyek.approved_dirkeu_by = undefined;
+      proyek.approved_dirkeu_at = undefined;
+      proyek.approved_dirut_by = undefined;
+      proyek.approved_dirut_at = undefined;
+    } else {
+      proyek.status = 'Menunggu Dirut';
+      proyek.approved_dirkeu_by = actorLabel;
+      proyek.approved_dirkeu_at = now;
+      proyek.catatan_dirkeu = catatan || 'Estimasi biaya operasional disetujui dan diteruskan ke Direktur Utama.';
+    }
+
+    proyek.updated_at = now;
+    await saveCloudDoc('proyek', list);
+
+    const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
+    notifs.unshift({
+      id: `notif-pry-keu-${proyek.id}-${Date.now().toString(36)}`,
+      tipe: 'PROYEK_WORKFLOW',
+      judul:
+        decision === 'approve'
+          ? `Disetujui Dir. Keuangan · ${proyek.kode_proyek}`
+          : decision === 'revisi'
+            ? `Revisi Diminta Dir. Keuangan · ${proyek.kode_proyek}`
+            : `Ditolak Dir. Keuangan · ${proyek.kode_proyek}`,
+      pesan: `${actorLabel}: ${proyek.nama_proyek} — ${proyek.catatan_dirkeu}`,
+      severity: decision === 'approve' ? 'info' : 'warning',
+      target_roles:
+        decision === 'approve'
+          ? ['direktur_utama', 'direktur_teknik', 'admin_kantor', 'admin_aplikasi']
+          : ['direktur_teknik', 'direktur_utama', 'admin_aplikasi'],
+      referensi_id: proyek.id,
+      is_read: false,
+      created_at: now,
+    });
+    await saveCloudDoc('notifikasi', notifs.slice(0, 80));
+
+    await insertAuditLog(
+      currentUser,
+      decision === 'approve' ? 'APPROVE' : 'REJECT',
+      'Proyek',
+      proyek.id,
+      `Dir. Keuangan (${decision}) proyek ${proyek.kode_proyek}: status kini ${proyek.status}`
+    );
+    return proyek as T;
+  }
+
+  // TAHAP 2B: PERSETUJUAN FINAL DIREKTUR UTAMA (Wajib Sudah Disetujui Dir. Keuangan!)
+  if (url.startsWith('/api/proyek/') && url.endsWith('/approve-dirut') && method === 'PATCH') {
+    if (currentUser.role !== 'direktur_utama' && !isFullAccessRole(currentUser.role)) {
+      throw new Error('Hanya Direktur Utama atau Admin Aplikasi yang berwenang memberikan approval final proyek.');
+    }
+    const proyekId = url.replace('/api/proyek/', '').replace('/approve-dirut', '');
+    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const proyek = list.find((p) => p.id === proyekId);
+    if (!proyek) throw new Error('Proyek tidak ditemukan.');
+
+    // Hard Gate: Tidak boleh diserahkan ke lapangan sebelum disetujui Direktur Keuangan
+    if (proyek.status !== 'Menunggu Dirut' || !proyek.approved_dirkeu_at) {
+      throw new Error(
+        'Proyek belum disetujui Direktur Keuangan. Validasi biaya wajib selesai sebelum diserahkan ke Kepala Mandor.'
+      );
+    }
+
+    const decision = String(body.decision || 'approve').trim().toLowerCase();
+    const catatan = String(body.catatan || '').trim();
+    const now = new Date().toISOString();
+    const actorLabel = `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`;
+
+    if (decision === 'revisi') {
+      if (!catatan) {
+        throw new Error('Mohon sertakan catatan revisi untuk Direktur Teknik.');
+      }
+      proyek.status = 'Perlu Revisi';
+      proyek.catatan_dirut = catatan;
+      proyek.approved_dirut_by = undefined;
+      proyek.approved_dirut_at = undefined;
+    } else if (decision === 'tolak') {
+      if (!catatan) {
+        throw new Error('Mohon sertakan alasan penolakan proyek.');
+      }
+      proyek.status = 'Ditolak';
+      proyek.catatan_dirut = catatan;
+      proyek.approved_dirut_by = undefined;
+      proyek.approved_dirut_at = undefined;
+    } else {
+      proyek.status = 'Diserahkan ke Lapangan';
+      proyek.approved_dirut_by = actorLabel;
+      proyek.approved_dirut_at = now;
+      proyek.catatan_dirut =
+        catatan || 'Disetujui final oleh Direktur Utama dan diserahkan ke Kepala Mandor.';
+    }
+
+    proyek.updated_at = now;
+    await saveCloudDoc('proyek', list);
+
+    const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
+    notifs.unshift({
+      id: `notif-pry-ut-${proyek.id}-${Date.now().toString(36)}`,
+      tipe: 'PROYEK_WORKFLOW',
+      judul:
+        decision === 'approve'
+          ? `Proyek Diserahkan ke Lapangan · ${proyek.kode_proyek}`
+          : decision === 'revisi'
+            ? `Revisi Diminta Dir. Utama · ${proyek.kode_proyek}`
+            : `Ditolak Dir. Utama · ${proyek.kode_proyek}`,
+      pesan: `${actorLabel}: ${proyek.nama_proyek} — ${proyek.catatan_dirut}`,
+      severity: decision === 'approve' ? 'info' : 'warning',
+      target_roles:
+        decision === 'approve'
+          ? ['kepala_mandor', 'mandor', 'direktur_teknik', 'direktur_keuangan', 'admin_kantor', 'admin_aplikasi']
+          : ['direktur_teknik', 'direktur_keuangan', 'admin_aplikasi'],
+      referensi_id: proyek.id,
+      is_read: false,
+      created_at: now,
+    });
+    await saveCloudDoc('notifikasi', notifs.slice(0, 80));
+
+    await insertAuditLog(
+      currentUser,
+      decision === 'approve' ? 'APPROVE' : 'REJECT',
+      'Proyek',
+      proyek.id,
+      `Dir. Utama (${decision}) proyek ${proyek.kode_proyek}: status kini ${proyek.status}`
+    );
+    return proyek as T;
+  }
+
+  // KIRIM ULANG PROYEK YANG PERLU REVISI (DIRTEK -> MENUNGGU DIRKEU)
+  if (url.startsWith('/api/proyek/') && url.endsWith('/resubmit') && method === 'PATCH') {
+    if (currentUser.role !== 'direktur_teknik' && !isFullAccessRole(currentUser.role)) {
+      throw new Error('Hanya Direktur Teknik atau Admin Aplikasi yang dapat mengirim ulang revisi proyek.');
+    }
+    const proyekId = url.replace('/api/proyek/', '').replace('/resubmit', '');
+    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const proyek = list.find((p) => p.id === proyekId);
+    if (!proyek) throw new Error('Proyek tidak ditemukan.');
+    if (proyek.status !== 'Perlu Revisi') {
+      throw new Error('Hanya proyek berstatus Perlu Revisi yang dapat diajukan ulang.');
+    }
+
+    const now = new Date().toISOString();
+    if (body.estimasi_biaya_operasional !== undefined) {
+      const est = Number(body.estimasi_biaya_operasional);
+      if (Number.isFinite(est) && est >= 0) {
+        proyek.estimasi_biaya_operasional = est;
+      }
+    }
+    if (body.nilai_kontrak !== undefined) {
+      const nk = Number(body.nilai_kontrak);
+      if (Number.isFinite(nk) && nk > 0) {
+        proyek.nilai_kontrak = nk;
+      }
+    }
+    if (body.catatan_dirtek !== undefined) {
+      proyek.catatan_dirtek = String(body.catatan_dirtek).trim();
+    }
+    proyek.status = 'Menunggu Dirkeu';
+    proyek.approved_dirkeu_by = undefined;
+    proyek.approved_dirkeu_at = undefined;
+    proyek.approved_dirut_by = undefined;
+    proyek.approved_dirut_at = undefined;
+    proyek.updated_at = now;
+    await saveCloudDoc('proyek', list);
+
+    const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
+    notifs.unshift({
+      id: `notif-pry-resub-${proyek.id}-${Date.now().toString(36)}`,
+      tipe: 'PROYEK_WORKFLOW',
+      judul: `Revisi Diajukan Ulang · ${proyek.kode_proyek}`,
+      pesan: `${currentUser.nama_lengkap} mengirim ulang revisi proyek "${proyek.nama_proyek}" untuk validasi ulang Direktur Keuangan.`,
+      severity: 'warning',
+      target_roles: ['direktur_keuangan', 'direktur_utama', 'admin_kantor', 'admin_aplikasi'],
+      referensi_id: proyek.id,
+      is_read: false,
+      created_at: now,
+    });
+    await saveCloudDoc('notifikasi', notifs.slice(0, 80));
+
+    await insertAuditLog(
+      currentUser,
+      'UPDATE',
+      'Proyek',
+      proyek.id,
+      `Kirim ulang revisi proyek ${proyek.kode_proyek} ke Direktur Keuangan`
+    );
+    return proyek as T;
+  }
+
+  // TAHAP 3: DISTRIBUSI PEKERJAAN (KEPALA MANDOR -> MANDOR -> KARYAWAN LAPANGAN)
+  if (url.startsWith('/api/proyek/') && url.endsWith('/distribute') && method === 'PATCH') {
+    const canDistribute =
+      isFullAccessRole(currentUser.role) ||
+      currentUser.role === 'kepala_mandor' ||
+      currentUser.role === 'mandor' ||
+      currentUser.role === 'direktur_teknik';
+    if (!canDistribute) {
+      throw new Error('Anda tidak memiliki kewenangan mendistribusikan pekerjaan proyek ke lapangan.');
+    }
+    const proyekId = url.replace('/api/proyek/', '').replace('/distribute', '');
+    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const proyek = list.find((p) => p.id === proyekId);
+    if (!proyek) throw new Error('Proyek tidak ditemukan.');
+
+    // Hard Gate: Pastikan proyek sudah melewati approval Dirkeu & Dirut
+    if (
+      proyek.status !== 'Diserahkan ke Lapangan' &&
+      proyek.status !== 'Berjalan'
+    ) {
+      throw new Error(
+        `Proyek berstatus "${proyek.status}" belum diserahkan oleh Direktur Utama ke lapangan.`
+      );
+    }
+    if (
+      (proyek.approved_dirkeu_at === undefined || proyek.approved_dirut_at === undefined) &&
+      proyek.status === 'Diserahkan ke Lapangan'
+    ) {
+      throw new Error(
+        'Proyek wajib mendapat persetujuan Direktur Keuangan dan Direktur Utama sebelum didistribusikan.'
+      );
+    }
+
+    const now = new Date().toISOString();
+    const mandorNama = String(body.mandor_ditugaskan || proyek.mandor_ditugaskan || '').trim();
+    if (!mandorNama) {
+      throw new Error('Pilih Mandor yang ditugaskan untuk proyek ini.');
+    }
+    const rawKaryawan = Array.isArray(body.karyawan_ditugaskan)
+      ? body.karyawan_ditugaskan.map((x) => String(x).trim()).filter(Boolean)
+      : proyek.karyawan_ditugaskan || [];
+
+    proyek.mandor_ditugaskan = mandorNama;
+    proyek.karyawan_ditugaskan = Array.from(new Set(rawKaryawan));
+    proyek.distributed_by = `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`;
+    proyek.distributed_at = now;
+    proyek.status = 'Berjalan';
+
+    // Opsional penugasan per sub-pekerjaan
+    const subAssignments = body.sub_assignments as
+      | Record<string, { mandor_nama?: string; karyawan_list?: string[] }>
+      | undefined;
+    if (subAssignments && typeof subAssignments === 'object') {
+      for (const sub of proyek.sub_pekerjaan) {
+        const assign = subAssignments[sub.id];
+        if (assign) {
+          if (assign.mandor_nama !== undefined) {
+            sub.mandor_nama = String(assign.mandor_nama).trim() || mandorNama;
+            sub.penanggung_jawab = sub.mandor_nama;
+          }
+          if (Array.isArray(assign.karyawan_list)) {
+            sub.karyawan_list = assign.karyawan_list.map((x) => String(x).trim()).filter(Boolean);
+          }
+          sub.updated_at = now;
+          sub.updated_by = currentUser.nama_lengkap;
+        }
+      }
+    } else if (body.apply_to_all_subs) {
+      for (const sub of proyek.sub_pekerjaan) {
+        sub.mandor_nama = mandorNama;
+        sub.updated_at = now;
+        sub.updated_by = currentUser.nama_lengkap;
+      }
+    }
+
+    proyek.progres_total_persen = calcProjectProgress(proyek);
+    proyek.updated_at = now;
+    await saveCloudDoc('proyek', list);
+
+    const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
+    notifs.unshift({
+      id: `notif-pry-dist-${proyek.id}-${Date.now().toString(36)}`,
+      tipe: 'PROYEK_WORKFLOW',
+      judul: `Distribusi Mandor · ${proyek.kode_proyek}`,
+      pesan: `${currentUser.nama_lengkap} menugaskan Mandor ${mandorNama}${proyek.karyawan_ditugaskan.length > 0 ? ` & ${proyek.karyawan_ditugaskan.length} pekerja` : ''} pada proyek "${proyek.nama_proyek}".`,
+      severity: 'info',
+      target_roles: ['mandor', 'laden', 'karyawan_lapangan', 'direktur_teknik', 'direktur_utama', 'admin_kantor'],
+      referensi_id: proyek.id,
+      is_read: false,
+      created_at: now,
+    });
+    await saveCloudDoc('notifikasi', notifs.slice(0, 80));
+
+    await insertAuditLog(
+      currentUser,
+      'UPDATE',
+      'Proyek',
+      proyek.id,
+      `Distribusi proyek ${proyek.kode_proyek} ke Mandor ${mandorNama} (${proyek.karyawan_ditugaskan.length} anggota)`
+    );
+    return proyek as T;
   }
 
   if (url.startsWith('/api/proyek/') && url.endsWith('/sub') && method === 'POST') {
@@ -3202,6 +4131,7 @@ export async function handleSupabaseRequest<T>(
     proyek.sub_pekerjaan.push(newSub);
     proyek.updated_at = now;
     proyek.dana_terpakai = proyek.sub_pekerjaan.reduce((s, x) => s + x.dana_terpakai, 0);
+    proyek.progres_total_persen = calcProjectProgress(proyek);
     await saveCloudDoc('proyek', list);
     return newSub as T;
   }
@@ -3225,10 +4155,14 @@ export async function handleSupabaseRequest<T>(
     if (body.catatan_terakhir !== undefined) {
       sub.catatan_terakhir = String(body.catatan_terakhir).trim();
     }
+    if (body.mandor_nama !== undefined) {
+      sub.mandor_nama = String(body.mandor_nama).trim();
+    }
     sub.updated_at = now;
     sub.updated_by = currentUser.nama_lengkap;
     proyek.updated_at = now;
     proyek.dana_terpakai = proyek.sub_pekerjaan.reduce((s, x) => s + x.dana_terpakai, 0);
+    proyek.progres_total_persen = calcProjectProgress(proyek);
     await saveCloudDoc('proyek', list);
     return sub as T;
   }
@@ -3238,15 +4172,21 @@ export async function handleSupabaseRequest<T>(
     const namaAlat = String(body.nama_alat || '').trim();
     const qty = Math.max(1, Number(body.qty || 1));
     const harga = Math.max(0, Number(body.estimasi_harga_satuan || 0));
-    if (!namaAlat) throw new Error('Nama alat wajib diisi.');
+    if (!namaAlat) throw new Error('Nama item pengajuan wajib diisi.');
     const list = await loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat);
     const now = new Date().toISOString();
+    const kategoriInput = String(body.kategori || 'Beli Alat').trim();
+    const kodePrefix = /armada baru|pembelian armada/i.test(kategoriInput)
+      ? 'REQ-ARM'
+      : /servis|oli|ban|crane|bengkel|kendaraan/i.test(kategoriInput)
+      ? 'REQ-SRV'
+      : 'REQ-ALT';
     const item: PengajuanAlat = {
       id: `pga-${newUuid().slice(0, 8)}`,
       tanggal: now.slice(0, 10),
-      kode_pengajuan: `REQ-ALT-${String(list.length + 1).padStart(3, '0')}`,
+      kode_pengajuan: `${kodePrefix}-${String(list.length + 1).padStart(3, '0')}`,
       nama_alat: namaAlat,
-      kategori: String(body.kategori || 'Alat Jaringan').trim(),
+      kategori: kategoriInput,
       qty,
       satuan: String(body.satuan || 'Unit').trim(),
       estimasi_harga_satuan: harga,
@@ -3266,15 +4206,22 @@ export async function handleSupabaseRequest<T>(
     notifs.unshift({
       id: `notif-pga-${item.id}`,
       tipe: 'PENGAJUAN_ALAT',
-      judul: `Pengajuan Alat Baru · ${item.kode_pengajuan}`,
-      pesan: `${item.diajukan_oleh} mengajukan ${item.qty} ${item.satuan} ${item.nama_alat} (Estimasi Rp ${item.total_estimasi.toLocaleString('id-ID')}).`,
+      judul: `Pengajuan Baru · ${item.kode_pengajuan}`,
+      pesan: `${item.diajukan_oleh} mengajukan ${item.qty} ${item.satuan} ${item.nama_alat} (${item.kategori} · Estimasi Rp ${item.total_estimasi.toLocaleString('id-ID')}).`,
       severity: item.prioritas === 'Kritis' ? 'critical' : 'warning',
-      target_roles: ['direktur_utama', 'direktur_keuangan'],
+      target_roles: ['direktur_utama', 'direktur_keuangan', 'admin_kantor', 'admin_aplikasi'],
       referensi_id: item.id,
       is_read: false,
       created_at: now,
     });
     await saveCloudDoc('notifikasi', notifs.slice(0, 80));
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Pengajuan',
+      item.id,
+      `${item.kode_pengajuan} · ${item.kategori}: ${item.nama_alat} (${item.qty} ${item.satuan}) — Rp ${item.total_estimasi.toLocaleString('id-ID')}`
+    );
     return item as T;
   }
 
@@ -3282,8 +4229,9 @@ export async function handleSupabaseRequest<T>(
     const id = url.replace('/api/pengajuan-alat/', '');
     const list = await loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat);
     const target = list.find((p) => p.id === id);
-    if (!target) throw new Error('Pengajuan alat tidak ditemukan.');
+    if (!target) throw new Error('Pengajuan tidak ditemukan.');
     const now = new Date().toISOString();
+    const prevStatus = target.status;
     if (body.status) {
       target.status = body.status as PengajuanAlat['status'];
     }
@@ -3292,8 +4240,129 @@ export async function handleSupabaseRequest<T>(
     }
     target.disetujui_oleh = `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`;
     target.updated_at = now;
+
+    // Auto-Sync Real-Time ke log Pengeluaran & saldo kas saat disetujui Direktur Keuangan / Direktur Utama / Admin Aplikasi
+    let syncedExpenseStatus: 'Dibayar' | 'Disetujui' | null = null;
+    const isNowApproved =
+      target.status === 'Disetujui Direktur' || target.status === 'Disetujui Keuangan';
+    const wasAlreadyApprovedOrSynced =
+      prevStatus === 'Disetujui Direktur' ||
+      prevStatus === 'Disetujui Keuangan' ||
+      prevStatus === 'Dibeli';
+
+    if (isNowApproved && !wasAlreadyApprovedOrSynced && Boolean(body.auto_sync_expense !== false)) {
+      const combinedText = `${target.kategori} ${target.nama_alat} ${target.keterangan}`.toLowerCase();
+      const autoKategori =
+        /pembelian armada|beli armada|armada baru|unit baru|beli truk|beli mobil|truk baru|mobil baru|pick up baru|innova baru|pengadaan armada|pengadaan kendaraan/.test(
+          combinedText
+        )
+          ? 'Pembelian Armada'
+          : /servis|service|ganti oli|oli mesin|oli gardan|ganti ban|ban baru|crane|bengkel|perbaikan kendaraan|perbaikan armada|armada|kendaraan|truk|mobil/.test(
+              combinedText
+            )
+          ? 'Servis Kendaraan'
+          : 'Beli Alat';
+
+      const nominal = Math.max(0, Number(target.total_estimasi) || 0);
+      const uraian = `${target.kode_pengajuan} · ${target.nama_alat} (${target.qty} ${target.satuan})${target.keterangan ? ` — ${target.keterangan}` : ''}`;
+      const lokasiProyek = target.proyek_terkait || 'Operasional Gudang';
+      const expId = newUuid();
+
+      let chosenRekId = body.rekening_id ? String(body.rekening_id) : '';
+      if (!chosenRekId && nominal > 0) {
+        try {
+          const { data: rekRows } = await sb
+            .from('rekening')
+            .select('id, saldo_berjalan')
+            .order('saldo_berjalan', { ascending: false });
+          const sufficient = (rekRows || []).find(
+            (r) => Number(r.saldo_berjalan || 0) >= nominal
+          );
+          if (sufficient?.id) {
+            chosenRekId = String(sufficient.id);
+          }
+        } catch {
+          // Lanjutkan tanpa pemotongan saldo jika gagal membaca tabel rekening
+        }
+      }
+
+      let paidSuccessfully = false;
+      const expPayload: Record<string, unknown> = {
+        id: expId,
+        tanggal: now.slice(0, 10),
+        kategori: autoKategori,
+        uraian,
+        lokasi_proyek: lokasiProyek,
+        nominal,
+        status: 'Disetujui',
+        catatan_approval:
+          target.catatan_keuangan ||
+          `Disetujui (ACC) oleh ${ROLE_LABELS[currentUser.role]}`,
+        created_by: toNullableUuid(currentUser.id),
+        approved_by: toNullableUuid(currentUser.id),
+        approved_at: now,
+        created_at: now,
+      };
+
+      const savedExp = await safeInsertRow(['pengeluaran'], expPayload);
+      const realExpId = String(savedExp?.id || expId);
+
+      if (chosenRekId && nominal > 0) {
+        try {
+          await recordSupabaseCashFlow({
+            tanggal: now.slice(0, 10),
+            rekening_id: chosenRekId,
+            tipe: 'KELUAR',
+            kategori: autoKategori,
+            nominal,
+            keterangan: `${uraian} (${lokasiProyek})`,
+            referensi_modul: 'Pengeluaran',
+            referensi_id: realExpId,
+            user: currentUser,
+          });
+          await safeUpdateRow(['pengeluaran'], 'id', realExpId, {
+            status: 'Dibayar',
+            rekening_id: chosenRekId,
+            paid_at: now,
+          });
+          target.rekening_id = chosenRekId;
+          paidSuccessfully = true;
+        } catch {
+          // Biarkan berstatus Disetujui jika saldo kas tidak mencukupi
+        }
+      }
+
+      syncedExpenseStatus = paidSuccessfully ? 'Dibayar' : 'Disetujui';
+      await insertAuditLog(
+        currentUser,
+        paidSuccessfully ? 'PAY' : 'CREATE',
+        'Pengeluaran',
+        realExpId,
+        `Auto-sinkron ACC ${target.kode_pengajuan} (${autoKategori}): ${target.nama_alat} — Rp ${nominal.toLocaleString('id-ID')}${paidSuccessfully ? ' (saldo kas terpotong otomatis)' : ' (menunggu pembayaran)'}`
+      );
+    }
+
     await saveCloudDoc('pengajuan_alat', list);
-    return target as T;
+
+    const auditAction: AuditAction =
+      target.status === 'Ditolak'
+        ? 'REJECT'
+        : target.status === 'Disetujui Direktur' || target.status === 'Disetujui Keuangan'
+        ? 'APPROVE'
+        : target.status === 'Dibeli'
+        ? 'PAY'
+        : 'UPDATE';
+    await insertAuditLog(
+      currentUser,
+      auditAction,
+      'Pengajuan',
+      target.id,
+      `${target.kode_pengajuan} · ${target.nama_alat} (${prevStatus} → ${target.status}) — Rp ${(Number(target.total_estimasi) || 0).toLocaleString('id-ID')}`
+    );
+    return {
+      ...target,
+      synced_expense_status: syncedExpenseStatus,
+    } as T;
   }
 
   // INVENTARIS & PEMELIHARAAN FASILITAS (STAF GUDANG)
@@ -3330,16 +4399,50 @@ export async function handleSupabaseRequest<T>(
       'inventaris_fasilitas',
       createInitialInventarisFasilitas
     );
-    const target = list.find((i) => i.id === id);
-    if (!target) throw new Error('Data inventaris tidak ditemukan.');
     const now = new Date().toISOString();
+    let target = list.find((i) => i.id === id);
+    if (!target) {
+      // Cek juga jika item berasal dari tabel public.gudang_alat
+      const gudangRows = await safeSelectOptionalTable('gudang_alat');
+      const g = gudangRows.find((r) => String(r.id || '') === id);
+      if (g) {
+        target = {
+          id,
+          kode_inventaris: String(g.kode_inventaris || g.kode || `FAS-${id.slice(0, 6).toUpperCase()}`),
+          nama_item: String(g.nama_item || g.nama_alat || g.nama || 'Alat Gudang'),
+          kategori: (String(g.kategori || 'Alat Kerja') as InventarisFasilitas['kategori']),
+          lokasi: String(g.lokasi || g.lokasi_gudang || 'Gudang Utama'),
+          jumlah: Math.max(0, Number(g.jumlah ?? g.qty ?? 1)),
+          kondisi: (String(g.kondisi || 'Baik') as InventarisFasilitas['kondisi']),
+          jadwal_cek_berikutnya: String(g.jadwal_cek_berikutnya || now.slice(0, 10)),
+          terakhir_dicek: now.slice(0, 10),
+          catatan: String(g.catatan || ''),
+          petugas: currentUser.nama_lengkap,
+          updated_at: now,
+        };
+        list.unshift(target);
+      }
+    }
+    if (!target) throw new Error('Data inventaris tidak ditemukan.');
     if (body.kondisi) target.kondisi = body.kondisi as InventarisFasilitas['kondisi'];
+    if (body.jumlah !== undefined) target.jumlah = Math.max(0, Number(body.jumlah) || 0);
     if (body.catatan !== undefined) target.catatan = String(body.catatan).trim();
     if (body.jadwal_cek_berikutnya) target.jadwal_cek_berikutnya = String(body.jadwal_cek_berikutnya);
     target.terakhir_dicek = now.slice(0, 10);
     target.petugas = currentUser.nama_lengkap;
     target.updated_at = now;
     await saveCloudDoc('inventaris_fasilitas', list);
+    try {
+      await safeUpdateRow(['gudang_alat'], 'id', id, {
+        kondisi: target.kondisi,
+        jumlah: target.jumlah,
+        terakhir_dicek: target.terakhir_dicek,
+        petugas: target.petugas,
+        updated_at: now,
+      });
+    } catch {
+      // Abaikan jika tabel public.gudang_alat belum tersedia
+    }
     return target as T;
   }
 
@@ -3579,7 +4682,7 @@ export async function handleSupabaseRequest<T>(
     state.updated_at = now;
     await saveCloudDoc('rotasi_mandor', state);
 
-    // Best-effort sinkron ke kolom peran_hari_ini pada tabel profiles Supabase
+    // Best-effort sinkron ke kolom peran_hari_ini pada tabel profiles & tim_lapangan Supabase
     try {
       const profiles = await fetchOrderedProfiles();
       const matchedProf = profiles.find(
@@ -3593,8 +4696,15 @@ export async function handleSupabaseRequest<T>(
           peran_hari_ini: nextRole,
         });
       }
+      if (targetAnggotaId) {
+        await safeUpdateRow(['tim_lapangan'], 'id', targetAnggotaId, {
+          peran_hari_ini: nextRole,
+          is_mandor_aktif: nextRole === 'mandor',
+          tanggal_ditunjuk: nextRole === 'mandor' ? today : undefined,
+        });
+      }
     } catch {
-      // Tetap lanjut jika kolom peran_hari_ini belum ada di tabel profiles Supabase
+      // Tetap lanjut jika kolom peran_hari_ini / tim_lapangan belum tersedia di Supabase
     }
 
     const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
@@ -3664,12 +4774,13 @@ export async function handleSupabaseRequest<T>(
     reports.unshift(report);
     await saveCloudDoc('laporan_laden', reports.slice(0, 120));
 
-    // Sinkronkan persentase progres langsung ke Sub-Pekerjaan Proyek
+    // Sinkronkan persentase progres langsung ke Sub-Pekerjaan & hitung ulang progres tertimbang Proyek
     if (proyek && sub) {
       sub.progres_persen = progres;
       sub.catatan_terakhir = catatan;
       sub.updated_at = now;
       sub.updated_by = currentUser.nama_lengkap;
+      proyek.progres_total_persen = calcProjectProgress(proyek);
       proyek.updated_at = now;
       await saveCloudDoc('proyek', proyekList);
     }
@@ -3679,7 +4790,7 @@ export async function handleSupabaseRequest<T>(
       id: `notif-lpl-${report.id}`,
       tipe: 'PROGRES_LAPANGAN',
       judul: `Laporan Progres ${progres}% · ${report.nama_sub}`,
-      pesan: `${report.pelapor_nama}: ${catatan}`,
+      pesan: `${report.pelapor_nama} (${report.nama_proyek}): ${catatan}`,
       severity: 'info',
       target_roles: ['admin_aplikasi', 'direktur_utama', 'direktur_teknik', 'kepala_mandor', 'mandor', 'admin_kantor'],
       referensi_id: report.id,
@@ -3889,7 +5000,21 @@ export async function handleSupabaseRequest<T>(
   if (url.startsWith('/api/driver-armada/') && method === 'PATCH') {
     const unitIdOrCode = url.replace('/api/driver-armada/', '');
     const fleet = await loadCloudDoc<Armada[]>('armada_meta', createDefault12FleetUnits);
-    const target = fleet.find((u) => u.id === unitIdOrCode || u.kode_unit === unitIdOrCode);
+    let target = fleet.find((u) => u.id === unitIdOrCode || u.kode_unit === unitIdOrCode);
+    if (!target) {
+      try {
+        const { data: dbRow } = await sb
+          .from('armada')
+          .select('id,kode_unit')
+          .eq('id', unitIdOrCode)
+          .maybeSingle();
+        if (dbRow?.kode_unit) {
+          target = fleet.find((u) => u.kode_unit === String(dbRow.kode_unit));
+        }
+      } catch {
+        // Abaikan jika gagal lookup UUID
+      }
+    }
     if (!target) throw new Error('Unit armada tidak ditemukan.');
 
     const now = new Date().toISOString();
@@ -3910,6 +5035,21 @@ export async function handleSupabaseRequest<T>(
     }
 
     await saveCloudDoc('armada_meta', fleet);
+
+    // Best-effort sinkronisasi status kondisi ke tabel public.armada jika unit terdaftar di sana
+    try {
+      const { data: matchingRows } = await sb
+        .from('armada')
+        .select('id,kode_unit')
+        .or(`id.eq.${target.id},kode_unit.eq.${target.kode_unit}`);
+      for (const row of matchingRows || []) {
+        if (row.id) {
+          await safeUpdateRow(['armada'], 'id', String(row.id), { kondisi: target.kondisi });
+        }
+      }
+    } catch {
+      // Abaikan jika tabel armada belum memiliki kolom/baris cocok
+    }
 
     // Jika Driver input Kondisi Crane Perlu Servis/Kritis, langsung buat notifikasi ke 3 Direktur + Super Admin!
     if (
@@ -3934,7 +5074,7 @@ export async function handleSupabaseRequest<T>(
     await insertAuditLog(
       currentUser,
       'UPDATE',
-      'Dashboard Driver',
+      'Armada & Perawatan',
       target.id,
       `Update armada ${target.kode_unit} (${target.nama_unit}) — Crane: ${target.kondisi_crane || 'Normal'}`
     );

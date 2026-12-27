@@ -216,7 +216,8 @@
 /* Tipografi Nominal Rupiah & Persentase: Space Grotesk Bold + Gradien Metalik Dual-Theme */
 .text-balance-silver,
 .text-rupiah-metallic,
-.text-pct-metallic {
+.text-pct-metallic,
+.dark-metallic-number {
   font-family: 'Space Grotesk', 'Plus Jakarta Sans', sans-serif;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -230,9 +231,11 @@
 html.dark .text-balance-silver,
 html.dark .text-rupiah-metallic,
 html.dark .text-pct-metallic,
+html.dark .dark-metallic-number,
 html[data-theme="dark"] .text-balance-silver,
 html[data-theme="dark"] .text-rupiah-metallic,
-html[data-theme="dark"] .text-pct-metallic {
+html[data-theme="dark"] .text-pct-metallic,
+html[data-theme="dark"] .dark-metallic-number {
   background: linear-gradient(180deg, #ffffff 30%, #7a7d85 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -1233,10 +1236,96 @@ html[data-theme="light"] textarea::placeholder {
   will-change: transform, opacity;
 }
 
+/* Gerak Lengan Boom Hidrolik + Bucket Lift (CSS Transition Murni — 60fps Ringan di HP RAM 4GB) */
+.smsi-boom-arm {
+  transform-box: view-box;
+  transform-origin: 347px 256px;
+  transform: rotate(0deg);
+  transition: transform 0.9s ease-in-out;
+  will-change: transform;
+}
+
+.smsi-boom-arm.is-raised {
+  transform: rotate(-22deg);
+}
+
+/* Mobile Radial Arc Menu (GPU translate3d + opacity murni, tanpa putaran & tanpa backdrop-blur) */
+.smsi-radial-scrim {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity;
+}
+
+.smsi-radial-scrim.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.smsi-radial-item {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  margin-left: -34px;
+  width: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  transform: translate3d(0, 0, 0) scale(0.35);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.smsi-radial-item.is-open {
+  transform: translate3d(var(--rad-x, 0px), var(--rad-y, 0px), 0) scale(1);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.smsi-radial-node {
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 30% 25%, #1d212b 0%, #090a0e 74%, #050507 100%);
+  border: 1.5px solid rgba(203, 213, 225, 0.55);
+  box-shadow:
+    0 12px 24px -6px rgba(0, 0, 0, 0.9),
+    inset 0 1px 1px rgba(255, 255, 255, 0.25),
+    inset 0 -2px 5px rgba(0, 0, 0, 0.72);
+}
+
+.smsi-radial-node.is-active {
+  border-color: #f8fafc;
+  box-shadow:
+    0 12px 26px -6px rgba(0, 0, 0, 0.92),
+    0 0 14px rgba(248, 250, 252, 0.28),
+    inset 0 1px 2px rgba(255, 255, 255, 0.42);
+}
+
+.smsi-radial-node.is-danger {
+  border-color: rgba(248, 113, 113, 0.65);
+  background: radial-gradient(circle at 30% 25%, #2b1418 0%, #10080a 78%, #070405 100%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .smsi-hotspot-ring {
     animation: none;
     opacity: 0.35;
+  }
+  .smsi-boom-arm {
+    transition: transform 0.25s ease-in-out;
+  }
+  .smsi-radial-item,
+  .smsi-radial-scrim {
+    transition: none;
   }
   .btn-silver-neu-3d,
   .btn-login-tactile-3d,
@@ -1360,7 +1449,8 @@ html[data-theme="light"] textarea::placeholder {
 
   .text-balance-silver,
   .text-rupiah-metallic,
-  .text-pct-metallic {
+  .text-pct-metallic,
+  .dark-metallic-number {
     background: none !important;
     -webkit-background-clip: border-box !important;
     background-clip: border-box !important;

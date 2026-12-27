@@ -181,18 +181,13 @@ export type ModuleId =
   | 'proyek'
   | 'arus_kas'
   | 'pengeluaran'
-  | 'makan_bbm'
   | 'material'
   | 'gudang_pengajuan'
-  | 'inventaris_fasilitas'
   | 'rotasi_mandor'
-  | 'laporan_laden'
-  | 'armada'
   | 'driver_armada'
   | 'payroll'
   | 'piutang'
   | 'dashboard_karyawan'
-  | 'absensi_karyawan'
   | 'kelola_pengguna'
   | 'pengaturan_absensi';
 
@@ -203,18 +198,13 @@ export const OPERATIONAL_MODULES: OperationalModuleId[] = [
   'proyek',
   'arus_kas',
   'pengeluaran',
-  'makan_bbm',
   'material',
   'gudang_pengajuan',
-  'inventaris_fasilitas',
   'rotasi_mandor',
-  'laporan_laden',
-  'armada',
   'driver_armada',
   'payroll',
   'piutang',
   'dashboard_karyawan',
-  'absensi_karyawan',
 ];
 
 const ALL_DIVISION_MODULES: ModuleId[] = [
@@ -222,17 +212,12 @@ const ALL_DIVISION_MODULES: ModuleId[] = [
   'proyek',
   'arus_kas',
   'pengeluaran',
-  'makan_bbm',
   'material',
   'gudang_pengajuan',
-  'inventaris_fasilitas',
   'rotasi_mandor',
-  'laporan_laden',
-  'armada',
   'driver_armada',
   'payroll',
   'piutang',
-  'absensi_karyawan',
   'kelola_pengguna',
   'pengaturan_absensi',
 ];
@@ -242,17 +227,12 @@ const EXECUTIVE_REPORT_MODULES: ModuleId[] = [
   'proyek',
   'arus_kas',
   'pengeluaran',
-  'makan_bbm',
   'material',
   'gudang_pengajuan',
-  'inventaris_fasilitas',
   'rotasi_mandor',
-  'laporan_laden',
-  'armada',
   'driver_armada',
   'payroll',
   'piutang',
-  'absensi_karyawan',
 ];
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, ModuleId[]> = {
@@ -261,12 +241,11 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, ModuleId[]> = {
   direktur_teknik: [
     'dashboard',
     'proyek',
-    'laporan_laden',
     'rotasi_mandor',
-    'armada',
     'driver_armada',
     'material',
     'pengeluaran',
+    'gudang_pengajuan',
   ],
   direktur_keuangan: [
     'dashboard',
@@ -274,34 +253,29 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, ModuleId[]> = {
     'arus_kas',
     'pengeluaran',
     'gudang_pengajuan',
-    'makan_bbm',
     'payroll',
     'piutang',
-    'armada',
     'driver_armada',
   ],
   admin_kantor: [...EXECUTIVE_REPORT_MODULES],
   kepala_gudang: [
     'material',
     'gudang_pengajuan',
-    'inventaris_fasilitas',
-    'armada',
+    'driver_armada',
     'pengeluaran',
   ],
-  staf_gudang: ['inventaris_fasilitas', 'material', 'armada'],
+  staf_gudang: ['material', 'driver_armada'],
   kepala_mandor: [
     'proyek',
     'rotasi_mandor',
-    'laporan_laden',
     'pengeluaran',
-    'makan_bbm',
+    'payroll',
     'material',
-    'absensi_karyawan',
   ],
-  mandor: ['proyek', 'rotasi_mandor', 'laporan_laden', 'pengeluaran', 'makan_bbm', 'material'],
-  laden: ['laporan_laden', 'dashboard_karyawan'],
+  mandor: ['proyek', 'rotasi_mandor', 'pengeluaran', 'payroll', 'material'],
+  laden: ['proyek', 'dashboard_karyawan'],
   karyawan_lapangan: ['dashboard_karyawan'],
-  driver: ['driver_armada', 'armada', 'makan_bbm', 'dashboard_karyawan'],
+  driver: ['driver_armada', 'gudang_pengajuan', 'payroll', 'dashboard_karyawan'],
 };
 
 export const ROLE_PERMISSIONS = DEFAULT_ROLE_PERMISSIONS;
@@ -605,7 +579,18 @@ export interface KinerjaKaryawan {
 
 // ===== NEW MULTI-DIVISION MODULES =====
 
-export type ProyekStatus = 'Berjalan' | 'Perencanaan' | 'Selesai' | 'Tertunda';
+export type ProyekStatus =
+  | 'Menunggu Dirkeu'
+  | 'Menunggu Dirut'
+  | 'Diserahkan ke Lapangan'
+  | 'Perlu Revisi'
+  | 'Ditolak'
+  | 'Berjalan'
+  | 'Perencanaan'
+  | 'Selesai'
+  | 'Tertunda';
+
+export type SumberKlien = 'PLN' | 'Perusahaan Swasta / Lainnya';
 
 export interface SubPekerjaan {
   id: string;
@@ -616,6 +601,8 @@ export interface SubPekerjaan {
   anggaran_alokasi: number;
   dana_terpakai: number;
   penanggung_jawab: string;
+  mandor_nama?: string;
+  karyawan_list?: string[];
   catatan_terakhir?: string;
   updated_at: string;
   updated_by?: string;
@@ -626,13 +613,28 @@ export interface Proyek {
   kode_proyek: string;
   nama_proyek: string;
   klien: string;
+  sumber_klien?: SumberKlien;
+  skema_pembayaran?: string;
   lokasi: string;
   nilai_kontrak: number; // Skala Rp Miliar
+  estimasi_biaya_operasional?: number;
   dana_terpakai: number;
+  progres_total_persen?: number;
   tanggal_mulai: string;
   target_selesai: string;
   status: ProyekStatus;
   sub_pekerjaan: SubPekerjaan[];
+  catatan_dirtek?: string;
+  approved_dirkeu_by?: string;
+  approved_dirkeu_at?: string;
+  catatan_dirkeu?: string;
+  approved_dirut_by?: string;
+  approved_dirut_at?: string;
+  catatan_dirut?: string;
+  mandor_ditugaskan?: string;
+  karyawan_ditugaskan?: string[];
+  distributed_by?: string;
+  distributed_at?: string;
   created_by?: string;
   created_at: string;
   updated_at: string;
@@ -642,6 +644,7 @@ export type PengajuanAlatStatus =
   | 'Menunggu Persetujuan'
   | 'Disetujui Keuangan'
   | 'Disetujui Direktur'
+  | 'Perlu Revisi'
   | 'Dibeli'
   | 'Ditolak';
 
@@ -822,6 +825,7 @@ export type NotifikasiTipe =
   | 'ARMADA_H7'
   | 'CRANE_ALERT'
   | 'PROGRES_LAPANGAN'
+  | 'PROYEK_WORKFLOW'
   | 'PENGAJUAN_ALAT'
   | 'ROTASI_MANDOR'
   | 'MANIFEST_LAPANGAN'

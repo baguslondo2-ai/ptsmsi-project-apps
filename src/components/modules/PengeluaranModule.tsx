@@ -1,21 +1,18 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   Check,
   CreditCard,
   Eye,
-  FileText,
   FolderPlus,
   Loader2,
   Plus,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
-import type { AppDataset, Pengeluaran, PengeluaranStatus, UserProfile } from '../../types';
-import { formatRupiah, formatTanggal } from '../../utils/format';
-import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
-import { FeatureHeader } from '../FeatureHeader';
+import type { AppDataset, Pengeluaran, UserProfile } from '../../types';
+import { formatRupiah } from '../../utils/format';
+import { DirectorPengeluaranView } from '../DirectorPengeluaranView';
 import { ReceiptUpload } from '../ReceiptUpload';
-import { StatusLabel } from '../StatusLabel';
 
 interface PengeluaranModuleProps {
   data: AppDataset;
@@ -36,7 +33,9 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
     user.role === 'direktur_keuangan' ||
     user.role === 'admin_kantor';
 
-  const [statusFilter, setStatusFilter] = useState<'ALL' | PengeluaranStatus>('ALL');
+  const isExecutiveReadOnly =
+    user.role === 'direktur_utama' || user.role === 'direktur_teknik';
+
   const [showForm, setShowForm] = useState(
     user.role === 'kepala_mandor' || user.role === 'mandor'
   );
@@ -56,17 +55,11 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
   const [actionMode, setActionMode] = useState<'APPROVE' | 'REJECT' | 'PAY'>('APPROVE');
   const [actionCatatan, setActionCatatan] = useState('');
   const [actionRekeningId, setActionRekeningId] = useState(data.rekening[0]?.id || '');
-  const [payImmediately, setPayImmediately] = useState(false);
+  const [payImmediately, setPayImmediately] = useState(true);
 
   const [notaModalUrl, setNotaModalUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const filteredList = useMemo(() => {
-    return data.pengeluaran.filter((e) =>
-      statusFilter === 'ALL' ? true : e.status === statusFilter
-    );
-  }, [data.pengeluaran, statusFilter]);
 
   const handleSubmitPengeluaran = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -140,7 +133,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
       });
       setActionItem(null);
       setActionCatatan('');
-      setPayImmediately(false);
+      setPayImmediately(true);
       await onRefresh();
     } catch (err) {
       setError((err as Error).message);
@@ -149,316 +142,253 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
     }
   };
 
+  if (isExecutiveReadOnly) {
+    return <DirectorPengeluaranView data={data} user={user} />;
+  }
+
   return (
-    <BentoContainer className="space-y-6">
-      <BentoCard>
-        <FeatureHeader
-          icon={FileText}
-          title="Pengeluaran & Approval Workflow"
-          subtitle="Alur persetujuan terverifikasi: Diajukan · Disetujui / Ditolak · Dibayar (otomatis memotong saldo rekening)"
-          user={user}
-        />
-      </BentoCard>
-
-      {/* Toolbar Filter Status & Tombol Tambah */}
-      <BentoCard className="silver-frame-3d">
-        <div className="neu-surface p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+    <div className="space-y-4">
+      <DirectorPengeluaranView
+        data={data}
+        user={user}
+        showActionColumn
+        headerActionSlot={
           <div className="flex flex-wrap items-center gap-2">
-            {(['ALL', 'Diajukan', 'Disetujui', 'Dibayar', 'Ditolak'] as const).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`min-h-[40px] px-3.5 py-2 text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap ${
-                  statusFilter === st ? 'btn-silver-neu-3d' : 'btn-neu'
-                }`}
-              >
-                {st === 'ALL' ? `Semua (${data.pengeluaran.length})` : st}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
             {canApproveOrPay && (
               <button
                 type="button"
                 onClick={() => setShowNewCat((s) => !s)}
-                className="btn-neu min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="btn-neu inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold text-slate-200 cursor-pointer whitespace-nowrap"
               >
-                <FolderPlus className="w-4 h-4 text-[#F8FAFC] shrink-0" />
+                <FolderPlus className="h-3.5 w-3.5 shrink-0" />
                 <span>Tambah Kategori</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => setShowForm((s) => !s)}
-              className="btn-silver-neu-3d min-h-[42px] px-4 py-2 text-xs font-bold flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              className="btn-silver-neu-3d inline-flex h-9 items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold text-slate-950 cursor-pointer whitespace-nowrap"
             >
-              <Plus className="w-4 h-4 shrink-0" />
-              <span>Ajukan Pengeluaran</span>
+              <Plus className="h-3.5 w-3.5 shrink-0" />
+              <span>{showForm ? 'Tutup Form' : 'Ajukan Pengeluaran'}</span>
             </button>
           </div>
-        </div>
-      </BentoCard>
+        }
+        extraTopContent={
+          <>
+            {showNewCat && canApproveOrPay && (
+              <form
+                onSubmit={handleCreateCategory}
+                className="dark-metallic-card rounded-2xl p-5 space-y-4"
+              >
+                <h3 className="text-sm font-bold text-white">Tambah Kategori Pengeluaran Baru</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-400">Nama Kategori</label>
+                    <input
+                      type="text"
+                      required
+                      value={newCatName}
+                      onChange={(e) => setNewCatName(e.target.value)}
+                      placeholder="Contoh: K3 & Alat Pelindung Diri"
+                      className="w-full neu-inset px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-400">Deskripsi</label>
+                    <input
+                      type="text"
+                      value={newCatDesc}
+                      onChange={(e) => setNewCatDesc(e.target.value)}
+                      placeholder="Helm proyek, body harness, sepatu safety PLN"
+                      className="w-full neu-inset px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowNewCat(false)}
+                    className="btn-neu rounded-xl px-4 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="btn-silver-neu-3d rounded-xl px-5 py-2 text-xs font-extrabold text-slate-950 cursor-pointer"
+                  >
+                    Simpan Kategori
+                  </button>
+                </div>
+              </form>
+            )}
 
-      {/* Tambah Kategori Dinamis */}
-      {showNewCat && canApproveOrPay && (
-        <BentoCard className="silver-frame-3d">
-          <form onSubmit={handleCreateCategory} className="neu-surface p-5 space-y-4">
-            <h3 className="text-sm font-bold text-[#F8FAFC]">Tambah Kategori Pengeluaran Baru</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#94A3B8]">Nama Kategori</label>
-                <input
-                  type="text"
-                  required
-                  value={newCatName}
-                  onChange={(e) => setNewCatName(e.target.value)}
-                  placeholder="Contoh: K3 & Alat Pelindung Diri"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-slate-500 outline-none"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#94A3B8]">Deskripsi</label>
-                <input
-                  type="text"
-                  value={newCatDesc}
-                  onChange={(e) => setNewCatDesc(e.target.value)}
-                  placeholder="Helm proyek, body harness, sepatu safety PLN"
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-slate-500 outline-none"
-                />
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
+            {showForm && (
+              <form
+                onSubmit={handleSubmitPengeluaran}
+                className="dark-metallic-card rounded-2xl p-5 space-y-4"
+              >
+                <h3 className="text-base font-bold text-white">
+                  Form Pengajuan Pengeluaran Lapangan
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-400">Tanggal</label>
+                    <input
+                      type="date"
+                      required
+                      value={tanggal}
+                      onChange={(e) => setTanggal(e.target.value)}
+                      className="w-full min-h-[44px] neu-inset px-3.5 py-2.5 text-sm text-white outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-400">
+                      Kategori Pengeluaran
+                    </label>
+                    <select
+                      value={kategori}
+                      onChange={(e) => setKategori(e.target.value)}
+                      className="w-full min-h-[44px] neu-inset px-3.5 py-2.5 text-sm text-white outline-none bg-transparent"
+                    >
+                      {data.kategori_pengeluaran.map((k) => (
+                        <option key={k.id} value={k.nama} className="bg-slate-950">
+                          {k.nama}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-400">
+                      Uraian Pengeluaran
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={uraian}
+                      onChange={(e) => setUraian(e.target.value)}
+                      placeholder="Contoh: Sewa Skylift & Penarikan Kabel SUTM"
+                      className="w-full min-h-[44px] neu-inset px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-400">
+                      Lokasi Proyek / ULP PLN
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={lokasiProyek}
+                      onChange={(e) => setLokasiProyek(e.target.value)}
+                      placeholder="Contoh: PLN UP3 Cikokol — Gardu GD-14"
+                      className="w-full min-h-[44px] neu-inset px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-400">Nominal (Rp)</label>
+                    <input
+                      type="number"
+                      min={1}
+                      required
+                      value={nominal}
+                      onChange={(e) => setNominal(e.target.value)}
+                      placeholder="2500000"
+                      className="w-full min-h-[44px] neu-inset px-3.5 py-2.5 text-sm font-mono-num text-white placeholder:text-slate-500 outline-none"
+                    />
+                  </div>
+                  <div>
+                    <ReceiptUpload
+                      token={token}
+                      value={fotoNotaUrl}
+                      onChange={setFotoNotaUrl}
+                    />
+                  </div>
+                </div>
+
+                {error && <p className="text-xs font-semibold text-rose-400">{error}</p>}
+
+                <div className="flex flex-col sm:flex-row justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowForm(false)}
+                    className="btn-neu min-h-[44px] rounded-xl px-5 py-2 text-xs font-bold cursor-pointer"
+                  >
+                    Tutup
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="btn-silver-neu-3d min-h-[44px] rounded-xl px-6 py-2 text-xs font-extrabold text-slate-950 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>Kirim Pengajuan</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </>
+        }
+        renderRowActions={(item) => (
+          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+            {item.foto_nota_url && (
               <button
                 type="button"
-                onClick={() => setShowNewCat(false)}
-                className="btn-neu px-4 py-2 text-xs font-bold cursor-pointer"
+                onClick={() => setNotaModalUrl(item.foto_nota_url!)}
+                className="btn-neu rounded-lg px-2.5 py-1.5 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
               >
-                Batal
+                <Eye className="w-3 h-3" />
+                <span>Nota</span>
               </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="btn-silver-neu-3d px-5 py-2 text-xs font-bold cursor-pointer"
-              >
-                Simpan Kategori
-              </button>
-            </div>
-          </form>
-        </BentoCard>
-      )}
-
-      {/* Form Pengajuan Pengeluaran (Mobile-First Ergonomic) */}
-      {showForm && (
-        <BentoCard className="silver-frame-3d">
-          <form onSubmit={handleSubmitPengeluaran} className="neu-surface p-5 space-y-4">
-            <h3 className="text-base font-bold text-[#F8FAFC]">Form Pengajuan Pengeluaran Lapangan</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#94A3B8]">Tanggal</label>
-                <input
-                  type="date"
-                  required
-                  value={tanggal}
-                  onChange={(e) => setTanggal(e.target.value)}
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] outline-none"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#94A3B8]">Kategori Pengeluaran</label>
-                <select
-                  value={kategori}
-                  onChange={(e) => setKategori(e.target.value)}
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] outline-none"
+            )}
+            {canApproveOrPay && item.status === 'Diajukan' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionItem(item);
+                    setActionMode('APPROVE');
+                    setActionCatatan('');
+                    setPayImmediately(true);
+                    setActionRekeningId(data.rekening[0]?.id || '');
+                  }}
+                  className="btn-silver-neu-3d rounded-lg px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 inline-flex items-center gap-1 cursor-pointer"
                 >
-                  {data.kategori_pengeluaran.map((k) => (
-                    <option key={k.id} value={k.nama}>
-                      {k.nama}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#94A3B8]">Uraian Pengeluaran</label>
-                <input
-                  type="text"
-                  required
-                  value={uraian}
-                  onChange={(e) => setUraian(e.target.value)}
-                  placeholder="Contoh: Sewa Skylift & Penarikan Kabel SUTM"
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-slate-500 outline-none"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#94A3B8]">Lokasi Proyek / ULP PLN</label>
-                <input
-                  type="text"
-                  required
-                  value={lokasiProyek}
-                  onChange={(e) => setLokasiProyek(e.target.value)}
-                  placeholder="Contoh: PLN UP3 Cikokol — Gardu GD-14"
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-slate-500 outline-none"
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#94A3B8]">Nominal (Rp)</label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  value={nominal}
-                  onChange={(e) => setNominal(e.target.value)}
-                  placeholder="2500000"
-                  className="w-full min-h-[46px] neu-inset px-3.5 py-2.5 text-sm font-mono-num text-[#F8FAFC] placeholder:text-slate-500 outline-none"
-                />
-              </div>
-              <div>
-                <ReceiptUpload
-                  token={token}
-                  value={fotoNotaUrl}
-                  onChange={setFotoNotaUrl}
-                />
-              </div>
-            </div>
-
-            {error && <p className="text-xs font-semibold text-[#EF4444]">{error}</p>}
-
-            <div className="flex flex-col sm:flex-row justify-end gap-2.5 pt-2">
+                  <Check className="w-3 h-3" />
+                  <span>Setujui</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionItem(item);
+                    setActionMode('REJECT');
+                    setActionCatatan('');
+                  }}
+                  className="btn-neu rounded-lg px-2.5 py-1.5 text-[11px] font-bold text-rose-400 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                  <span>Tolak</span>
+                </button>
+              </>
+            )}
+            {canApproveOrPay && item.status === 'Disetujui' && (
               <button
                 type="button"
-                onClick={() => setShowForm(false)}
-                className="btn-neu min-h-[46px] px-5 py-2.5 text-sm font-bold cursor-pointer"
+                onClick={() => {
+                  setActionItem(item);
+                  setActionMode('PAY');
+                  setActionCatatan(item.catatan_approval || '');
+                  setActionRekeningId(data.rekening[0]?.id || '');
+                }}
+                className="btn-silver-neu-3d rounded-lg px-3 py-1.5 text-[11px] font-extrabold text-slate-950 inline-flex items-center gap-1 cursor-pointer"
               >
-                Tutup
+                <CreditCard className="w-3 h-3" />
+                <span>Bayar</span>
               </button>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="btn-silver-neu-3d min-h-[48px] px-6 py-2.5 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer"
-              >
-                {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
-                <span>Kirim Pengajuan</span>
-              </button>
-            </div>
-          </form>
-        </BentoCard>
-      )}
-
-      {/* Daftar Pengeluaran dalam Metallic Silver Outer Frame */}
-      <BentoFrameGroup className="silver-frame-3d">
-        <div className="space-y-3.5">
-          {filteredList.length === 0 ? (
-            <BentoCard>
-              <div className="neu-surface p-8 text-center text-sm text-[#94A3B8]">
-                Belum ada pengajuan pengeluaran pada status ini.
-              </div>
-            </BentoCard>
-          ) : (
-            filteredList.map((item) => (
-              <BentoCard key={item.id}>
-                <div className="neu-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#94A3B8]">
-                    <span className="font-mono-num">{formatTanggal(item.tanggal)}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-semibold text-[#F8FAFC]">{item.kategori}</span>
-                    <span aria-hidden="true">·</span>
-                    <StatusLabel status={item.status} />
-                  </div>
-                  <h3 className="text-base font-bold text-[#F8FAFC]">{item.uraian}</h3>
-                  <p className="text-xs text-[#94A3B8]">
-                    Lokasi: <span className="font-semibold text-[#F8FAFC]">{item.lokasi_proyek}</span> · Diajukan oleh:{' '}
-                    <span className="font-semibold text-[#F8FAFC]">{item.created_by_name}</span>
-                  </p>
-                  {item.catatan_approval && (
-                    <p className="text-xs text-[#CBD5E1] bg-[#0A0B0F] border border-slate-400/20 rounded-lg px-2.5 py-1.5 inline-block mt-1">
-                      Catatan Approval: <span className="font-semibold text-[#F8FAFC]">{item.catatan_approval}</span>
-                      {item.approved_by_name ? ` (${item.approved_by_name})` : ''}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3 shrink-0">
-                  <div className="text-left lg:text-right">
-                    <p className="text-lg sm:text-xl font-bold text-rupiah-metallic font-mono-num">
-                      {formatRupiah(item.nominal)}
-                    </p>
-                    {item.rekening_id && (
-                      <p className="text-[11px] text-[#94A3B8]">
-                        Rekening:{' '}
-                        {data.rekening.find((r) => r.id === item.rekening_id)?.nama_bank ||
-                          item.rekening_id}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    {item.foto_nota_url && (
-                      <button
-                        type="button"
-                        onClick={() => setNotaModalUrl(item.foto_nota_url!)}
-                        className="btn-neu min-h-[40px] px-3 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5 shrink-0" />
-                        <span>Nota</span>
-                      </button>
-                    )}
-
-                    {canApproveOrPay && item.status === 'Diajukan' && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActionItem(item);
-                            setActionMode('APPROVE');
-                            setActionCatatan('');
-                            setPayImmediately(false);
-                            setActionRekeningId(data.rekening[0]?.id || '');
-                          }}
-                          className="btn-silver-neu-3d min-h-[40px] px-3.5 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5 shrink-0" />
-                          <span>Setujui</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActionItem(item);
-                            setActionMode('REJECT');
-                            setActionCatatan('');
-                          }}
-                          className="btn-neu min-h-[40px] px-3.5 py-1.5 text-xs font-bold !text-[#EF4444] flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <X className="w-3.5 h-3.5 shrink-0" />
-                          <span>Tolak</span>
-                        </button>
-                      </>
-                    )}
-
-                    {canApproveOrPay && item.status === 'Disetujui' && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActionItem(item);
-                          setActionMode('PAY');
-                          setActionCatatan(item.catatan_approval || '');
-                          setActionRekeningId(data.rekening[0]?.id || '');
-                        }}
-                        className="btn-silver-neu-3d min-h-[40px] px-4 py-1.5 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <CreditCard className="w-3.5 h-3.5 shrink-0" />
-                        <span>Bayar &amp; Potong Saldo</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
-                </div>
-              </BentoCard>
-            ))
-          )}
-        </div>
-      </BentoFrameGroup>
+            )}
+          </div>
+        )}
+      />
 
       {/* Modal Approval / Reject / Bayar */}
       {actionItem && (
@@ -466,12 +396,9 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
           className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setActionItem(null)}
         >
-          <div className="silver-frame-3d w-full max-w-md" onClick={(e) => e.stopPropagation()}>
-            <form
-              onSubmit={handleWorkflowSubmit}
-              className="neu-surface p-6 w-full space-y-4"
-            >
-              <h3 className="text-base font-bold text-[#F8FAFC]">
+          <div className="dark-metallic-card rounded-2xl w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+            <form onSubmit={handleWorkflowSubmit} className="p-6 w-full space-y-4">
+              <h3 className="text-base font-bold text-white">
                 {actionMode === 'APPROVE'
                   ? 'Persetujuan Pengeluaran'
                   : actionMode === 'REJECT'
@@ -479,38 +406,38 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
                     : 'Pencairan Pembayaran Pengeluaran'}
               </h3>
               <div className="neu-inset p-3.5 text-xs space-y-1">
-                <p className="font-bold text-[#F8FAFC]">{actionItem.uraian}</p>
-                <p className="text-[#94A3B8]">{actionItem.lokasi_proyek}</p>
-                <p className="text-sm font-extrabold text-[#EF4444] font-mono-num pt-1">
+                <p className="font-bold text-white">{actionItem.uraian}</p>
+                <p className="text-slate-400">{actionItem.lokasi_proyek}</p>
+                <p className="dark-metallic-number text-base font-extrabold pt-1 tabular-nums">
                   {formatRupiah(actionItem.nominal)}
                 </p>
               </div>
 
               {actionMode === 'APPROVE' && (
-                <label className="flex items-center gap-2.5 text-xs font-semibold text-[#F8FAFC] cursor-pointer">
+                <label className="flex items-center gap-2.5 text-xs font-semibold text-white cursor-pointer">
                   <input
                     type="checkbox"
                     checked={payImmediately}
                     onChange={(e) => setPayImmediately(e.target.checked)}
                     className="accent-white w-4 h-4"
                   />
-                  <span>Langsung bayarkan sekarang & potong saldo rekening otomatis</span>
+                  <span>Langsung bayarkan sekarang &amp; potong saldo rekening otomatis</span>
                 </label>
               )}
 
               {(actionMode === 'PAY' || (actionMode === 'APPROVE' && payImmediately)) && (
                 <div className="space-y-1">
-                  <label className="text-xs font-semibold text-[#94A3B8]">
+                  <label className="text-xs font-semibold text-slate-400">
                     Pilih Rekening Sumber Dana
                   </label>
                   <select
                     required
                     value={actionRekeningId}
                     onChange={(e) => setActionRekeningId(e.target.value)}
-                    className="w-full neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] outline-none"
+                    className="w-full neu-inset px-3.5 py-2.5 text-sm text-white outline-none bg-transparent"
                   >
                     {data.rekening.map((r) => (
-                      <option key={r.id} value={r.id}>
+                      <option key={r.id} value={r.id} className="bg-slate-950">
                         {r.nama_bank} ({formatRupiah(r.saldo_berjalan)})
                       </option>
                     ))}
@@ -519,7 +446,7 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
               )}
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-[#94A3B8]">
+                <label className="text-xs font-semibold text-slate-400">
                   {actionMode === 'REJECT' ? 'Alasan Penolakan (Wajib)' : 'Catatan Approval (Opsional)'}
                 </label>
                 <textarea
@@ -529,27 +456,27 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
                   onChange={(e) => setActionCatatan(e.target.value)}
                   placeholder={
                     actionMode === 'REJECT'
-                      ? 'Jelaskan alasan penolakan untuk Supervisor...'
+                      ? 'Jelaskan alasan penolakan...'
                       : 'Catatan verifikasi atau nomor referensi transfer...'
                   }
-                  className="w-full neu-inset px-3.5 py-2.5 text-sm text-[#F8FAFC] placeholder:text-slate-500 outline-none resize-none"
+                  className="w-full neu-inset px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 outline-none resize-none"
                 />
               </div>
 
-              {error && <p className="text-xs font-semibold text-[#EF4444]">{error}</p>}
+              {error && <p className="text-xs font-semibold text-rose-400">{error}</p>}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setActionItem(null)}
-                  className="btn-neu px-4 py-2 text-xs font-bold cursor-pointer"
+                  className="btn-neu rounded-xl px-4 py-2 text-xs font-bold cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="btn-silver-neu-3d px-5 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                  className="btn-silver-neu-3d rounded-xl px-5 py-2 text-xs font-extrabold text-slate-950 flex items-center gap-1.5 cursor-pointer"
                 >
                   {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>
@@ -572,14 +499,14 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
           className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setNotaModalUrl(null)}
         >
-          <div className="silver-frame-3d max-w-lg w-full" onClick={(e) => e.stopPropagation()}>
-            <div className="neu-surface p-4 w-full space-y-3">
+          <div className="dark-metallic-card rounded-2xl max-w-lg w-full" onClick={(e) => e.stopPropagation()}>
+            <div className="p-4 w-full space-y-3">
               <div className="flex items-center justify-between">
-                <h4 className="text-sm font-bold text-[#F8FAFC]">Foto Nota Pengeluaran</h4>
+                <h4 className="text-sm font-bold text-white">Foto Nota Pengeluaran</h4>
                 <button
                   type="button"
                   onClick={() => setNotaModalUrl(null)}
-                  className="btn-neu p-2 cursor-pointer"
+                  className="btn-neu rounded-xl p-2 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -593,6 +520,6 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
           </div>
         </div>
       )}
-    </BentoContainer>
+    </div>
   );
 };

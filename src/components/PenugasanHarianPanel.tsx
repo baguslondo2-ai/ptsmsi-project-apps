@@ -4,7 +4,6 @@ import {
   ClipboardList,
   Crown,
   Loader2,
-  Search,
   Truck,
   UserCheck,
   Users,
@@ -19,7 +18,6 @@ import {
   type UserProfile,
 } from '../types';
 import {
-  DAILY_ROLE_BADGE_STYLES,
   DAILY_ROLE_SOURCE_LABELS,
   buildFieldWorkerRoster,
   getTodayWibDateStr,
@@ -35,6 +33,15 @@ interface PenugasanHarianPanelProps {
   compact?: boolean;
   effectiveDailyRole?: DailyFieldRole;
 }
+
+type RoleFilterOption = 'Semua' | DailyFieldRole;
+
+const SHORT_ROLE_LABELS: Record<DailyFieldRole, string> = {
+  mandor: 'Mandor',
+  laden: 'Laden',
+  driver: 'Driver',
+  karyawan_lapangan: 'Karyawan',
+};
 
 const ROLE_ICON_MAP: Record<DailyFieldRole, React.ComponentType<{ className?: string }>> = {
   mandor: Crown,
@@ -52,7 +59,7 @@ export const PenugasanHarianPanel: React.FC<PenugasanHarianPanelProps> = ({
   compact = false,
   effectiveDailyRole,
 }) => {
-  const [search, setSearch] = useState('');
+  const [roleFilter, setRoleFilter] = useState<RoleFilterOption>('Semua');
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [optimisticRoles, setOptimisticRoles] = useState<Record<string, DailyFieldRole>>({});
   const todayWib = useMemo(() => getTodayWibDateStr(), []);
@@ -100,19 +107,12 @@ export const PenugasanHarianPanel: React.FC<PenugasanHarianPanelProps> = ({
   }, [roster]);
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return roster;
-    return roster.filter(
-      (w) =>
-        w.nama.toLowerCase().includes(q) ||
-        w.email.toLowerCase().includes(q) ||
-        w.keahlian.toLowerCase().includes(q) ||
-        DAILY_FIELD_ROLE_LABELS[w.peran_hari_ini].toLowerCase().includes(q)
-    );
-  }, [roster, search]);
+    if (roleFilter === 'Semua') return roster;
+    return roster.filter((w) => w.peran_hari_ini === roleFilter);
+  }, [roster, roleFilter]);
 
   const handleRoleChange = async (worker: FieldWorkerAssignment, nextRole: DailyFieldRole) => {
-    if (nextRole === worker.peran_hari_ini) return;
+    if (!canManage || nextRole === worker.peran_hari_ini) return;
     setSavingKey(worker.key);
     setOptimisticRoles((prev) => ({ ...prev, [worker.key]: nextRole }));
     try {
@@ -151,7 +151,7 @@ export const PenugasanHarianPanel: React.FC<PenugasanHarianPanelProps> = ({
 
   return (
     <div className="silver-frame-3d">
-      <div className="neu-surface p-5 space-y-4">
+      <div className="dark-metallic-card neu-surface p-5 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-sky-500/15 border border-sky-500/35 flex items-center justify-center shrink-0">
@@ -162,39 +162,47 @@ export const PenugasanHarianPanel: React.FC<PenugasanHarianPanelProps> = ({
                 Penugasan Harian Tim Lapangan
               </h2>
               <p className="text-xs text-[#94A3B8]">
-                {formatTanggal(todayWib)} · Ganti peran harian pekerja (1 akun tetap) secara real-time tanpa membuat akun baru
+                {formatTanggal(todayWib)} · Ganti peran harian pekerja (1 akun tetap) 1-klik secara real-time
               </p>
             </div>
           </div>
 
-          <div className="neu-inset flex items-center gap-2 px-3 py-2 w-full lg:w-64">
-            <Search className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari pekerja atau peran..."
-              className="w-full bg-transparent text-xs font-semibold text-[#F8FAFC] placeholder:text-[#94A3B8]/70 outline-none"
-            />
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['Semua', ...DAILY_FIELD_ROLES] as RoleFilterOption[]).map((opt) => {
+              const isActive = roleFilter === opt;
+              const label = opt === 'Semua' ? `Semua (${roster.length})` : `${SHORT_ROLE_LABELS[opt]} (${counts[opt]})`;
+              return (
+                <button
+                  key={opt}
+                  type="button"
+                  onClick={() => setRoleFilter(opt)}
+                  className={`min-h-[32px] px-3 py-1 !rounded-full text-[11px] font-extrabold cursor-pointer ${
+                    isActive ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* Ringkasan Jumlah per Peran Hari Ini */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {(['mandor', 'laden', 'driver', 'karyawan_lapangan'] as DailyFieldRole[]).map((role) => {
+          {DAILY_FIELD_ROLES.map((role) => {
             const Icon = ROLE_ICON_MAP[role];
             return (
               <div
                 key={role}
-                className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 ${DAILY_ROLE_BADGE_STYLES[role]}`}
+                className="dark-metallic-card rounded-xl px-3 py-2.5 flex items-center justify-between gap-2"
               >
                 <div className="flex items-center gap-2 min-w-0">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span className="text-[11px] font-bold truncate">
+                  <Icon className="w-4 h-4 shrink-0 text-sky-400" />
+                  <span className="text-[11px] font-bold text-[#CBD5E1] truncate">
                     {DAILY_FIELD_ROLE_LABELS[role]}
                   </span>
                 </div>
-                <span className="text-sm font-extrabold font-mono-num shrink-0">
+                <span className="text-base dark-metallic-number font-mono-num shrink-0">
                   {counts[role]}
                 </span>
               </div>
@@ -218,7 +226,7 @@ export const PenugasanHarianPanel: React.FC<PenugasanHarianPanelProps> = ({
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-[#94A3B8]">
-                    Tidak ada pekerja lapangan yang cocok dengan pencarian Anda.
+                    Belum ada pekerja lapangan terdaftar untuk filter ini.
                   </td>
                 </tr>
               ) : (
@@ -257,32 +265,25 @@ export const PenugasanHarianPanel: React.FC<PenugasanHarianPanelProps> = ({
                         )}
                       </td>
                       <td className="py-3 pl-4 text-right whitespace-nowrap">
-                        {canManage ? (
-                          <div className="inline-flex items-center gap-2 justify-end">
-                            {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400" />}
-                            <select
-                              aria-label={`Peran hari ini untuk ${worker.nama}`}
-                              value={worker.peran_hari_ini}
-                              disabled={isSaving}
-                              onChange={(e) =>
-                                handleRoleChange(worker, e.target.value as DailyFieldRole)
-                              }
-                              className={`min-h-[36px] px-3 py-1.5 rounded-xl border text-xs font-extrabold outline-none cursor-pointer bg-[#0F1117] disabled:opacity-60 ${DAILY_ROLE_BADGE_STYLES[worker.peran_hari_ini]}`}
-                            >
-                              {DAILY_FIELD_ROLES.map((roleOpt) => (
-                                <option key={roleOpt} value={roleOpt} className="bg-[#0F1117] text-slate-100">
-                                  {DAILY_FIELD_ROLE_LABELS[roleOpt]}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        ) : (
-                          <span
-                            className={`inline-flex items-center px-2.5 py-1 rounded-lg border text-[11px] font-bold ${DAILY_ROLE_BADGE_STYLES[worker.peran_hari_ini]}`}
-                          >
-                            {DAILY_FIELD_ROLE_LABELS[worker.peran_hari_ini]}
-                          </span>
-                        )}
+                        <div className="inline-flex items-center gap-1.5 justify-end">
+                          {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400" />}
+                          {DAILY_FIELD_ROLES.map((roleOpt) => {
+                            const isSelected = worker.peran_hari_ini === roleOpt;
+                            return (
+                              <button
+                                key={roleOpt}
+                                type="button"
+                                disabled={!canManage || isSaving || isSelected}
+                                onClick={() => handleRoleChange(worker, roleOpt)}
+                                className={`min-h-[30px] px-2.5 py-1 !rounded-full text-[10px] font-extrabold ${
+                                  isSelected ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                                } ${canManage ? 'cursor-pointer' : 'cursor-default opacity-80'}`}
+                              >
+                                {SHORT_ROLE_LABELS[roleOpt]}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -296,7 +297,7 @@ export const PenugasanHarianPanel: React.FC<PenugasanHarianPanelProps> = ({
         <div className="md:hidden space-y-2.5">
           {filtered.length === 0 ? (
             <p className="py-6 text-center text-xs text-[#94A3B8]">
-              Tidak ada pekerja lapangan yang cocok dengan pencarian Anda.
+              Belum ada pekerja lapangan terdaftar untuk filter ini.
             </p>
           ) : (
             filtered.map((worker) => {
@@ -305,7 +306,7 @@ export const PenugasanHarianPanel: React.FC<PenugasanHarianPanelProps> = ({
                 (worker.profile_id ? absenTodayByKey.get(worker.profile_id) : undefined) ||
                 absenTodayByKey.get(worker.nama.trim().toLowerCase());
               return (
-                <div key={worker.key} className="neu-inset p-3.5 space-y-2.5 text-xs">
+                <div key={worker.key} className="dark-metallic-card p-3.5 space-y-2.5 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="font-bold text-[#F8FAFC] truncate">{worker.nama}</p>
@@ -318,38 +319,33 @@ export const PenugasanHarianPanel: React.FC<PenugasanHarianPanelProps> = ({
                       </span>
                     )}
                   </div>
-                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-400/15">
-                    <span className="text-[10px] text-[#94A3B8]">
-                      {worker.source
-                        ? DAILY_ROLE_SOURCE_LABELS[worker.source]
-                        : `Default: ${DAILY_FIELD_ROLE_LABELS[worker.base_role]}`}
-                    </span>
-                    {canManage ? (
-                      <div className="flex items-center gap-1.5">
-                        {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400" />}
-                        <select
-                          aria-label={`Peran hari ini untuk ${worker.nama}`}
-                          value={worker.peran_hari_ini}
-                          disabled={isSaving}
-                          onChange={(e) =>
-                            handleRoleChange(worker, e.target.value as DailyFieldRole)
-                          }
-                          className={`min-h-[34px] px-2.5 py-1 rounded-xl border text-[11px] font-extrabold outline-none bg-[#0F1117] disabled:opacity-60 ${DAILY_ROLE_BADGE_STYLES[worker.peran_hari_ini]}`}
-                        >
-                          {DAILY_FIELD_ROLES.map((roleOpt) => (
-                            <option key={roleOpt} value={roleOpt} className="bg-[#0F1117] text-slate-100">
-                              {DAILY_FIELD_ROLE_LABELS[roleOpt]}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    ) : (
-                      <span
-                        className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold ${DAILY_ROLE_BADGE_STYLES[worker.peran_hari_ini]}`}
-                      >
-                        {DAILY_FIELD_ROLE_LABELS[worker.peran_hari_ini]}
+                  <div className="pt-2 border-t border-slate-400/15 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] text-[#94A3B8]">
+                        {worker.source
+                          ? DAILY_ROLE_SOURCE_LABELS[worker.source]
+                          : `Default: ${DAILY_FIELD_ROLE_LABELS[worker.base_role]}`}
                       </span>
-                    )}
+                      {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-400" />}
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {DAILY_FIELD_ROLES.map((roleOpt) => {
+                        const isSelected = worker.peran_hari_ini === roleOpt;
+                        return (
+                          <button
+                            key={roleOpt}
+                            type="button"
+                            disabled={!canManage || isSaving || isSelected}
+                            onClick={() => handleRoleChange(worker, roleOpt)}
+                            className={`min-h-[30px] px-1.5 py-1 !rounded-full text-[10px] font-extrabold text-center truncate ${
+                              isSelected ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                            } ${canManage ? 'cursor-pointer' : 'cursor-default opacity-80'}`}
+                          >
+                            {SHORT_ROLE_LABELS[roleOpt]}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
               );

@@ -820,6 +820,19 @@ export function loadDatabase(): DatabaseState {
       if (!parsed.role_permissions[rk]) {
         parsed.role_permissions[rk] = [...mods] as never;
         dirty = true;
+      } else {
+        const current = parsed.role_permissions[rk] as string[];
+        const mapped = Array.from(
+          new Set(
+            current.map((m) =>
+              m === 'makan_bbm' ? 'payroll' : m === 'laporan_laden' ? 'proyek' : m
+            )
+          )
+        );
+        if (mapped.length !== current.length || mapped.some((v, idx) => v !== current[idx])) {
+          parsed.role_permissions[rk] = mapped as never;
+          dirty = true;
+        }
       }
     }
     parsed.role_permissions.admin_aplikasi = [...DEFAULT_ROLE_PERMISSIONS.admin_aplikasi];

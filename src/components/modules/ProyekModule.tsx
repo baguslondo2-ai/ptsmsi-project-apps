@@ -5,11 +5,13 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  ClipboardList,
   MapPin,
   Plus,
   Save,
   TrendingUp,
   Wallet,
+  Wrench,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
@@ -22,7 +24,16 @@ import {
   type UserProfile,
 } from '../../types';
 import { formatRupiah, formatTanggal } from '../../utils/format';
+import {
+  PROYEK_STATUS_BADGE,
+  calcProjectProgress,
+  formatMiliar,
+  isFinanceApproved,
+} from '../../utils/projectWorkflow';
+import { DirectorProyekCompactView } from '../DirectorProyekCompactView';
 import { FeatureHeader } from '../FeatureHeader';
+import { ProjectApprovalWorkflowPanel } from '../ProjectApprovalWorkflowPanel';
+import { ProyekLapanganSubViews } from '../ProyekLapanganSubViews';
 
 interface ProyekModuleProps {
   token: string;
@@ -32,38 +43,7 @@ interface ProyekModuleProps {
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
-function calcProjectProgress(proyek: Proyek): number {
-  const subs = proyek.sub_pekerjaan || [];
-  if (subs.length === 0) return 0;
-  const totalBobot = subs.reduce((acc, s) => acc + (Number(s.bobot_persen) || 0), 0);
-  if (totalBobot <= 0) {
-    return Math.round(
-      subs.reduce((acc, s) => acc + (Number(s.progres_persen) || 0), 0) / subs.length
-    );
-  }
-  const weighted = subs.reduce(
-    (acc, s) => acc + (Number(s.progres_persen) || 0) * (Number(s.bobot_persen) || 0),
-    0
-  );
-  return Math.min(100, Math.max(0, Math.round(weighted / totalBobot)));
-}
-
-function formatMiliar(val: number): string {
-  if (Math.abs(val) >= 1_000_000_000) {
-    return `Rp ${(val / 1_000_000_000).toFixed(2).replace('.', ',')} M`;
-  }
-  if (Math.abs(val) >= 1_000_000) {
-    return `Rp ${(val / 1_000_000).toFixed(1).replace('.', ',')} Jt`;
-  }
-  return formatRupiah(val);
-}
-
-const STATUS_BADGE: Record<ProyekStatus, string> = {
-  Berjalan: 'bg-sky-500/15 text-sky-400 border-sky-500/35',
-  Perencanaan: 'bg-amber-500/15 text-amber-400 border-amber-500/35',
-  Selesai: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/35',
-  Tertunda: 'bg-rose-500/15 text-rose-400 border-rose-500/35',
-};
+const STATUS_BADGE = PROYEK_STATUS_BADGE;
 
 export const ProyekModule: React.FC<ProyekModuleProps> = ({
   token,
@@ -73,6 +53,9 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
   onNotify,
 }) => {
   const proyekList = useMemo(() => data.proyek || [], [data.proyek]);
+  const [subTab, setSubTab] = useState<'RINGKASAN' | 'PROGRES' | 'ALAT'>(
+    user.role === 'laden' || user.peran_hari_ini === 'laden' ? 'PROGRES' : 'RINGKASAN'
+  );
   const [expandedId, setExpandedId] = useState<string | null>(proyekList[0]?.id || null);
   const [showAddProyek, setShowAddProyek] = useState(false);
   const [addSubForProyekId, setAddSubForProyekId] = useState<string | null>(null);
@@ -92,7 +75,7 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
   const [nilaiKontrak, setNilaiKontrak] = useState('');
   const [tglMulai, setTglMulai] = useState(() => new Date().toISOString().slice(0, 10));
   const [targetSelesai, setTargetSelesai] = useState('');
-  const [statusProyek, setStatusProyek] = useState<ProyekStatus>('Berjalan');
+  const [statusProyek, setStatusProyek] = useState<ProyekStatus>('Menunggu Dirkeu');
 
   // Form tambah sub-pekerjaan
   const [namaSub, setNamaSub] = useState('');
@@ -100,7 +83,7 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
   const [anggaranAlokasi, setAnggaranAlokasi] = useState('');
   const [pj, setPj] = useState('Kepala Mandor');
 
-  const canCreateProject = isFullAccessRole(user.role);
+  const canCreateProject = isFullAccessRole(user.role) || user.role === 'direktur_teknik';
   const canUpdateSub =
     isFullAccessRole(user.role) ||
     user.role === 'direktur_teknik' ||
@@ -220,6 +203,18 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
     }
   };
 
+  if (user.role === 'direktur_utama') {
+    return (
+      <DirectorProyekCompactView
+        token={token}
+        user={user}
+        data={data}
+        onRefresh={onRefresh}
+        onNotify={onNotify}
+      />
+    );
+  }
+
   return (
     <div className="space-y-6">
       <FeatureHeader
@@ -232,14 +227,14 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
       {/* 4 KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div className="silver-frame-3d">
-          <div className="neu-surface p-5 space-y-2 h-full">
+          <div className="dark-metallic-card neu-surface p-5 space-y-2 h-full">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
                 Total Nilai Proyek
               </span>
-              <Building2 className="w-4 h-4 text-sky-400" />
+              <Building2 className="w-4 h-4 text-slate-300 shrink-0" />
             </div>
-            <p className="text-2xl font-extrabold text-[#F8FAFC] tracking-tight">
+            <p className="text-2xl sm:text-3xl xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
               {formatMiliar(summary.totalNilai)}
             </p>
             <p className="text-[11px] text-[#94A3B8]">
@@ -249,14 +244,14 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
         </div>
 
         <div className="silver-frame-3d">
-          <div className="neu-surface p-5 space-y-2 h-full">
+          <div className="dark-metallic-card neu-surface p-5 space-y-2 h-full">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
                 % Progres Fisik
               </span>
-              <TrendingUp className="w-4 h-4 text-emerald-400" />
+              <TrendingUp className="w-4 h-4 text-slate-300 shrink-0" />
             </div>
-            <p className="text-2xl font-extrabold text-emerald-400 tracking-tight">
+            <p className="text-2xl sm:text-3xl xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
               {summary.avgProgres}%
             </p>
             <div className="w-full h-2 rounded-full bg-slate-800/80 overflow-hidden">
@@ -269,14 +264,14 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
         </div>
 
         <div className="silver-frame-3d">
-          <div className="neu-surface p-5 space-y-2 h-full">
+          <div className="dark-metallic-card neu-surface p-5 space-y-2 h-full">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
                 Dana Terpakai
               </span>
-              <Wallet className="w-4 h-4 text-amber-400" />
+              <Wallet className="w-4 h-4 text-slate-300 shrink-0" />
             </div>
-            <p className="text-2xl font-extrabold text-amber-400 tracking-tight">
+            <p className="text-2xl sm:text-3xl xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
               {formatMiliar(summary.totalDana)}
             </p>
             <p className="text-[11px] text-[#94A3B8]">
@@ -286,14 +281,14 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
         </div>
 
         <div className="silver-frame-3d">
-          <div className="neu-surface p-5 space-y-2 h-full">
+          <div className="dark-metallic-card neu-surface p-5 space-y-2 h-full">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-[#94A3B8]">
                 Sisa Anggaran
               </span>
-              <CheckCircle2 className="w-4 h-4 text-sky-400" />
+              <CheckCircle2 className="w-4 h-4 text-slate-300 shrink-0" />
             </div>
-            <p className="text-2xl font-extrabold text-[#F8FAFC] tracking-tight">
+            <p className="text-2xl sm:text-3xl xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
               {formatMiliar(summary.sisa)}
             </p>
             <p className="text-[11px] text-[#94A3B8]">
@@ -302,6 +297,75 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
           </div>
         </div>
       </div>
+
+      {/* 3 Sub-Tab Terpadu Proyek & Pekerjaan Lapangan */}
+      <div className="dark-metallic-card p-3.5 sm:px-5 sm:py-4">
+        <div className="relative z-10 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSubTab('RINGKASAN')}
+            className={`min-h-[38px] px-4 py-2 !rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+              subTab === 'RINGKASAN' ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+            }`}
+          >
+            <Briefcase className="w-3.5 h-3.5 shrink-0" />
+            <span>Ringkasan &amp; Approval Proyek ({proyekList.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('PROGRES')}
+            className={`min-h-[38px] px-4 py-2 !rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+              subTab === 'PROGRES' ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+            }`}
+          >
+            <ClipboardList className="w-3.5 h-3.5 shrink-0" />
+            <span>Laporan Progres Lapangan (Real-Time) ({(data.laporan_laden || []).length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('ALAT')}
+            className={`min-h-[38px] px-4 py-2 !rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer ${
+              subTab === 'ALAT' ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+            }`}
+          >
+            <Wrench className="w-3.5 h-3.5 shrink-0" />
+            <span>Alat Dibawa ke Lapangan ({(data.alat_dibawa || []).length})</span>
+          </button>
+        </div>
+      </div>
+
+      {subTab === 'PROGRES' && (
+        <ProyekLapanganSubViews
+          mode="PROGRES"
+          token={token}
+          user={user}
+          data={data}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
+        />
+      )}
+
+      {subTab === 'ALAT' && (
+        <ProyekLapanganSubViews
+          mode="ALAT"
+          token={token}
+          user={user}
+          data={data}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
+        />
+      )}
+
+      {subTab === 'RINGKASAN' && (
+      <>
+      {/* Multi-Level Approval Pipeline & Form Terima Proyek Baru */}
+      <ProjectApprovalWorkflowPanel
+        data={data}
+        user={user}
+        token={token}
+        onRefresh={onRefresh}
+        onNotify={onNotify}
+      />
 
       {/* Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -464,6 +528,16 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
                         >
                           {proyek.status}
                         </span>
+                        {isFinanceApproved(proyek) && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg border bg-emerald-500/15 text-emerald-300 border-emerald-500/35">
+                            Sudah Disetujui Dir. Keuangan
+                          </span>
+                        )}
+                        {proyek.mandor_ditugaskan && (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg border border-slate-500/40 bg-slate-800/70 text-[#F8FAFC]">
+                            Mandor: {proyek.mandor_ditugaskan}
+                          </span>
+                        )}
                       </div>
                       <h3 className="text-base sm:text-lg font-extrabold text-[#F8FAFC]">
                         {proyek.nama_proyek}
@@ -730,6 +804,8 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
           })
         )}
       </div>
+      </>
+      )}
     </div>
   );
 };

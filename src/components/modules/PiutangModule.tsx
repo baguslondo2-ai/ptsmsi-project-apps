@@ -188,25 +188,25 @@ export const PiutangModule: React.FC<PiutangModuleProps> = ({
       <BentoFrameGroup className="silver-frame-3d">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
           <BentoCard className="h-full">
-            <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
+            <div className="dark-metallic-card neu-surface h-full p-5 flex flex-col justify-between gap-2">
               <p className="text-xs font-bold text-[#94A3B8]">Total Nilai Tagihan</p>
-              <p className="text-2xl font-bold text-rupiah-metallic font-mono-num">
+              <p className="text-2xl sm:text-3xl font-bold dark-metallic-number tracking-tight font-mono-num">
                 {formatRupiah(totals.total)}
               </p>
             </div>
           </BentoCard>
           <BentoCard className="h-full">
-            <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
+            <div className="dark-metallic-card neu-surface h-full p-5 flex flex-col justify-between gap-2">
               <p className="text-xs font-bold text-[#94A3B8]">Sudah Diterima</p>
-              <p className="text-2xl font-bold text-rupiah-metallic font-mono-num">
+              <p className="text-2xl sm:text-3xl font-bold dark-metallic-number tracking-tight font-mono-num">
                 {formatRupiah(totals.terbayar)}
               </p>
             </div>
           </BentoCard>
           <BentoCard className="h-full">
-            <div className="neu-surface h-full p-5 flex flex-col justify-between gap-2">
+            <div className="dark-metallic-card neu-surface h-full p-5 flex flex-col justify-between gap-2">
               <p className="text-xs font-bold text-[#94A3B8]">Sisa Piutang Berjalan</p>
-              <p className="text-2xl font-bold text-rupiah-metallic font-mono-num">
+              <p className="text-2xl sm:text-3xl font-bold dark-metallic-number tracking-tight font-mono-num">
                 {formatRupiah(totals.sisa)}
               </p>
             </div>

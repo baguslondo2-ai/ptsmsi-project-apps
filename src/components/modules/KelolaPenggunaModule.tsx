@@ -44,19 +44,14 @@ const MODULE_LABELS: Record<OperationalModuleId, string> = {
   dashboard: 'Dashboard & Laporan',
   proyek: 'Proyek & Sub-Pekerjaan',
   arus_kas: 'Arus Kas Rekening',
-  pengeluaran: 'Pengeluaran & Approval',
-  makan_bbm: 'Uang Makan & BBM',
-  material: 'Material Jaringan',
-  gudang_pengajuan: 'Pengajuan & Beli Alat',
-  inventaris_fasilitas: 'Inventaris & Fasilitas',
-  rotasi_mandor: 'Rotasi Mandor (8 Org)',
-  laporan_laden: 'Laporan Progres Laden',
-  armada: 'Armada & Alat Kerja',
-  driver_armada: 'Driver & 12 Armada H-7',
-  payroll: 'Gaji & Payroll',
+  pengeluaran: 'Pengeluaran',
+  material: 'Gudang & Fasilitas',
+  gudang_pengajuan: 'Pengajuan',
+  rotasi_mandor: 'Tim & Absensi',
+  driver_armada: 'Armada & Perawatan',
+  payroll: 'Gaji, Makan & BBM',
   piutang: 'Piutang & Tempo',
   dashboard_karyawan: 'Dashboard Karyawan',
-  absensi_karyawan: 'Absensi Karyawan',
 };
 
 export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
@@ -115,7 +110,26 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
       }>('/api/users', { token });
       setUsers(res.users);
       if (res.role_permissions) {
-        setRbacMatrix(res.role_permissions);
+        const cleaned = { ...DEFAULT_ROLE_PERMISSIONS };
+        for (const rKey of Object.keys(res.role_permissions) as UserRole[]) {
+          const arr = Array.isArray(res.role_permissions[rKey])
+            ? res.role_permissions[rKey]
+            : [];
+          cleaned[rKey] = Array.from(
+            new Set(
+              arr.map((m) => {
+                const s = m as string;
+                if (s === 'inventaris_fasilitas') return 'material' as ModuleId;
+                if (s === 'absensi_karyawan') return 'rotasi_mandor' as ModuleId;
+                if (s === 'armada') return 'driver_armada' as ModuleId;
+                if (s === 'makan_bbm') return 'payroll' as ModuleId;
+                if (s === 'laporan_laden') return 'proyek' as ModuleId;
+                return m;
+              })
+            )
+          );
+        }
+        setRbacMatrix(cleaned);
       }
     } catch (err) {
       setError((err as Error).message);

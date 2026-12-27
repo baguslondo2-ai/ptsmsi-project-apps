@@ -41,6 +41,11 @@ import {
 import { formatJamWib, formatRupiah, formatTanggal, NAMA_BULAN } from '../../utils/format';
 import { calculateHaversineDistanceMeters } from '../../utils/geofencing';
 import { computeEmployeePerformance } from '../../utils/kinerja';
+import {
+  PROYEK_STATUS_BADGE,
+  calcProjectProgress,
+  isFieldActiveProject,
+} from '../../utils/projectWorkflow';
 import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 import { GeofenceGoogleMap } from '../GeofenceGoogleMap';
@@ -281,6 +286,28 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
     if (!myKaryawan) return [];
     return data.makan_bbm.filter((m) => m.karyawan_id === myKaryawan.id);
   }, [data.makan_bbm, myKaryawan]);
+
+  const myFieldProjects = useMemo(() => {
+    const active = (data.proyek || []).filter(
+      (p) => isFieldActiveProject(p) && p.status !== 'Selesai'
+    );
+    const fullName = (myKaryawan?.nama || user.nama_lengkap || '').trim().toLowerCase();
+    const matched = active.filter((p) => {
+      if (p.mandor_ditugaskan?.trim().toLowerCase() === fullName) return true;
+      if ((p.karyawan_ditugaskan || []).some((n) => n.trim().toLowerCase() === fullName)) {
+        return true;
+      }
+      return p.sub_pekerjaan.some(
+        (s) =>
+          s.mandor_nama?.trim().toLowerCase() === fullName ||
+          (s.karyawan_list || []).some((n) => n.trim().toLowerCase() === fullName)
+      );
+    });
+    return {
+      isDirectMatch: matched.length > 0,
+      items: matched.length > 0 ? matched : active.slice(0, 2),
+    };
+  }, [data.proyek, myKaryawan?.nama, user.nama_lengkap]);
 
   const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -621,26 +648,26 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                       className="btn-silver-neu-3d min-h-[40px] px-3.5 py-2 !rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Users className="w-4 h-4 shrink-0" />
-                      <span>Kelola Tim (8 Orang)</span>
+                      <span>Tim &amp; Absensi</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => onNavigate('laporan_laden')}
+                      onClick={() => onNavigate('proyek')}
                       className="btn-neu min-h-[40px] px-3.5 py-2 !rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                     >
                       <ClipboardList className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>Laporan Mandor</span>
+                      <span>Proyek &amp; Progres</span>
                     </button>
                   </>
                 )}
                 {activeDailyRole === 'laden' && (
                   <button
                     type="button"
-                    onClick={() => onNavigate('laporan_laden')}
+                    onClick={() => onNavigate('proyek')}
                     className="btn-silver-neu-3d min-h-[40px] px-3.5 py-2 !rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                   >
                     <ClipboardList className="w-4 h-4 shrink-0" />
-                    <span>Laporan Progres Proyek Real-Time</span>
+                    <span>Proyek &amp; Progres Lapangan</span>
                   </button>
                 )}
                 {activeDailyRole === 'driver' && (
@@ -650,7 +677,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                     className="btn-silver-neu-3d min-h-[40px] px-3.5 py-2 !rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Truck className="w-4 h-4 shrink-0" />
-                    <span>Pilih Armada &amp; Cek Oli/Ban/Crane</span>
+                    <span>Armada &amp; Perawatan</span>
                   </button>
                 )}
               </div>
@@ -780,7 +807,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                 <Clock className="w-3.5 h-3.5 text-[#CBD5E1]" />
                 <span>{formatTanggal(clock.dateStr)}</span>
               </p>
-              <p className="text-3xl font-extrabold text-[#F8FAFC] font-mono-num tracking-tight mt-0.5">
+              <p className="text-3xl font-extrabold dark-metallic-number font-mono-num tracking-tight mt-0.5">
                 {clock.timeStr} <span className="text-sm font-bold text-[#94A3B8]">WIB</span>
               </p>
             </div>
@@ -1097,6 +1124,77 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
           </BentoCard>
         </div>
       </BentoFrameGroup>
+
+      {/* Tugas Proyek & Distribusi Mandor Lapangan (Read-Only) */}
+      {isFieldWorker && myFieldProjects.items.length > 0 && (
+        <BentoCard className="dark-metallic-card p-4 sm:p-5 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm sm:text-base font-extrabold text-[#F8FAFC] flex items-center gap-2">
+                <ClipboardList className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span>
+                  {myFieldProjects.isDirectMatch
+                    ? 'Proyek & Tugas Lapangan Anda Hari Ini'
+                    : 'Proyek Aktif di Lapangan'}
+                </span>
+              </h3>
+              <p className="text-[11px] text-[#94A3B8]">
+                Terdistribusi dari Kepala Mandor &amp; Mandor Aktif · tersinkronisasi dengan progres Laden real-time
+              </p>
+            </div>
+            {onNavigate && (activeDailyRole === 'laden' || activeDailyRole === 'mandor') && (
+              <button
+                type="button"
+                onClick={() => onNavigate('proyek')}
+                className="btn-silver-neu-3d px-3 py-1.5 !rounded-xl text-[11px] font-extrabold cursor-pointer"
+              >
+                Update Progres Proyek
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {myFieldProjects.items.map((pry) => {
+              const pct = calcProjectProgress(pry);
+              return (
+                <div key={pry.id} className="neu-inset rounded-2xl p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-[10px] font-extrabold font-mono-num text-sky-400">
+                      {pry.kode_proyek}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
+                        PROYEK_STATUS_BADGE[pry.status] || PROYEK_STATUS_BADGE.Berjalan
+                      }`}
+                    >
+                      {pry.status}
+                    </span>
+                  </div>
+                  <p className="text-xs font-extrabold text-[#F8FAFC]">{pry.nama_proyek}</p>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    Mandor:{' '}
+                    <strong className="text-[#F8FAFC]">
+                      {pry.mandor_ditugaskan || 'Kepala Mandor'}
+                    </strong>
+                    {pry.lokasi ? ` · ${pry.lokasi}` : ''}
+                  </p>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-[10px] font-bold">
+                      <span className="text-[#94A3B8]">Progres Fisik</span>
+                      <span className="text-emerald-300 font-mono-num">{pct}%</span>
+                    </div>
+                    <div className="w-full h-1.5 rounded-full bg-slate-800/80 overflow-hidden">
+                      <div
+                        className="h-full rounded-full bg-emerald-500"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </BentoCard>
+      )}
 
       {/* Peta Live Geofencing Lokasi Kantor & Posisi GPS Karyawan */}
       <BentoCard className="silver-frame-3d">

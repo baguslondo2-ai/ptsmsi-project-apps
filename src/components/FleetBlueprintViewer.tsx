@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
@@ -7,11 +7,15 @@ import {
   Droplets,
   Gauge,
   Info,
+  Play,
   ShieldAlert,
   Wrench,
   X,
 } from 'lucide-react';
 import type { CraneCondition } from '../types';
+import { InnovaCadSvg } from './InnovaCadSvg';
+import { TrukCraneCadSvg } from './TrukCraneCadSvg';
+import { YarisCadSvg } from './YarisCadSvg';
 import {
   formatIndonesianDate,
   type ComponentCountdown,
@@ -23,6 +27,7 @@ export type BlueprintVariant =
   | 'truk_standar'
   | 'pickup'
   | 'mpv'
+  | 'yaris'
   | 'hatchback';
 
 type HotspotId = 'ban_depan' | 'ban_belakang' | 'mesin' | 'gardan' | 'crane';
@@ -45,6 +50,7 @@ interface FleetBlueprintViewerProps {
   onQuickReplaceToday?: (
     field: 'tgl_ganti_oli_mesin' | 'tgl_ganti_oli_gardan' | 'tgl_ganti_ban'
   ) => void;
+  onOpenQuickService?: () => void;
 }
 
 function resolveBlueprintVariant(health: FleetUnitHealth): BlueprintVariant {
@@ -55,13 +61,14 @@ function resolveBlueprintVariant(health: FleetUnitHealth): BlueprintVariant {
   if (cat === 'Truk') return 'truk_standar';
   if (cat === 'Pick Up') return 'pickup';
   if (cat === 'Innova B' || cat === 'Innova G') return 'mpv';
+  if (cat === 'Yaris' || /yaris/i.test(health.unit.nama_unit)) return 'yaris';
   return 'hatchback';
 }
 
 const VARIANT_META: Record<BlueprintVariant, { label: string; spec: string }> = {
   truk_crane: {
-    label: 'Blueprint Truk Crane Hidrolik',
-    spec: 'Profil Samping · Kabin, Sasis, Lengan Crane & Roda Ganda',
+    label: 'Blueprint CAD · Truck Mounted Aerial Work Platform',
+    spec: 'Hidrolik Bucket Lift · Kabin, Outrigger 4 Titik, Boom Bertingkat & Safety Basket',
   },
   truk_standar: {
     label: 'Blueprint Truk Bak / Box Standar',
@@ -72,8 +79,12 @@ const VARIANT_META: Record<BlueprintVariant, { label: string; spec: string }> = 
     spec: 'Profil Samping · Kabin Depan, Bak Terbuka & Suspensi',
   },
   mpv: {
-    label: 'Blueprint MPV Operasional',
-    spec: 'Profil Samping · Bodi 3-Baris, Kabin Mesin & Gardan Belakang',
+    label: 'Blueprint CAD · MPV Toyota Innova / Venturer',
+    spec: 'Profil Samping · Lampu Proyektor, Gril Trapesium, Roof Rail & Pelek Palang RWD',
+  },
+  yaris: {
+    label: 'Blueprint CAD · Hatchback Toyota Yaris',
+    spec: 'Profil Samping · Lampu Menyipit, Gril Lebar, Shark Fin, Spoiler & Pelek Palang FWD',
   },
   hatchback: {
     label: 'Blueprint City Car / LCGC',
@@ -222,10 +233,47 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
   readOnly = false,
   onQuickCraneUpdate,
   onQuickReplaceToday,
+  onOpenQuickService,
 }) => {
   const variant = useMemo(() => resolveBlueprintVariant(health), [health]);
   const [pinnedHotspot, setPinnedHotspot] = useState<HotspotId | null>(null);
   const [hoveredHotspot, setHoveredHotspot] = useState<HotspotId | null>(null);
+  const [boomRaised, setBoomRaised] = useState(false);
+  const [boomTesting, setBoomTesting] = useState(false);
+  const boomTimersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      boomTimersRef.current.forEach((id) => window.clearTimeout(id));
+      boomTimersRef.current = [];
+    };
+  }, []);
+
+  const handleTestBoom = () => {
+    if (boomTesting) return;
+    boomTimersRef.current.forEach((id) => window.clearTimeout(id));
+    boomTimersRef.current = [];
+    setBoomTesting(true);
+    setBoomRaised(true);
+    const lowerTimer = window.setTimeout(() => {
+      setBoomRaised(false);
+    }, 1050);
+    const doneTimer = window.setTimeout(() => {
+      setBoomTesting(false);
+    }, 2000);
+    boomTimersRef.current = [lowerTimer, doneTimer];
+  };
+
+  const isCraneBlueprint = variant === 'truk_crane';
+  const isInnovaBlueprint = variant === 'mpv';
+  const isYarisBlueprint = variant === 'yaris';
+  const isCadBlueprint = isCraneBlueprint || isInnovaBlueprint || isYarisBlueprint;
+  const vbWidth = isCadBlueprint ? 920 : 760;
+  const vbHeight = isCraneBlueprint
+    ? 496
+    : isInnovaBlueprint || isYarisBlueprint
+      ? 426
+      : 292;
 
   const activeHotspot = hoveredHotspot ?? pinnedHotspot;
   const meta = VARIANT_META[variant];
@@ -241,28 +289,28 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
         return [
           {
             id: 'mesin',
-            label: 'Kabin & Mesin (Oli Mesin)',
+            label: 'Kabin, Mesin & Lampu Rotari',
             shortLabel: 'Kabin / Mesin',
-            x: 162,
-            y: 164,
+            x: 244,
+            y: 286,
             statusColor: oliMesinTone.dot,
             ringColor: oliMesinTone.ring,
           },
           {
             id: 'crane',
-            label: 'Lengan Hidrolik Crane',
-            shortLabel: 'Lengan Crane',
-            x: 344,
-            y: 78,
+            label: 'Lengan Hidrolik & Bucket Lift',
+            shortLabel: 'Boom & Basket',
+            x: 520,
+            y: 180,
             statusColor: craneTone.dot,
             ringColor: craneTone.ring,
           },
           {
             id: 'gardan',
-            label: 'Gardan / Sasis & Bak',
-            shortLabel: 'Gardan / Sasis',
-            x: 472,
-            y: 198,
+            label: 'Bak, Sasis, Gardan & Outrigger',
+            shortLabel: 'Bak / Sasis',
+            x: 522,
+            y: 314,
             statusColor: oliGardanTone.dot,
             ringColor: oliGardanTone.ring,
           },
@@ -270,8 +318,8 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
             id: 'ban_depan',
             label: 'Ban Depan',
             shortLabel: 'Ban Depan',
-            x: 178,
-            y: 234,
+            x: 248,
+            y: 366,
             statusColor: banTone.dot,
             ringColor: banTone.ring,
           },
@@ -279,8 +327,8 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
             id: 'ban_belakang',
             label: 'Ban Belakang Ganda',
             shortLabel: 'Ban Belakang',
-            x: 562,
-            y: 234,
+            x: 479,
+            y: 366,
             statusColor: banTone.dot,
             ringColor: banTone.ring,
           },
@@ -367,37 +415,76 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
         return [
           {
             id: 'mesin',
-            label: 'Kap Depan & Mesin (Oli Mesin)',
-            shortLabel: 'Mesin / Oli',
-            x: 174,
-            y: 162,
+            label: 'Kap Mesin & Ruang Mesin (RWD)',
+            shortLabel: 'Kap / Mesin',
+            x: 224,
+            y: 214,
             statusColor: oliMesinTone.dot,
             ringColor: oliMesinTone.ring,
           },
           {
             id: 'gardan',
-            label: 'Sasis Tengah & Gardan Belakang',
-            shortLabel: 'Sasis / Gardan',
-            x: 452,
-            y: 196,
+            label: 'Kolong Gardan, Sasis & Bodi',
+            shortLabel: 'Gardan / Bodi',
+            x: 516,
+            y: 266,
             statusColor: oliGardanTone.dot,
             ringColor: oliGardanTone.ring,
           },
           {
             id: 'ban_depan',
-            label: 'Ban Depan',
+            label: 'Ban Depan (Pelek Palang)',
             shortLabel: 'Ban Depan',
-            x: 206,
-            y: 234,
+            x: 268,
+            y: 278,
             statusColor: banTone.dot,
             ringColor: banTone.ring,
           },
           {
             id: 'ban_belakang',
-            label: 'Ban Belakang',
+            label: 'Ban Belakang (Pelek Palang)',
             shortLabel: 'Ban Belakang',
-            x: 536,
-            y: 234,
+            x: 667,
+            y: 278,
+            statusColor: banTone.dot,
+            ringColor: banTone.ring,
+          },
+        ];
+      case 'yaris':
+        return [
+          {
+            id: 'mesin',
+            label: 'Kap Mesin & Ruang Mesin 1.5L (FWD)',
+            shortLabel: 'Kap / Mesin',
+            x: 222,
+            y: 222,
+            statusColor: oliMesinTone.dot,
+            ringColor: oliMesinTone.ring,
+          },
+          {
+            id: 'gardan',
+            label: 'Transmisi / Gardan, Sasis & Bodi',
+            shortLabel: 'Transmisi / Bodi',
+            x: 518,
+            y: 268,
+            statusColor: oliGardanTone.dot,
+            ringColor: oliGardanTone.ring,
+          },
+          {
+            id: 'ban_depan',
+            label: 'Ban Depan (Pelek Palang)',
+            shortLabel: 'Ban Depan',
+            x: 271,
+            y: 282,
+            statusColor: banTone.dot,
+            ringColor: banTone.ring,
+          },
+          {
+            id: 'ban_belakang',
+            label: 'Ban Belakang (Pelek Palang)',
+            shortLabel: 'Ban Belakang',
+            x: 684,
+            y: 282,
             statusColor: banTone.dot,
             ringColor: banTone.ring,
           },
@@ -478,20 +565,29 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
   // Position desktop floating popover cleanly inside canvas without horizontal clipping
   const popoverStyle = useMemo<React.CSSProperties>(() => {
     if (!activeDef) return {};
-    const leftPct = (activeDef.x / 760) * 100;
-    const topPct = (activeDef.y / 292) * 100;
-    const alignRight = leftPct > 52;
+    const leftPct = (activeDef.x / vbWidth) * 100;
+    const topPct = (activeDef.y / vbHeight) * 100;
+    const alignRight = leftPct > 50;
     const showAbove = topPct > 52;
     return {
       left: alignRight ? undefined : `${Math.max(2, leftPct - 2)}%`,
       right: alignRight ? `${Math.max(2, 100 - leftPct - 2)}%` : undefined,
-      top: showAbove ? undefined : `${Math.min(72, topPct + 6)}%`,
-      bottom: showAbove ? `${Math.min(74, 100 - topPct + 7)}%` : undefined,
+      top: showAbove ? undefined : `${Math.min(72, topPct + 5)}%`,
+      bottom: showAbove ? `${Math.min(74, 100 - topPct + 6)}%` : undefined,
     };
-  }, [activeDef]);
+  }, [activeDef, vbWidth, vbHeight]);
+
+  const tirePressureHint =
+    variant === 'truk_crane' || variant === 'truk_standar'
+      ? '± 95–100 PSI (Standar Truk)'
+      : variant === 'pickup'
+        ? '± 36–40 PSI (Pick Up)'
+        : '± 32–34 PSI (Penumpang)';
 
   const renderPopoverContent = (def: HotspotDef) => {
     const isTire = def.id === 'ban_depan' || def.id === 'ban_belakang';
+    const isBoomHotspot = def.id === 'crane' && isCraneBlueprint;
+
     return (
       <div className="space-y-2.5 text-xs">
         <div className="flex items-start justify-between gap-2 pb-2 border-b border-slate-400/20">
@@ -520,13 +616,19 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
         {isTire ? (
           <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#94A3B8]">Status Ban</span>
+              <span className="text-[#94A3B8]">Kondisi Ban</span>
               <span
                 className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${
                   STATUS_BADGE[health.ban.status]
                 }`}
               >
                 {STATUS_LABEL[health.ban.status]}
+              </span>
+            </div>
+            <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15 flex items-center justify-between gap-2">
+              <span className="text-[10px] text-[#94A3B8]">Tekanan Anjuran</span>
+              <span className="text-[11px] font-bold text-[#E2E8F0]">
+                {tirePressureHint}
               </span>
             </div>
             <div className="grid grid-cols-2 gap-2 text-[11px]">
@@ -537,7 +639,7 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
                 </p>
               </div>
               <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15">
-                <p className="text-[10px] text-[#94A3B8]">Sisa Pemakaian</p>
+                <p className="text-[10px] text-[#94A3B8]">Sisa Umur Pakai</p>
                 <p className="font-mono-num font-bold text-[#F8FAFC] mt-0.5">
                   {formatDaysText(health.ban)}
                 </p>
@@ -552,6 +654,48 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
               </span>
             </div>
           </div>
+        ) : isBoomHotspot ? (
+          <div className="space-y-2">
+            <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15 flex items-center justify-between gap-2">
+              <span className="text-[11px] font-bold text-[#F8FAFC] inline-flex items-center gap-1.5">
+                <Wrench className="w-3.5 h-3.5 text-[#CBD5E1]" />
+                Hidrolik &amp; Boom
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${
+                  CRANE_BADGE[health.craneCondition]
+                }`}
+              >
+                {health.craneCondition}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-2 text-[11px]">
+              <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15">
+                <p className="text-[10px] text-[#94A3B8]">Sudut Boom</p>
+                <p className="font-mono-num font-bold text-[#F8FAFC] mt-0.5">
+                  0° – 75°
+                </p>
+              </div>
+              <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15">
+                <p className="text-[10px] text-[#94A3B8]">Jangkauan Maks</p>
+                <p className="font-mono-num font-bold text-[#F8FAFC] mt-0.5">
+                  ± 7.500 mm
+                </p>
+              </div>
+            </div>
+            <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15 flex items-center justify-between gap-2">
+              <span className="text-[10px] text-[#94A3B8]">Kapasitas Basket</span>
+              <span className="text-[11px] font-extrabold text-[#F8FAFC]">
+                ± 200 kg / 2 Orang
+              </span>
+            </div>
+            <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15 flex items-center justify-between gap-2">
+              <span className="text-[10px] text-[#94A3B8]">Tinggi Kerja Maks</span>
+              <span className="text-[11px] font-extrabold text-[#E2E8F0]">
+                ± 10.000 mm (10 m)
+              </span>
+            </div>
+          </div>
         ) : (
           <div className="space-y-2">
             {/* Oli Mesin */}
@@ -559,7 +703,7 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-[#F8FAFC] inline-flex items-center gap-1.5">
                   <Droplets className="w-3.5 h-3.5 text-[#CBD5E1]" />
-                  Oli Mesin (90h)
+                  Oli Mesin (3 Bln / 90h)
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${
@@ -570,7 +714,10 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
                 </span>
               </div>
               <p className="text-[10px] text-[#94A3B8]">
-                Anjuran ganti: <strong className="text-[#E2E8F0]">{health.oliMesin.dueDateFormatted}</strong>
+                Anjuran ganti:{' '}
+                <strong className="text-[#E2E8F0]">
+                  {health.oliMesin.dueDateFormatted}
+                </strong>
               </p>
             </div>
 
@@ -579,7 +726,7 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-bold text-[#F8FAFC] inline-flex items-center gap-1.5">
                   <Gauge className="w-3.5 h-3.5 text-[#CBD5E1]" />
-                  Oli Gardan (180h)
+                  Oli Gardan (6 Bln / 180h)
                 </span>
                 <span
                   className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${
@@ -590,23 +737,45 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
                 </span>
               </div>
               <p className="text-[10px] text-[#94A3B8]">
-                Anjuran ganti: <strong className="text-[#E2E8F0]">{health.oliGardan.dueDateFormatted}</strong>
+                Anjuran ganti:{' '}
+                <strong className="text-[#E2E8F0]">
+                  {health.oliGardan.dueDateFormatted}
+                </strong>
               </p>
             </div>
 
-            {/* Kondisi Crane (if applicable) */}
+            {/* Stabilisator / Kondisi Crane */}
             {health.hasCrane && (
               <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#F8FAFC] inline-flex items-center gap-1.5">
-                  <Wrench className="w-3.5 h-3.5 text-[#CBD5E1]" />
-                  Kondisi Crane
+                <span className="text-[10px] text-[#94A3B8]">
+                  Stabilisator (Outrigger)
                 </span>
-                <span
-                  className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold ${
-                    CRANE_BADGE[health.craneCondition]
-                  }`}
-                >
-                  {health.craneCondition}
+                <span className="px-2 py-0.5 rounded-lg border border-slate-400/35 bg-white/[0.05] text-[10px] font-extrabold text-[#E2E8F0]">
+                  4 Titik (Dpn &amp; Blk)
+                </span>
+              </div>
+            )}
+
+            {/* Penggerak RWD & Transmisi (Khusus Toyota Innova B / G) */}
+            {isInnovaBlueprint && (
+              <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15 flex items-center justify-between gap-2">
+                <span className="text-[10px] text-[#94A3B8]">
+                  Penggerak &amp; Transmisi
+                </span>
+                <span className="px-2 py-0.5 rounded-lg border border-slate-400/35 bg-white/[0.05] text-[10px] font-extrabold text-[#E2E8F0]">
+                  RWD · Manual / AT
+                </span>
+              </div>
+            )}
+
+            {/* Penggerak FWD & Transmisi (Khusus Toyota Yaris 1) */}
+            {isYarisBlueprint && (
+              <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15 flex items-center justify-between gap-2">
+                <span className="text-[10px] text-[#94A3B8]">
+                  Penggerak &amp; Transmisi
+                </span>
+                <span className="px-2 py-0.5 rounded-lg border border-slate-400/35 bg-white/[0.05] text-[10px] font-extrabold text-[#E2E8F0]">
+                  FWD · Manual / CVT
                 </span>
               </div>
             )}
@@ -621,7 +790,7 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
       {/* Main Blueprint Card (.dark-metallic-card) */}
       <div className="dark-metallic-card p-4 sm:p-5 space-y-3.5">
         {/* Blueprint Header */}
-        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#94A3B8]">
               {meta.label} · {health.unit.kode_unit}
@@ -634,21 +803,45 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
             </h3>
             <p className="text-[11px] text-[#94A3B8] mt-0.5">{meta.spec}</p>
           </div>
-          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.05] border border-slate-400/20 text-[11px] text-[#CBD5E1] self-start sm:self-center">
-            <Info className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
-            <span>Arahkan kursor / ketuk titik komponen</span>
+
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-center">
+            {isCraneBlueprint && (
+              <button
+                type="button"
+                onClick={handleTestBoom}
+                disabled={boomTesting}
+                className="btn-silver-neu-3d min-h-[36px] px-3.5 py-1.5 !rounded-full inline-flex items-center gap-1.5 text-[11px] font-extrabold cursor-pointer disabled:opacity-75"
+              >
+                <Play className="w-3.5 h-3.5 shrink-0" />
+                <span>{boomTesting ? 'Menguji Boom...' : 'Uji Gerak Boom'}</span>
+              </button>
+            )}
+            {!readOnly && onOpenQuickService && (
+              <button
+                type="button"
+                onClick={onOpenQuickService}
+                className="btn-silver-neu-3d min-h-[36px] px-3.5 py-1.5 !rounded-full inline-flex items-center gap-1.5 text-[11px] font-extrabold cursor-pointer"
+              >
+                <Wrench className="w-3.5 h-3.5 shrink-0" />
+                <span>Catat Servis Unit Ini</span>
+              </button>
+            )}
+            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.05] border border-slate-400/20 text-[11px] text-[#CBD5E1]">
+              <Info className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
+              <span>Hover / ketuk titik komponen</span>
+            </div>
           </div>
         </div>
 
         {/* SVG Stage */}
         <div
-          className="relative z-10 rounded-2xl border border-slate-400/20 bg-[#06080C] overflow-hidden"
+          className="relative z-10 rounded-2xl border border-slate-400/25 bg-[#06080C] overflow-hidden"
           onClick={() => {
             if (pinnedHotspot) setPinnedHotspot(null);
           }}
         >
           <svg
-            viewBox="0 0 760 292"
+            viewBox={`0 0 ${vbWidth} ${vbHeight}`}
             role="img"
             aria-label={`${meta.label} untuk ${health.unit.nama_unit}`}
             className="w-full h-auto block select-none"
@@ -691,270 +884,63 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
               </linearGradient>
             </defs>
 
-            {/* Technical Blueprint Grid & Ground Line */}
-            <rect width="760" height="292" fill={`url(#bp-grid-${variant})`} />
-            <line
-              x1="44"
-              y1="268"
-              x2="716"
-              y2="268"
-              stroke="#94A3B8"
-              strokeOpacity="0.28"
-              strokeWidth="1.2"
-              strokeDasharray="6 6"
+            {/* Technical Blueprint Grid */}
+            <rect
+              width={vbWidth}
+              height={vbHeight}
+              fill={`url(#bp-grid-${variant})`}
             />
-            <text
-              x="52"
-              y="26"
-              fill="#64748B"
-              fontSize="10"
-              fontFamily="Space Grotesk, ui-monospace, monospace"
-              letterSpacing="1.6"
-            >
-              SKALA TEKNIS · {health.unit.kode_unit} · SIDE PROFILE
-            </text>
-            <text
-              x="708"
-              y="26"
-              textAnchor="end"
-              fill="#64748B"
-              fontSize="10"
-              fontFamily="Space Grotesk, ui-monospace, monospace"
-              letterSpacing="1.2"
-            >
-              {health.unit.plat_nomor}
-            </text>
 
-            {/* ===== VARIANT 1: TRUK CRANE ===== */}
+            {/* Header & Ground Line for Non-CAD Vehicles */}
+            {!isCadBlueprint && (
+              <>
+                <line
+                  x1="44"
+                  y1="268"
+                  x2="716"
+                  y2="268"
+                  stroke="#94A3B8"
+                  strokeOpacity="0.28"
+                  strokeWidth="1.2"
+                  strokeDasharray="6 6"
+                />
+                <text
+                  x="52"
+                  y="26"
+                  fill="#64748B"
+                  fontSize="10"
+                  fontFamily="Space Grotesk, ui-monospace, monospace"
+                  letterSpacing="1.6"
+                >
+                  SKALA TEKNIS · {health.unit.kode_unit} · SIDE PROFILE
+                </text>
+                <text
+                  x="708"
+                  y="26"
+                  textAnchor="end"
+                  fill="#64748B"
+                  fontSize="10"
+                  fontFamily="Space Grotesk, ui-monospace, monospace"
+                  letterSpacing="1.2"
+                >
+                  {health.unit.plat_nomor}
+                </text>
+              </>
+            )}
+
+            {/* ===== VARIANT 1: TRUK CRANE / AERIAL WORK PLATFORM (CAD SVG) ===== */}
             {variant === 'truk_crane' && (
-              <g>
-                {/* Sasis & Gardan */}
-                <g
-                  opacity={isGardanHighlight ? 1 : 0.96}
-                  stroke={isGardanHighlight ? highlightStroke : baseStroke}
-                  strokeWidth={isGardanHighlight ? 2.4 : 1.5}
-                >
-                  <rect
-                    x="110"
-                    y="198"
-                    width="552"
-                    height="18"
-                    rx="3"
-                    fill="#0E1219"
-                  />
-                  {/* Tangki solar & aki */}
-                  <rect
-                    x="275"
-                    y="214"
-                    width="68"
-                    height="18"
-                    rx="4"
-                    fill="#0A0D12"
-                    stroke={isGardanHighlight ? highlightStroke : secondaryStroke}
-                    strokeWidth={isGardanHighlight ? 2 : 1.2}
-                  />
-                  {/* Differential / Gardan line */}
-                  <line
-                    x1="178"
-                    y1="234"
-                    x2="562"
-                    y2="234"
-                    stroke={isGardanHighlight ? '#F8FAFC' : '#475569'}
-                    strokeWidth={isGardanHighlight ? 2.2 : 1.4}
-                    strokeDasharray="6 4"
-                  />
-                  {/* Stabilizer Outrigger Jack */}
-                  <rect
-                    x="252"
-                    y="212"
-                    width="14"
-                    height="46"
-                    rx="2"
-                    fill="#141923"
-                  />
-                  <line x1="245" y1="258" x2="273" y2="258" strokeWidth="2.5" />
-                </g>
-
-                {/* Bak Flatbed Belakang */}
-                <g
-                  stroke={isGardanHighlight ? highlightStroke : baseStroke}
-                  strokeWidth={isGardanHighlight ? 2.3 : 1.6}
-                >
-                  <rect
-                    x="328"
-                    y="174"
-                    width="334"
-                    height="26"
-                    rx="3"
-                    fill="url(#bp-metal-body)"
-                  />
-                  {[368, 428, 488, 548, 608].map((rx) => (
-                    <line
-                      key={rx}
-                      x1={rx}
-                      y1="174"
-                      x2={rx}
-                      y2="200"
-                      stroke={isGardanHighlight ? '#E2E8F0' : secondaryStroke}
-                      strokeWidth="1.2"
-                    />
-                  ))}
-                  {/* Papan depan bak */}
-                  <line
-                    x1="328"
-                    y1="138"
-                    x2="328"
-                    y2="174"
-                    strokeWidth="2.2"
-                  />
-                </g>
-
-                {/* Kabin & Mesin Depan */}
-                <g
-                  stroke={isMesinHighlight ? highlightStroke : baseStroke}
-                  strokeWidth={isMesinHighlight ? 2.5 : 1.75}
-                >
-                  <path
-                    d="M 102 204 L 102 152 L 130 98 L 222 98 L 222 204 Z"
-                    fill="url(#bp-metal-body)"
-                    strokeLinejoin="round"
-                  />
-                  {/* Kaca depan & samping */}
-                  <path
-                    d="M 114 148 L 136 108 L 208 108 L 208 148 Z"
-                    fill="url(#bp-glass)"
-                    stroke={isMesinHighlight ? '#E2E8F0' : secondaryStroke}
-                    strokeWidth="1.3"
-                  />
-                  {/* Garis pintu & grille */}
-                  <line
-                    x1="158"
-                    y1="108"
-                    x2="158"
-                    y2="200"
-                    stroke={isMesinHighlight ? '#CBD5E1' : secondaryStroke}
-                    strokeWidth="1.1"
-                  />
-                  <rect
-                    x="94"
-                    y="196"
-                    width="34"
-                    height="16"
-                    rx="4"
-                    fill="#141821"
-                  />
-                  <rect
-                    x="102"
-                    y="168"
-                    width="12"
-                    height="18"
-                    rx="2"
-                    fill="#CBD5E1"
-                    fillOpacity="0.22"
-                    stroke="none"
-                  />
-                  {/* Arch roda depan */}
-                  <path
-                    d="M 136 218 A 42 42 0 0 1 220 218"
-                    fill="none"
-                    stroke={isMesinHighlight ? highlightStroke : baseStroke}
-                    strokeWidth="1.8"
-                  />
-                </g>
-
-                {/* Lengan Hidrolik Crane */}
-                <g
-                  stroke={isCraneHighlight ? highlightStroke : '#CBD5E1'}
-                  strokeWidth={isCraneHighlight ? 2.8 : 1.9}
-                  strokeLinejoin="round"
-                  strokeLinecap="round"
-                >
-                  {/* Base Turret */}
-                  <rect
-                    x="248"
-                    y="148"
-                    width="36"
-                    height="50"
-                    rx="3"
-                    fill="#171C26"
-                  />
-                  {/* Main Boom Arm */}
-                  <path
-                    d="M 262 152 L 348 76 L 364 88 L 278 162 Z"
-                    fill="url(#bp-metal-body)"
-                  />
-                  {/* Telescopic Extension Boom */}
-                  <path
-                    d="M 348 78 L 542 104 L 540 116 L 352 92 Z"
-                    fill="#131823"
-                  />
-                  {/* Hydraulic Piston Cylinder */}
-                  <line
-                    x1="280"
-                    y1="176"
-                    x2="332"
-                    y2="112"
-                    stroke={isCraneHighlight ? '#FFFFFF' : '#94A3B8'}
-                    strokeWidth={isCraneHighlight ? 4 : 3}
-                  />
-                  <line
-                    x1="316"
-                    y1="132"
-                    x2="338"
-                    y2="104"
-                    stroke={isCraneHighlight ? '#FFFFFF' : '#E2E8F0'}
-                    strokeWidth="1.8"
-                  />
-                  {/* Hook Cable & Block */}
-                  <line
-                    x1="538"
-                    y1="116"
-                    x2="538"
-                    y2="148"
-                    stroke={isCraneHighlight ? '#FFFFFF' : '#94A3B8'}
-                    strokeWidth="1.4"
-                    strokeDasharray="3 2"
-                  />
-                  <rect
-                    x="530"
-                    y="148"
-                    width="16"
-                    height="12"
-                    rx="2"
-                    fill="#1E293B"
-                  />
-                  <path
-                    d="M 538 160 L 538 168 A 5 5 0 1 1 533 166"
-                    fill="none"
-                    strokeWidth="1.8"
-                  />
-                  {/* Joint pins */}
-                  <circle cx="268" cy="154" r="4.5" fill="#F8FAFC" />
-                  <circle cx="352" cy="84" r="4.5" fill="#F8FAFC" />
-                </g>
-
-                {/* Wheels */}
-                {renderWheel(
-                  178,
-                  234,
-                  34,
-                  18,
-                  false,
-                  isFrontWheelHighlight,
-                  baseStroke,
-                  highlightStroke
-                )}
-                {renderWheel(
-                  562,
-                  234,
-                  34,
-                  18,
-                  true,
-                  isRearWheelHighlight,
-                  baseStroke,
-                  highlightStroke
-                )}
-              </g>
+              <TrukCraneCadSvg
+                kodeUnit={health.unit.kode_unit}
+                namaUnit={health.unit.nama_unit}
+                platNomor={health.unit.plat_nomor}
+                boomRaised={boomRaised}
+                isFrontWheelHighlight={isFrontWheelHighlight}
+                isRearWheelHighlight={isRearWheelHighlight}
+                isMesinHighlight={isMesinHighlight}
+                isGardanHighlight={isGardanHighlight}
+                isCraneHighlight={isCraneHighlight}
+              />
             )}
 
             {/* ===== VARIANT 2: TRUK BAK / BOX STANDAR ===== */}
@@ -1214,123 +1200,33 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
               </g>
             )}
 
-            {/* ===== VARIANT 4: MPV (INNOVA B / G) ===== */}
+            {/* ===== VARIANT 4: MPV (TOYOTA INNOVA B / G — CAD SVG) ===== */}
             {variant === 'mpv' && (
-              <g>
-                {/* Garis Sasis & Gardan */}
-                <g
-                  stroke={isGardanHighlight ? highlightStroke : secondaryStroke}
-                  strokeWidth={isGardanHighlight ? 2.5 : 1.4}
-                >
-                  <line x1="158" y1="218" x2="588" y2="218" />
-                  <line
-                    x1="206"
-                    y1="234"
-                    x2="536"
-                    y2="234"
-                    stroke={isGardanHighlight ? '#F8FAFC' : '#475569'}
-                    strokeDasharray="6 4"
-                  />
-                </g>
-
-                {/* Bodi Utama MPV */}
-                <g
-                  stroke={
-                    isMesinHighlight || isGardanHighlight
-                      ? highlightStroke
-                      : baseStroke
-                  }
-                  strokeWidth={
-                    isMesinHighlight || isGardanHighlight ? 2.3 : 1.75
-                  }
-                >
-                  <path
-                    d="M 118 214 L 122 170 L 146 150 L 222 138 L 288 86 L 560 86 L 620 138 L 634 174 L 628 214 Z"
-                    fill="url(#bp-metal-body)"
-                    strokeLinejoin="round"
-                  />
-                  {/* Highlight area mesin depan */}
-                  {isMesinHighlight && (
-                    <path
-                      d="M 122 170 L 146 150 L 222 138 L 236 208 L 120 208 Z"
-                      fill="#FFFFFF"
-                      fillOpacity="0.09"
-                      stroke="#FFFFFF"
-                      strokeWidth="2.4"
-                    />
-                  )}
-                  {/* Highlight area sasis/gardan belakang */}
-                  {isGardanHighlight && (
-                    <rect
-                      x="342"
-                      y="168"
-                      width="240"
-                      height="44"
-                      rx="8"
-                      fill="#FFFFFF"
-                      fillOpacity="0.08"
-                      stroke="#FFFFFF"
-                      strokeWidth="2.2"
-                      strokeDasharray="5 3"
-                    />
-                  )}
-                  {/* Jendela 3-Baris */}
-                  <path
-                    d="M 244 136 L 296 96 L 386 96 L 386 136 Z"
-                    fill="url(#bp-glass)"
-                    stroke={secondaryStroke}
-                    strokeWidth="1.3"
-                  />
-                  <path
-                    d="M 398 96 L 492 96 L 492 136 L 398 136 Z"
-                    fill="url(#bp-glass)"
-                    stroke={secondaryStroke}
-                    strokeWidth="1.3"
-                  />
-                  <path
-                    d="M 504 96 L 552 96 L 598 136 L 504 136 Z"
-                    fill="url(#bp-glass)"
-                    stroke={secondaryStroke}
-                    strokeWidth="1.3"
-                  />
-                  {/* Garis karakter samping */}
-                  <path
-                    d="M 164 166 L 592 158"
-                    fill="none"
-                    stroke={secondaryStroke}
-                    strokeWidth="1.2"
-                  />
-                  {/* Handle pintu */}
-                  <line x1="348" y1="152" x2="372" y2="152" strokeWidth="2" />
-                  <line x1="454" y1="150" x2="478" y2="150" strokeWidth="2" />
-                  {/* Antena sirip hiu */}
-                  <path d="M 526 86 L 542 74 L 548 86" fill="#1E293B" />
-                </g>
-
-                {renderWheel(
-                  206,
-                  234,
-                  32,
-                  16,
-                  false,
-                  isFrontWheelHighlight,
-                  baseStroke,
-                  highlightStroke
-                )}
-                {renderWheel(
-                  536,
-                  234,
-                  32,
-                  16,
-                  false,
-                  isRearWheelHighlight,
-                  baseStroke,
-                  highlightStroke
-                )}
-              </g>
+              <InnovaCadSvg
+                kodeUnit={health.unit.kode_unit}
+                namaUnit={health.unit.nama_unit}
+                platNomor={health.unit.plat_nomor}
+                isFrontWheelHighlight={isFrontWheelHighlight}
+                isRearWheelHighlight={isRearWheelHighlight}
+                isMesinHighlight={isMesinHighlight}
+                isGardanHighlight={isGardanHighlight}
+              />
             )}
 
-            {/* ===== VARIANT 5: HATCHBACK / LCGC / YARIS ===== */}
+            {/* ===== VARIANT 5A: HATCHBACK TOYOTA YARIS 1 (CAD SVG) ===== */}
+            {variant === 'yaris' && (
+              <YarisCadSvg
+                kodeUnit={health.unit.kode_unit}
+                namaUnit={health.unit.nama_unit}
+                platNomor={health.unit.plat_nomor}
+                isFrontWheelHighlight={isFrontWheelHighlight}
+                isRearWheelHighlight={isRearWheelHighlight}
+                isMesinHighlight={isMesinHighlight}
+                isGardanHighlight={isGardanHighlight}
+              />
+            )}
+
+            {/* ===== VARIANT 5B: HATCHBACK / LCGC ===== */}
             {variant === 'hatchback' && (
               <g>
                 {/* Garis Sasis & Gardan */}
@@ -1438,8 +1334,8 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
               </g>
             )}
 
-            {/* Subtle Wheel Status Hint Label when hovering any wheel */}
-            {isWheelHighlight && (
+            {/* Subtle Wheel Status Hint Label when hovering any wheel (non-CAD mode) */}
+            {isWheelHighlight && !isCadBlueprint && (
               <text
                 x="380"
                 y="282"
@@ -1458,13 +1354,18 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
             {/* ===== INTERACTIVE PULSE HOTSPOTS ===== */}
             {hotspots.map((hs) => {
               const isSelected = activeHotspot === hs.id;
+              const isBoomDot = hs.id === 'crane' && isCraneBlueprint;
               return (
                 <g
                   key={hs.id}
                   role="button"
                   tabIndex={0}
                   aria-label={`Lihat status ${hs.label}`}
-                  className="cursor-pointer outline-none"
+                  className={`cursor-pointer outline-none${
+                    isBoomDot
+                      ? ` smsi-boom-arm${boomRaised ? ' is-raised' : ''}`
+                      : ''
+                  }`}
                   onMouseEnter={() => setHoveredHotspot(hs.id)}
                   onMouseLeave={() => setHoveredHotspot(null)}
                   onClick={(e) => {
@@ -1557,171 +1458,260 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
         </div>
       </div>
 
-      {/* Summary Grid Directly Below Blueprint (.dark-metallic-card) */}
+      {/* Summary Grid + Panel Spesifikasi & Kondisi Unit (.dark-metallic-card) */}
       <div
-        className={`grid grid-cols-1 sm:grid-cols-2 ${
-          health.hasCrane ? 'xl:grid-cols-4' : 'xl:grid-cols-3'
-        } gap-3`}
+        className={
+          isCadBlueprint
+            ? 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch'
+            : 'block'
+        }
       >
-        {(
-          [
-            {
-              key: 'oli_mesin',
-              title: 'Kondisi Oli Mesin',
-              cycle: 'Siklus 90 Hari (3 Bln)',
-              icon: Droplets,
-              countdown: health.oliMesin,
-              field: 'tgl_ganti_oli_mesin' as const,
-            },
-            {
-              key: 'oli_gardan',
-              title: 'Kondisi Oli Gardan',
-              cycle: 'Siklus 180 Hari (6 Bln)',
-              icon: Gauge,
-              countdown: health.oliGardan,
-              field: 'tgl_ganti_oli_gardan' as const,
-            },
-            {
-              key: 'ban',
-              title: 'Kondisi Ban',
-              cycle: 'Siklus 365 Hari (12 Bln)',
-              icon: CircleDot,
-              countdown: health.ban,
-              field: 'tgl_ganti_ban' as const,
-            },
-          ] as const
-        ).map(({ key, title, cycle, icon: IconComp, countdown, field }) => (
-          <div key={key} className="dark-metallic-card p-4 space-y-2.5 flex flex-col">
-            <div className="relative z-10 flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-slate-400/25 flex items-center justify-center shrink-0">
-                  <IconComp className="w-4 h-4 text-[#E2E8F0]" />
-                </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#F8FAFC] truncate">
-                    {title}
-                  </p>
-                  <p className="text-[10px] text-[#94A3B8]">{cycle}</p>
-                </div>
+        {/* Tabel Ringkas SPESIFIKASI UTAMA UNIT (Khusus Truk Crane & Toyota Innova B/G) */}
+        {isCadBlueprint && (
+          <div className="lg:col-span-5 dark-metallic-card p-4 sm:p-5 space-y-3 flex flex-col">
+            <div className="relative z-10 flex items-center justify-between gap-2 pb-2.5 border-b border-slate-400/20">
+              <div>
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#94A3B8]">
+                  Data Teknis · {health.unit.kode_unit}
+                </p>
+                <h4 className="text-sm font-extrabold text-[#F8FAFC] uppercase tracking-wide">
+                  {isCraneBlueprint
+                    ? 'Spesifikasi & Kondisi Unit'
+                    : 'Spesifikasi Utama Unit'}
+                </h4>
               </div>
-              <span
-                className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold shrink-0 ${
-                  STATUS_BADGE[countdown.status]
-                }`}
-              >
-                {STATUS_LABEL[countdown.status]}
+              <span className="px-2 py-0.5 rounded-lg border border-slate-400/30 bg-white/[0.05] text-[10px] font-mono-num font-bold text-[#CBD5E1]">
+                SKALA 1:50
               </span>
             </div>
 
-            <div className="relative z-10 neu-inset p-2.5 space-y-1">
-              <p className="text-lg font-mono-num font-bold text-[#F8FAFC] leading-tight">
-                {formatDaysText(countdown)}
-              </p>
-              <div className="flex items-center justify-between gap-2 text-[10px] text-[#94A3B8]">
-                <span className="inline-flex items-center gap-1">
-                  <CalendarClock className="w-3 h-3 shrink-0" />
-                  Anjuran Ganti
-                </span>
-                <span className="font-bold text-[#E2E8F0]">
-                  {countdown.dueDateFormatted}
-                </span>
-              </div>
-              <div className="flex items-center justify-between gap-2 text-[10px] text-[#94A3B8]">
-                <span>Terakhir Ganti</span>
-                <span className="font-semibold text-[#CBD5E1]">
-                  {formatIndonesianDate(countdown.lastReplacedDate)}
-                </span>
-              </div>
-            </div>
-
-            {!readOnly && onQuickReplaceToday && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={() => onQuickReplaceToday(field)}
-                className="relative z-10 mt-auto btn-neu py-1.5 !rounded-xl text-[11px] font-bold cursor-pointer disabled:opacity-50"
-              >
-                Tandai Sudah Ganti Hari Ini
-              </button>
-            )}
-          </div>
-        ))}
-
-        {/* Card 4: Kondisi Crane (only for Truk Crane units) */}
-        {health.hasCrane && (
-          <div className="dark-metallic-card p-4 space-y-2.5 flex flex-col">
-            <div className="relative z-10 flex items-start justify-between gap-2">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-slate-400/25 flex items-center justify-center shrink-0">
-                  {health.craneCondition === 'Normal' ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-300" />
-                  ) : health.craneCondition === 'Perlu Servis' ? (
-                    <AlertTriangle className="w-4 h-4 text-amber-300" />
-                  ) : (
-                    <ShieldAlert className="w-4 h-4 text-rose-300" />
-                  )}
+            <div className="relative z-10 neu-inset p-2.5 divide-y divide-slate-400/15 text-[11px] flex-1">
+              {(isCraneBlueprint
+                ? [
+                    { label: 'Jenis Kendaraan', value: 'Truck 3/4 Ton – 5 Ton' },
+                    { label: 'Jenis Platform', value: 'Bucket Lift Hidrolik' },
+                    { label: 'Tinggi Kerja Maks', value: '± 10.000 mm (10 m)' },
+                    { label: 'Jangkauan Maks', value: '± 7.500 mm' },
+                    { label: 'Sudut Boom', value: '± 0° – 75°' },
+                    { label: 'Kapasitas Basket', value: '± 200 kg (2 Orang)' },
+                    { label: 'Sistem Hidrolik', value: 'High Pressure' },
+                    { label: 'Stabilisator', value: '4 Titik (Depan & Belakang)' },
+                    { label: 'Fitur Tambahan', value: 'Lampu Rotari, Safety Rail' },
+                  ]
+                : isYarisBlueprint
+                  ? [
+                      { label: 'Jenis Kendaraan', value: 'Hatchback' },
+                      { label: 'Unit / Tipe', value: health.unit.nama_unit },
+                      { label: 'Dimensi (P × L × T)', value: '4.200 × 1.695 × 1.500 mm' },
+                      { label: 'Wheelbase', value: '± 2.550 mm' },
+                      { label: 'Overhang Dpn / Blk', value: '855 / 795 mm' },
+                      { label: 'Mesin', value: '1.5L 4 Silinder — 106 PS' },
+                      { label: 'Torsi Maks', value: '± 140 Nm' },
+                      { label: 'Transmisi', value: 'Manual / CVT' },
+                      { label: 'Penggerak', value: 'FWD' },
+                      { label: 'Kapasitas', value: '5 Orang' },
+                    ]
+                  : [
+                      { label: 'Jenis Kendaraan', value: 'MPV' },
+                      { label: 'Unit / Tipe', value: health.unit.nama_unit },
+                      { label: 'Dimensi (P × L × T)', value: '4.830 × 1.830 × 1.795 mm' },
+                      { label: 'Wheelbase', value: '± 2.750 mm' },
+                      { label: 'Overhang Dpn / Blk', value: '1.010 / 1.070 mm' },
+                      { label: 'Mesin', value: '2.0L / 2.4L Diesel / Bensin' },
+                      { label: 'Tenaga / Torsi', value: '± 149–174 PS · 360–420 Nm' },
+                      { label: 'Transmisi', value: 'Manual / Automatic' },
+                      { label: 'Penggerak', value: 'RWD' },
+                      { label: 'Kapasitas', value: '7 Orang' },
+                    ]
+              ).map((row) => (
+                <div
+                  key={row.label}
+                  className="py-1.5 flex items-center justify-between gap-3"
+                >
+                  <span className="text-[#94A3B8] font-medium">{row.label}</span>
+                  <span className="text-[#F8FAFC] font-bold text-right">
+                    {row.value}
+                  </span>
                 </div>
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#F8FAFC] truncate">
-                    Kondisi Crane
-                  </p>
-                  <p className="text-[10px] text-[#94A3B8]">
-                    Hidrolik Boom &amp; Hoist
-                  </p>
-                </div>
-              </div>
-              <span
-                className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold shrink-0 ${
-                  CRANE_BADGE[health.craneCondition]
-                }`}
-              >
-                {health.craneCondition}
-              </span>
+              ))}
             </div>
 
-            <div className="relative z-10 neu-inset p-2.5 space-y-1 text-[11px] text-[#CBD5E1]">
-              <p className="font-bold text-[#F8FAFC]">
-                {health.craneCondition === 'Normal'
-                  ? 'Siap operasi beban normal'
-                  : health.craneCondition === 'Perlu Servis'
-                    ? 'Jadwalkan inspeksi hidrolik'
-                    : 'Stop operasi berat — darurat'}
-              </p>
-              <p className="text-[10px] text-[#94A3B8] leading-snug">
-                Status Perlu Servis/Kritis otomatis memberi notifikasi ke 3 Direktur &amp; Admin Aplikasi.
-              </p>
-            </div>
-
-            {!readOnly && onQuickCraneUpdate && (
-              <div className="relative z-10 mt-auto grid grid-cols-3 gap-1.5">
-                {(['Normal', 'Perlu Servis', 'Kritis'] as CraneCondition[]).map(
-                  (status) => {
-                    const active = health.craneCondition === status;
-                    return (
-                      <button
-                        key={status}
-                        type="button"
-                        disabled={saving}
-                        onClick={() => onQuickCraneUpdate(status)}
-                        className={`min-h-[32px] px-1.5 py-1 !rounded-xl text-[10px] font-extrabold cursor-pointer disabled:opacity-50 ${
-                          active
-                            ? status === 'Kritis'
-                              ? 'bg-rose-500/30 border border-rose-400 text-rose-200'
-                              : status === 'Perlu Servis'
-                                ? 'bg-amber-500/25 border border-amber-400 text-amber-200'
-                                : 'bg-emerald-500/25 border border-emerald-400 text-emerald-200'
-                            : 'btn-neu'
-                        }`}
-                      >
-                        {status === 'Perlu Servis' ? 'Servis' : status}
-                      </button>
-                    );
-                  }
-                )}
-              </div>
-            )}
+            <p className="relative z-10 text-[10px] text-[#94A3B8] leading-snug">
+              Terhubung ke peringatan otomatis H-7 untuk Direktur Keuangan, Direktur Utama &amp; Direktur Teknik.
+            </p>
           </div>
         )}
+
+        {/* Status Real-Time Cards (2×2 beside Specs for Truk Crane, 3-col beside Specs for Innova/Yaris, 3-col for others) */}
+        <div
+          className={
+            isCraneBlueprint
+              ? 'lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3'
+              : isInnovaBlueprint || isYarisBlueprint
+                ? 'lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3'
+                : `grid grid-cols-1 sm:grid-cols-2 ${
+                    health.hasCrane ? 'xl:grid-cols-4' : 'xl:grid-cols-3'
+                  } gap-3`
+          }
+        >
+          {(
+            [
+              {
+                key: 'oli_mesin',
+                title: 'Kondisi Oli Mesin',
+                cycle: 'Siklus 90 Hari (3 Bln)',
+                icon: Droplets,
+                countdown: health.oliMesin,
+                field: 'tgl_ganti_oli_mesin' as const,
+              },
+              {
+                key: 'oli_gardan',
+                title: isYarisBlueprint
+                  ? 'Oli Gardan / Transmisi'
+                  : 'Kondisi Oli Gardan',
+                cycle: 'Siklus 180 Hari (6 Bln)',
+                icon: Gauge,
+                countdown: health.oliGardan,
+                field: 'tgl_ganti_oli_gardan' as const,
+              },
+              {
+                key: 'ban',
+                title: 'Kondisi Ban',
+                cycle: 'Siklus 365 Hari (12 Bln)',
+                icon: CircleDot,
+                countdown: health.ban,
+                field: 'tgl_ganti_ban' as const,
+              },
+            ] as const
+          ).map(({ key, title, cycle, icon: IconComp, countdown, field }) => (
+            <div key={key} className="dark-metallic-card p-4 space-y-2.5 flex flex-col">
+              <div className="relative z-10 flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-slate-400/25 flex items-center justify-center shrink-0">
+                    <IconComp className="w-4 h-4 text-[#E2E8F0]" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[#F8FAFC] truncate">
+                      {title}
+                    </p>
+                    <p className="text-[10px] text-[#94A3B8]">{cycle}</p>
+                  </div>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold shrink-0 ${
+                    STATUS_BADGE[countdown.status]
+                  }`}
+                >
+                  {STATUS_LABEL[countdown.status]}
+                </span>
+              </div>
+
+              <div className="relative z-10 neu-inset p-2.5 space-y-1">
+                <p className="text-lg font-mono-num font-bold dark-metallic-number leading-tight">
+                  {formatDaysText(countdown)}
+                </p>
+                <div className="flex items-center justify-between gap-2 text-[10px] text-[#94A3B8]">
+                  <span className="inline-flex items-center gap-1">
+                    <CalendarClock className="w-3 h-3 shrink-0" />
+                    Anjuran Ganti
+                  </span>
+                  <span className="font-bold text-[#E2E8F0]">
+                    {countdown.dueDateFormatted}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-[10px] text-[#94A3B8]">
+                  <span>Terakhir Ganti</span>
+                  <span className="font-semibold text-[#CBD5E1]">
+                    {formatIndonesianDate(countdown.lastReplacedDate)}
+                  </span>
+                </div>
+              </div>
+
+              {!readOnly && onQuickReplaceToday && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => onQuickReplaceToday(field)}
+                  className="relative z-10 mt-auto btn-silver-neu-3d py-2 !rounded-full text-[11px] font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  Reset Ganti {countdown.label} Hari Ini
+                </button>
+              )}
+            </div>
+          ))}
+
+          {/* Card 4: Kondisi Crane / Hidrolik (only for Truk Crane units) */}
+          {health.hasCrane && (
+            <div className="dark-metallic-card p-4 space-y-2.5 flex flex-col">
+              <div className="relative z-10 flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-slate-400/25 flex items-center justify-center shrink-0">
+                    {health.craneCondition === 'Normal' ? (
+                      <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+                    ) : health.craneCondition === 'Perlu Servis' ? (
+                      <AlertTriangle className="w-4 h-4 text-amber-300" />
+                    ) : (
+                      <ShieldAlert className="w-4 h-4 text-rose-300" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[#F8FAFC] truncate">
+                      Kondisi Crane / Hidrolik
+                    </p>
+                    <p className="text-[10px] text-[#94A3B8]">
+                      Boom Lift &amp; Safety Basket
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold shrink-0 ${
+                    CRANE_BADGE[health.craneCondition]
+                  }`}
+                >
+                  {health.craneCondition}
+                </span>
+              </div>
+
+              <div className="relative z-10 neu-inset p-2.5 space-y-1 text-[11px] text-[#CBD5E1]">
+                <p className="font-bold text-[#F8FAFC]">
+                  {health.craneCondition === 'Normal'
+                    ? 'Siap operasi tinggi kerja 10 m'
+                    : health.craneCondition === 'Perlu Servis'
+                      ? 'Jadwalkan inspeksi hidrolik'
+                      : 'Stop operasi berat — darurat'}
+                </p>
+                <p className="text-[10px] text-[#94A3B8] leading-snug">
+                  Status Perlu Servis/Kritis otomatis memberi notifikasi ke 3 Direktur &amp; Admin Aplikasi.
+                </p>
+              </div>
+
+              {!readOnly && onQuickCraneUpdate && (
+                <div className="relative z-10 mt-auto grid grid-cols-3 gap-1.5">
+                  {(['Normal', 'Perlu Servis', 'Kritis'] as CraneCondition[]).map(
+                    (status) => {
+                      const active = health.craneCondition === status;
+                      return (
+                        <button
+                          key={status}
+                          type="button"
+                          disabled={saving}
+                          onClick={() => onQuickCraneUpdate(status)}
+                          className={`min-h-[32px] px-1.5 py-1 !rounded-full text-[10px] font-extrabold cursor-pointer disabled:opacity-50 ${
+                            active
+                              ? 'btn-silver-neu-3d'
+                              : 'btn-neu text-[#CBD5E1]'
+                          }`}
+                        >
+                          {status === 'Perlu Servis' ? 'Perlu Servis' : status}
+                        </button>
+                      );
+                    }
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

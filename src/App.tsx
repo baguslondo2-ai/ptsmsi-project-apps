@@ -2,19 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   Briefcase,
-  CalendarCheck,
-  Car,
-  ClipboardCheck,
-  ClipboardList,
+  CheckCircle2,
   FileText,
-  Fuel,
   LayoutDashboard,
   Loader2,
   MapPin,
   Package,
-  PackagePlus,
   Receipt,
-  RefreshCcw,
   Shield,
   Truck,
   UserCheck,
@@ -33,24 +27,19 @@ import {
   type SplitTransitionPhase,
 } from './components/PostLoginTransition';
 import { NotificationProvider } from './context/NotificationContext';
-import { AbsensiKaryawanModule } from './components/modules/AbsensiKaryawanModule';
-import { ArmadaModule } from './components/modules/ArmadaModule';
+import { ArmadaPerawatanModule } from './components/modules/ArmadaPerawatanModule';
 import { ArusKasModule } from './components/modules/ArusKasModule';
 import { DashboardKaryawanModule } from './components/modules/DashboardKaryawanModule';
 import { DashboardModule } from './components/modules/DashboardModule';
-import { DriverArmadaModule } from './components/modules/DriverArmadaModule';
+import { GajiMakanBbmModule } from './components/modules/GajiMakanBbmModule';
+import { GudangFasilitasModule } from './components/modules/GudangFasilitasModule';
 import { GudangPengajuanModule } from './components/modules/GudangPengajuanModule';
-import { InventarisFasilitasModule } from './components/modules/InventarisFasilitasModule';
 import { KelolaPenggunaModule } from './components/modules/KelolaPenggunaModule';
-import { LaporanLadenModule } from './components/modules/LaporanLadenModule';
-import { MakanBbmModule } from './components/modules/MakanBbmModule';
-import { MaterialModule } from './components/modules/MaterialModule';
-import { PayrollModule } from './components/modules/PayrollModule';
 import { PengaturanAbsensiModule } from './components/modules/PengaturanAbsensiModule';
 import { PengeluaranModule } from './components/modules/PengeluaranModule';
 import { PiutangModule } from './components/modules/PiutangModule';
 import { ProyekModule } from './components/modules/ProyekModule';
-import { RotasiMandorModule } from './components/modules/RotasiMandorModule';
+import { TimAbsensiModule } from './components/modules/TimAbsensiModule';
 import { apiFetch } from './lib/api';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { buildFleetAlerts } from './utils/fleetMaintenance';
@@ -76,22 +65,42 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard & Laporan', shortLabel: 'Dashboard', icon: LayoutDashboard },
   { id: 'proyek', label: 'Proyek & Sub-Pekerjaan', shortLabel: 'Proyek', icon: Briefcase },
   { id: 'arus_kas', label: 'Arus Kas Rekening', shortLabel: 'Arus Kas', icon: Wallet },
-  { id: 'pengeluaran', label: 'Pengeluaran & Approval', shortLabel: 'Pengeluaran', icon: FileText },
-  { id: 'makan_bbm', label: 'Uang Makan & BBM', shortLabel: 'Makan/BBM', icon: Fuel },
-  { id: 'material', label: 'Material Jaringan', shortLabel: 'Material', icon: Package },
-  { id: 'gudang_pengajuan', label: 'Pengajuan & Beli Alat', shortLabel: 'Beli Alat', icon: PackagePlus },
-  { id: 'inventaris_fasilitas', label: 'Inventaris & Fasilitas', shortLabel: 'Inventaris', icon: ClipboardCheck },
-  { id: 'rotasi_mandor', label: 'Rotasi Mandor (8 Org)', shortLabel: 'Rotasi', icon: RefreshCcw },
-  { id: 'laporan_laden', label: 'Laporan Progres Laden', shortLabel: 'Laden', icon: ClipboardList },
-  { id: 'armada', label: 'Armada & Alat Kerja', shortLabel: 'Armada', icon: Car },
-  { id: 'driver_armada', label: 'Driver & 12 Armada H-7', shortLabel: 'Driver', icon: Truck },
-  { id: 'payroll', label: 'Gaji & Karyawan', shortLabel: 'Payroll', icon: Users },
-  { id: 'absensi_karyawan', label: 'Absensi Karyawan', shortLabel: 'Absensi', icon: CalendarCheck },
+  { id: 'pengeluaran', label: 'Pengeluaran', shortLabel: 'Pengeluaran', icon: FileText },
+  { id: 'material', label: 'Gudang & Fasilitas', shortLabel: 'Gudang', icon: Package },
+  { id: 'gudang_pengajuan', label: 'Pengajuan', shortLabel: 'Pengajuan', icon: CheckCircle2 },
+  { id: 'rotasi_mandor', label: 'Tim & Absensi', shortLabel: 'Tim/Absen', icon: Users },
+  { id: 'driver_armada', label: 'Armada & Perawatan', shortLabel: 'Armada', icon: Truck },
+  { id: 'payroll', label: 'Gaji, Makan & BBM', shortLabel: 'Gaji/BBM', icon: Users },
   { id: 'piutang', label: 'Piutang & Tempo', shortLabel: 'Piutang', icon: Receipt },
   { id: 'dashboard_karyawan', label: 'Dashboard Karyawan', shortLabel: 'Absen', icon: UserCheck },
   { id: 'kelola_pengguna', label: 'Kelola Pengguna & RBAC', shortLabel: 'Pengguna', icon: Shield },
   { id: 'pengaturan_absensi', label: 'Pengaturan Absensi & Geofencing', shortLabel: 'Geofence', icon: MapPin },
 ];
+
+function normalizeRolePermissions(
+  raw?: Record<UserRole, ModuleId[]>
+): Record<UserRole, ModuleId[]> {
+  if (!raw) return DEFAULT_ROLE_PERMISSIONS;
+  const result = { ...DEFAULT_ROLE_PERMISSIONS };
+  for (const roleKey of Object.keys(raw) as UserRole[]) {
+    const list = Array.isArray(raw[roleKey]) ? raw[roleKey] : [];
+    const normalized = Array.from(
+      new Set(
+        list.map((mod) => {
+          const s = mod as string;
+          if (s === 'inventaris_fasilitas') return 'material' as ModuleId;
+          if (s === 'absensi_karyawan') return 'rotasi_mandor' as ModuleId;
+          if (s === 'armada') return 'driver_armada' as ModuleId;
+          if (s === 'makan_bbm') return 'payroll' as ModuleId;
+          if (s === 'laporan_laden') return 'proyek' as ModuleId;
+          return mod;
+        })
+      )
+    );
+    result[roleKey] = normalized;
+  }
+  return result;
+}
 
 export default function App() {
   const [token, setToken] = useState<string | null>(null);
@@ -160,7 +169,17 @@ export default function App() {
   const allowedNavItems = useMemo(() => {
     if (!user) return [];
     if (isFullAccessRole(user.role)) {
-      return NAV_ITEMS.filter((item) => item.id !== 'dashboard_karyawan');
+      const base = NAV_ITEMS.filter((item) => item.id !== 'dashboard_karyawan');
+      const idxExp = base.findIndex((i) => i.id === 'pengeluaran');
+      const idxPengajuan = base.findIndex((i) => i.id === 'gudang_pengajuan');
+      if (idxExp !== -1 && idxPengajuan !== -1 && idxPengajuan !== idxExp + 1) {
+        const ordered = [...base];
+        const [pengajuanItem] = ordered.splice(idxPengajuan, 1);
+        const newExpIdx = ordered.findIndex((i) => i.id === 'pengeluaran');
+        ordered.splice(newExpIdx + 1, 0, pengajuanItem);
+        return ordered;
+      }
+      return base;
     }
     // Pekerja lapangan: fitur dasar Absensi, Uang Makan & Gaji Bulanan selalu aktif,
     // sementara tab tambahan mengikuti field peran_hari_ini secara dinamis & real-time.
@@ -172,18 +191,28 @@ export default function App() {
         : [];
       if (activeRole === 'mandor') {
         const timItem = NAV_ITEMS.find((i) => i.id === 'rotasi_mandor');
-        const lapItem = NAV_ITEMS.find((i) => i.id === 'laporan_laden');
-        if (timItem) items.push({ ...timItem, label: 'Kelola Tim (8 Orang)', shortLabel: 'Tim 8 Org' });
-        if (lapItem) items.push({ ...lapItem, label: 'Laporan Mandor', shortLabel: 'Laporan' });
+        const pryItem = NAV_ITEMS.find((i) => i.id === 'proyek');
+        const payItem = NAV_ITEMS.find((i) => i.id === 'payroll');
+        if (timItem) items.push({ ...timItem, label: 'Tim & Absensi', shortLabel: 'Tim/Absen' });
+        if (pryItem) items.push({ ...pryItem, label: 'Proyek & Progres', shortLabel: 'Proyek' });
+        if (payItem) items.push({ ...payItem, label: 'Gaji, Makan & BBM', shortLabel: 'Makan/BBM' });
       } else if (activeRole === 'laden') {
-        const lapItem = NAV_ITEMS.find((i) => i.id === 'laporan_laden');
-        if (lapItem) {
-          items.push({ ...lapItem, label: 'Laporan Progres Proyek', shortLabel: 'Progres' });
+        const pryItem = NAV_ITEMS.find((i) => i.id === 'proyek');
+        if (pryItem) {
+          items.push({ ...pryItem, label: 'Proyek & Progres Lapangan', shortLabel: 'Progres' });
         }
       } else if (activeRole === 'driver') {
         const drvItem = NAV_ITEMS.find((i) => i.id === 'driver_armada');
+        const pengajuanItem = NAV_ITEMS.find((i) => i.id === 'gudang_pengajuan');
+        const payItem = NAV_ITEMS.find((i) => i.id === 'payroll');
         if (drvItem) {
-          items.push({ ...drvItem, label: 'Armada & Oli/Ban/Crane', shortLabel: 'Armada' });
+          items.push({ ...drvItem, label: 'Armada & Perawatan', shortLabel: 'Armada' });
+        }
+        if (pengajuanItem) {
+          items.push(pengajuanItem);
+        }
+        if (payItem) {
+          items.push({ ...payItem, label: 'Gaji, Makan & BBM', shortLabel: 'Makan/BBM' });
         }
       }
       return items;
@@ -195,7 +224,8 @@ export default function App() {
         item.id !== 'kelola_pengguna' &&
         item.id !== 'pengaturan_absensi' &&
         (allowed.includes(item.id) ||
-          (isDirectorRole(user.role) && item.id === 'absensi_karyawan'))
+          (isDirectorRole(user.role) && item.id === 'rotasi_mandor') ||
+          (user.role === 'direktur_teknik' && item.id === 'gudang_pengajuan'))
     );
   }, [user, rolePermissions, effectiveDailyRole]);
 
@@ -215,7 +245,7 @@ export default function App() {
       const dataset = await apiFetch<AppDataset>('/api/data', { token: authToken });
       setData(dataset);
       if (dataset.role_permissions) {
-        setRolePermissions(dataset.role_permissions);
+        setRolePermissions(normalizeRolePermissions(dataset.role_permissions));
       }
       if (!isSupabaseConfigured) {
         try {
@@ -239,7 +269,7 @@ export default function App() {
       newUser: UserProfile,
       serverPermissions?: Record<UserRole, ModuleId[]>
     ) => {
-      const effectivePermissions = serverPermissions || DEFAULT_ROLE_PERMISSIONS;
+      const effectivePermissions = normalizeRolePermissions(serverPermissions);
       setRolePermissions(effectivePermissions);
       const safeRole = normalizeRole(newUser.role);
       const safeUser: UserProfile = { ...newUser, role: safeRole };
@@ -252,7 +282,7 @@ export default function App() {
         if (chosenRole === 'driver') {
           setActiveModule('driver_armada');
         } else if (chosenRole === 'laden') {
-          setActiveModule('laporan_laden');
+          setActiveModule('proyek');
         } else if (chosenRole === 'mandor') {
           setActiveModule('rotasi_mandor');
         } else {
@@ -553,8 +583,8 @@ export default function App() {
 
         {/* Main Content Area: FeatureHeader langsung menempel di paling atas halaman */}
         <div className="flex-1 flex flex-col">
-        <main className="flex-1 md:pl-20 pb-24 md:pb-8">
-          <div className="max-w-[1440px] mx-auto px-4 pt-[92px] pb-4 sm:px-6 md:pt-6 md:pb-6 space-y-6">
+        <main className="flex-1 md:pl-20 pb-28 md:pb-8">
+          <div className="max-w-[1440px] mx-auto px-4 pt-4 pb-4 sm:px-6 md:pt-6 md:pb-6 space-y-6">
 
           {/* Error & Loading State */}
           {dataError && (
@@ -610,20 +640,13 @@ export default function App() {
                   onRefresh={() => fetchData(token)}
                 />
               )}
-              {activeModule === 'makan_bbm' && (
-                <MakanBbmModule
-                  data={data}
-                  token={token}
-                  user={user}
-                  onRefresh={() => fetchData(token)}
-                />
-              )}
               {activeModule === 'material' && (
-                <MaterialModule
+                <GudangFasilitasModule
                   data={data}
                   token={token}
                   user={user}
                   onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
                 />
               )}
               {activeModule === 'gudang_pengajuan' && (
@@ -635,17 +658,8 @@ export default function App() {
                   onNotify={showToast}
                 />
               )}
-              {activeModule === 'inventaris_fasilitas' && (
-                <InventarisFasilitasModule
-                  data={data}
-                  token={token}
-                  user={user}
-                  onRefresh={() => fetchData(token)}
-                  onNotify={showToast}
-                />
-              )}
               {activeModule === 'rotasi_mandor' && (
-                <RotasiMandorModule
+                <TimAbsensiModule
                   data={data}
                   token={token}
                   user={user}
@@ -654,25 +668,8 @@ export default function App() {
                   effectiveDailyRole={effectiveDailyRole}
                 />
               )}
-              {activeModule === 'laporan_laden' && (
-                <LaporanLadenModule
-                  data={data}
-                  token={token}
-                  user={user}
-                  onRefresh={() => fetchData(token)}
-                  onNotify={showToast}
-                />
-              )}
-              {activeModule === 'armada' && (
-                <ArmadaModule
-                  data={data}
-                  token={token}
-                  user={user}
-                  onRefresh={() => fetchData(token)}
-                />
-              )}
               {activeModule === 'driver_armada' && (
-                <DriverArmadaModule
+                <ArmadaPerawatanModule
                   data={data}
                   token={token}
                   user={user}
@@ -681,18 +678,12 @@ export default function App() {
                 />
               )}
               {activeModule === 'payroll' && (
-                <PayrollModule
+                <GajiMakanBbmModule
                   data={data}
                   token={token}
                   user={user}
                   onRefresh={() => fetchData(token)}
-                />
-              )}
-              {activeModule === 'absensi_karyawan' && (
-                <AbsensiKaryawanModule
-                  data={data}
-                  user={user}
-                  onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
                 />
               )}
               {activeModule === 'piutang' && (
