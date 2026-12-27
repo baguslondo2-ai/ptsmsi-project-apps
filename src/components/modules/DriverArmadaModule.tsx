@@ -27,6 +27,7 @@ import {
   showOsNotification,
 } from '../../utils/pushNotifications';
 import { FeatureHeader } from '../FeatureHeader';
+import { FleetBlueprintViewer } from '../FleetBlueprintViewer';
 import { ManifestTimPanel } from '../ManifestTimPanel';
 
 interface DriverArmadaModuleProps {
@@ -61,8 +62,8 @@ export const DriverArmadaModule: React.FC<DriverArmadaModuleProps> = ({
   const [tglOliMesin, setTglOliMesin] = useState<string>('');
   const [tglOliGardan, setTglGardan] = useState<string>('');
   const [tglBan, setTglBan] = useState<string>('');
-  const [kondisiCrane, setKondisiCrane] = useState<CraneCondition>('Normal');
-  const [catatanDriver, setCatatanDriver] = useState<string>('');
+  const [kondisiCrane, setKondisiCrane] = useState<CraneCondition | ''>('');
+  const [catatanDriver, setCatatanDriver] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'armada' | 'manifest'>('armada');
   const [saving, setSaving] = useState(false);
   const [notifPerm, setNotifPerm] = useState(() => getNotificationPermission());
@@ -77,6 +78,9 @@ export const DriverArmadaModule: React.FC<DriverArmadaModuleProps> = ({
       setTglBan(found.ban.lastReplacedDate);
       setKondisiCrane(found.craneCondition);
       setCatatanDriver(found.unit.catatan_driver || '');
+    } else {
+      setKondisiCrane('');
+      setCatatanDriver(null);
     }
   };
 
@@ -84,8 +88,8 @@ export const DriverArmadaModule: React.FC<DriverArmadaModuleProps> = ({
   const currentOliMesin = tglOliMesin || active?.oliMesin.lastReplacedDate || '';
   const currentOliGardan = tglOliGardan || active?.oliGardan.lastReplacedDate || '';
   const currentBan = tglBan || active?.ban.lastReplacedDate || '';
-  const currentCrane: CraneCondition = active ? (selectedId === active.unit.id && tglOliMesin ? kondisiCrane : active.craneCondition) : 'Normal';
-  const currentCatatan = selectedId === active?.unit.id && tglOliMesin ? catatanDriver : (active?.unit.catatan_driver || '');
+  const currentCrane: CraneCondition = (kondisiCrane || active?.craneCondition || 'Normal') as CraneCondition;
+  const currentCatatan = catatanDriver !== null ? catatanDriver : (active?.unit.catatan_driver || '');
 
   const alertCount = healthList.filter((h) => h.hasH7Alert || h.hasCraneAlert).length;
 
@@ -265,18 +269,28 @@ export const DriverArmadaModule: React.FC<DriverArmadaModuleProps> = ({
         </div>
       </div>
 
-      {/* Active Unit Monitoring & Countdowns */}
+      {/* Active Unit Interactive Blueprint + Summary Grid + Form Editor */}
       {active && (
         <div className="space-y-4">
+          <FleetBlueprintViewer
+            key={active.unit.id}
+            health={active}
+            saving={saving}
+            readOnly={readOnlyExec}
+            onQuickCraneUpdate={(status) => handleSave({ kondisi_crane: status })}
+            onQuickReplaceToday={(field) => handleSave({ [field]: todayIso })}
+          />
+
+          {!readOnlyExec && (
           <div className="silver-frame-3d">
             <div className="neu-surface p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div>
                   <p className="text-[11px] font-extrabold uppercase tracking-wider text-sky-400">
-                    {active.unit.kode_unit} · {active.unit.plat_nomor}
+                    {active.unit.kode_unit} · {active.unit.plat_nomor} · Form Perawatan
                   </p>
-                  <h2 className="text-lg sm:text-xl font-extrabold text-[#F8FAFC]">
-                    {active.unit.nama_unit}
+                  <h2 className="text-base sm:text-lg font-extrabold text-[#F8FAFC]">
+                    Perbarui Tanggal Ganti &amp; Catatan Driver
                   </h2>
                   <p className="text-xs text-[#94A3B8]">
                     Kategori: {active.unit.kategori_armada || 'Kendaraan Operasional'} · Driver:{' '}
@@ -431,6 +445,7 @@ export const DriverArmadaModule: React.FC<DriverArmadaModuleProps> = ({
               </div>
             </div>
           </div>
+          )}
         </div>
       )}
         </>

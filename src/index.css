@@ -1210,7 +1210,34 @@ html[data-theme="light"] textarea::placeholder {
   -webkit-overflow-scrolling: touch;
 }
 
+/* Indikator Titik Denyut Ringan (Hotspot Blueprint Armada — RAM 4GB Friendly) */
+@keyframes smsiHotspotPulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.78;
+  }
+  70% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.85);
+    opacity: 0;
+  }
+}
+
+.smsi-hotspot-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: smsiHotspotPulse 2.2s ease-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .smsi-hotspot-ring {
+    animation: none;
+    opacity: 0.35;
+  }
   .btn-silver-neu-3d,
   .btn-login-tactile-3d,
   .btn-register-neu-3d,
