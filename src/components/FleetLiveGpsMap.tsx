@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import L from 'leaflet';
-import 'leaflet/dist/leaflet.css';
 import {
+  Building2,
   Clock,
   Crosshair,
   ExternalLink,
   Gauge,
+  Layers,
   MapPin,
   Navigation,
   Radio,
   Truck,
   UserCheck,
+  Warehouse,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Armada, GpsStatus } from '../types';
@@ -21,6 +22,64 @@ interface FleetLiveGpsMapProps {
 }
 
 type GpsFilter = 'SEMUA' | 'PERJALANAN' | 'TIBA_STANDBY';
+type MapLayerMode = 'street' | 'satellite';
+
+// Minimal typing untuk Vanilla Leaflet.js yang dimuat langsung via CDN (window.L)
+interface LeafletPopupLike {
+  setContent: (html: string) => void;
+}
+interface LeafletMarkerLike {
+  addTo: (map: LeafletMapLike) => LeafletMarkerLike;
+  bindPopup: (html: string, opts?: Record<string, unknown>) => LeafletMarkerLike;
+  setLatLng: (coords: [number, number]) => LeafletMarkerLike;
+  setIcon: (icon: unknown) => LeafletMarkerLike;
+  setZIndexOffset: (offset: number) => LeafletMarkerLike;
+  getPopup: () => LeafletPopupLike | undefined;
+  openPopup: () => LeafletMarkerLike;
+  on: (event: string, handler: () => void) => LeafletMarkerLike;
+  remove: () => void;
+}
+interface LeafletCircleLike {
+  addTo: (map: LeafletMapLike) => LeafletCircleLike;
+  remove: () => void;
+}
+interface LeafletTileLayerLike {
+  addTo: (map: LeafletMapLike) => LeafletTileLayerLike;
+  remove: () => void;
+}
+interface LeafletMapLike {
+  setView: (coords: [number, number], zoom: number) => LeafletMapLike;
+  flyTo: (coords: [number, number], zoom: number, opts?: Record<string, unknown>) => LeafletMapLike;
+  fitBounds: (bounds: unknown, opts?: Record<string, unknown>) => LeafletMapLike;
+  getZoom: () => number;
+  invalidateSize: (opts?: boolean | { pan?: boolean }) => LeafletMapLike;
+  hasLayer: (layer: unknown) => boolean;
+  removeLayer: (layer: unknown) => LeafletMapLike;
+  remove: () => void;
+}
+interface LeafletGlobal {
+  map: (el: HTMLElement, opts?: Record<string, unknown>) => LeafletMapLike;
+  tileLayer: (url: string, opts?: Record<string, unknown>) => LeafletTileLayerLike;
+  divIcon: (opts: Record<string, unknown>) => unknown;
+  marker: (coords: [number, number], opts?: Record<string, unknown>) => LeafletMarkerLike;
+  circle: (coords: [number, number], opts?: Record<string, unknown>) => LeafletCircleLike;
+  latLngBounds: (points: Array<[number, number]>) => unknown;
+}
+
+function getLeaflet(): LeafletGlobal | undefined {
+  return (window as unknown as { L?: LeafletGlobal }).L;
+}
+
+// Koordinat resmi PT Sentosa Makmur Sejahtera Indonesia (PT SMSI)
+const SMSI_CENTER: [number, number] = [-6.90609, 109.67779];
+const SMSI_DEFAULT_ZOOM = 17;
+
+const KANTOR_PUSAT_COORDS: [number, number] = [-6.9059531583551035, 109.67793379200374];
+const GUDANG_UTAMA_COORDS: [number, number] = [-6.906230084185168, 109.6776548422698];
+
+const STREET_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const SATELLITE_TILE_URL =
+  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 
 function escapeHtml(value: string): string {
   return String(value || '')
@@ -65,6 +124,39 @@ function hasValidCoords(u: Armada): u is Armada & { lat: number; lng: number } {
   );
 }
 
+function buildSitePopupHtml(opts: {
+  title: string;
+  tag: string;
+  accentColor: string;
+  lat: number;
+  lng: number;
+  desc: string;
+}): string {
+  const gmapsUrl = `https://www.google.com/maps?q=${opts.lat},${opts.lng}`;
+  return `
+    <div style="font-size:11px;line-height:1.45;color:#f8fafc;">
+      <div style="margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(148,163,184,0.22);">
+        <div style="font-size:10px;font-weight:800;color:${opts.accentColor};letter-spacing:0.05em;text-transform:uppercase;">${escapeHtml(opts.tag)}</div>
+        <div style="font-size:12px;font-weight:800;color:#f8fafc;">${escapeHtml(opts.title)}</div>
+      </div>
+      <div style="display:grid;gap:3px;font-size:11px;">
+        <div style="color:#cbd5e1;">${escapeHtml(opts.desc)}</div>
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-top:2px;">
+          <span style="color:#94a3b8;">Radius Geofence</span>
+          <strong style="color:#6ee7b7;">100 meter</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <span style="color:#94a3b8;">Koordinat</span>
+          <strong style="color:#e2e8f0;">${opts.lat.toFixed(6)}, ${opts.lng.toFixed(6)}</strong>
+        </div>
+      </div>
+      <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" class="smsi-popup-gmaps-btn">
+        Buka di Google Maps
+      </a>
+    </div>
+  `;
+}
+
 function buildMarkerPopupHtml(unit: Armada & { lat: number; lng: number }): string {
   const statusLabel = unit.status_gps || 'Standby';
   const badgeColor =
@@ -77,9 +169,7 @@ function buildMarkerPopupHtml(unit: Armada & { lat: number; lng: number }): stri
   const driverName = unit.driver_aktif || unit.pemegang || '-';
   const speedStr = `${Number(unit.kecepatan_kmh ?? 0).toFixed(1)} km/j`;
   const lastUpdateStr = formatWaktuUpdate(unit.last_gps_update);
-  const gmapsUrl = `https://www.google.com/maps?q=${encodeURIComponent(
-    `${unit.lat},${unit.lng}`
-  )}`;
+  const gmapsUrl = `https://www.google.com/maps?q=${unit.lat},${unit.lng}`;
 
   return `
     <div style="font-size:11px;line-height:1.45;color:#f8fafc;">
@@ -115,10 +205,6 @@ function buildMarkerPopupHtml(unit: Armada & { lat: number; lng: number }): stri
   `;
 }
 
-// Koordinat default Pekalongan agar peta selalu tampil langsung walau koordinat unit masih null
-const DEFAULT_CENTER: [number, number] = [-6.8898, 109.6746];
-const DEFAULT_ZOOM = 13;
-
 export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
   armada,
   onSelectUnit,
@@ -127,13 +213,17 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
   const [filter, setFilter] = useState<GpsFilter>('SEMUA');
   const [selectedId, setSelectedId] = useState<string>('');
   const [realtimeActive, setRealtimeActive] = useState(false);
-  const [useOsmFallback, setUseOsmFallback] = useState(false);
+  const [layerMode, setLayerMode] = useState<MapLayerMode>('street');
+  const [mapReady, setMapReady] = useState(false);
+  const [cdnError, setCdnError] = useState(false);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<L.Map | null>(null);
-  const tileLayerRef = useRef<L.TileLayer | null>(null);
-  const markersRef = useRef<Map<string, L.Marker>>(new Map());
-  const fittedOnceRef = useRef(false);
+  const mapRef = useRef<LeafletMapLike | null>(null);
+  const streetLayerRef = useRef<LeafletTileLayerLike | null>(null);
+  const satelliteLayerRef = useRef<LeafletTileLayerLike | null>(null);
+  const hqMarkerRef = useRef<LeafletMarkerLike | null>(null);
+  const warehouseMarkerRef = useRef<LeafletMarkerLike | null>(null);
+  const markersRef = useRef<Map<string, LeafletMarkerLike>>(new Map());
   const onSelectUnitRef = useRef(onSelectUnit);
   onSelectUnitRef.current = onSelectUnit;
 
@@ -281,47 +371,18 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
     [trackedUnits, visibleTrackedUnits, selectedId]
   );
 
-  // Inisialisasi Leaflet Map sekali dengan tinggi kontainer terkunci & invalidateSize otomatis
+  // Inisialisasi Vanilla Leaflet.js (window.L) + Layer Jalan & Satelit + Pin Kantor Pusat & Gudang Utama + ResizeObserver
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container || mapRef.current) return;
 
-    const map = L.map(container, {
-      center: DEFAULT_CENTER,
-      zoom: DEFAULT_ZOOM,
-      zoomControl: true,
-      attributionControl: true,
-    });
-
-    let tileErrors = 0;
-    const cartoLayer = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-      {
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        subdomains: 'abcd',
-        maxZoom: 19,
-      }
-    );
-
-    cartoLayer.on('tileerror', () => {
-      tileErrors += 1;
-      if (tileErrors >= 4 && tileLayerRef.current === cartoLayer) {
-        map.removeLayer(cartoLayer);
-        const osmFallback = L.tileLayer(
-          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          {
-            attribution: '&copy; OpenStreetMap contributors',
-            maxZoom: 19,
-          }
-        ).addTo(map);
-        tileLayerRef.current = osmFallback;
-        setUseOsmFallback(true);
-      }
-    });
-
-    cartoLayer.addTo(map);
-    tileLayerRef.current = cartoLayer;
-    mapRef.current = map;
+    let observer: ResizeObserver | null = null;
+    let pollTimer: number | null = null;
+    let rafId: number | null = null;
+    let t1: number | null = null;
+    let t2: number | null = null;
+    let t3: number | null = null;
+    let disposed = false;
 
     const refreshSize = () => {
       if (mapRef.current) {
@@ -329,36 +390,179 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
       }
     };
 
-    const rafId = window.requestAnimationFrame(refreshSize);
-    const t1 = window.setTimeout(refreshSize, 100);
-    const t2 = window.setTimeout(refreshSize, 350);
-    const t3 = window.setTimeout(refreshSize, 850);
+    const handleOrientation = () => {
+      window.setTimeout(refreshSize, 250);
+    };
 
-    let observer: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      observer = new ResizeObserver(() => {
-        refreshSize();
+    const initMap = (L: LeafletGlobal) => {
+      if (disposed || mapRef.current) return;
+
+      const map = L.map(container, {
+        center: SMSI_CENTER,
+        zoom: SMSI_DEFAULT_ZOOM,
+        zoomControl: true,
+        attributionControl: true,
       });
-      observer.observe(container);
+
+      const streetLayer = L.tileLayer(STREET_TILE_URL, {
+        attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 19,
+      });
+      const satelliteLayer = L.tileLayer(SATELLITE_TILE_URL, {
+        attribution: 'Tiles &copy; Esri World Imagery',
+        maxZoom: 19,
+      });
+
+      streetLayer.addTo(map);
+      streetLayerRef.current = streetLayer;
+      satelliteLayerRef.current = satelliteLayer;
+
+      // Kantor Pusat PT SMSI (Pin Biru/Silver + lingkaran radius 100m)
+      L.circle(KANTOR_PUSAT_COORDS, {
+        radius: 100,
+        color: '#38bdf8',
+        fillColor: '#38bdf8',
+        fillOpacity: 0.14,
+        weight: 2,
+      }).addTo(map);
+
+      const hqIcon = L.divIcon({
+        className: 'smsi-gps-marker',
+        html: `<div class="smsi-site-pin is-hq"><span class="smsi-site-dot"></span><span>Kantor Pusat PT SMSI</span></div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
+      hqMarkerRef.current = L.marker(KANTOR_PUSAT_COORDS, {
+        icon: hqIcon,
+        zIndexOffset: 700,
+      })
+        .bindPopup(
+          buildSitePopupHtml({
+            tag: 'Kantor Pusat · Zona 100m',
+            title: 'Kantor Pusat PT SMSI',
+            accentColor: '#38bdf8',
+            lat: KANTOR_PUSAT_COORDS[0],
+            lng: KANTOR_PUSAT_COORDS[1],
+            desc: 'Titik pusat absensi & operasional administrasi PT Sentosa Makmur Sejahtera Indonesia.',
+          }),
+          { maxWidth: 280 }
+        )
+        .addTo(map);
+
+      // Gudang Utama PT SMSI (Pin Emas/Hijau + lingkaran radius 100m)
+      L.circle(GUDANG_UTAMA_COORDS, {
+        radius: 100,
+        color: '#eab308',
+        fillColor: '#10b981',
+        fillOpacity: 0.14,
+        weight: 2,
+      }).addTo(map);
+
+      const whIcon = L.divIcon({
+        className: 'smsi-gps-marker',
+        html: `<div class="smsi-site-pin is-warehouse"><span class="smsi-site-dot"></span><span>Gudang Utama PT SMSI</span></div>`,
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+      });
+      warehouseMarkerRef.current = L.marker(GUDANG_UTAMA_COORDS, {
+        icon: whIcon,
+        zIndexOffset: 650,
+      })
+        .bindPopup(
+          buildSitePopupHtml({
+            tag: 'Gudang Utama · Zona 100m',
+            title: 'Gudang Utama PT SMSI',
+            accentColor: '#facc15',
+            lat: GUDANG_UTAMA_COORDS[0],
+            lng: GUDANG_UTAMA_COORDS[1],
+            desc: 'Lokasi penyimpanan material jaringan PLN, alat kerja lapangan & pool armada.',
+          }),
+          { maxWidth: 280 }
+        )
+        .addTo(map);
+
+      map.setView(SMSI_CENTER, SMSI_DEFAULT_ZOOM);
+      mapRef.current = map;
+      setMapReady(true);
+      setCdnError(false);
+
+      rafId = window.requestAnimationFrame(refreshSize);
+      t1 = window.setTimeout(() => map.invalidateSize(), 300);
+      t2 = window.setTimeout(refreshSize, 750);
+      t3 = window.setTimeout(refreshSize, 1400);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(() => {
+          refreshSize();
+        });
+        observer.observe(container);
+      }
+      window.addEventListener('orientationchange', handleOrientation);
+    };
+
+    const existingL = getLeaflet();
+    if (existingL) {
+      initMap(existingL);
+    } else {
+      let attempts = 0;
+      pollTimer = window.setInterval(() => {
+        attempts += 1;
+        const loadedL = getLeaflet();
+        if (loadedL) {
+          if (pollTimer !== null) window.clearInterval(pollTimer);
+          pollTimer = null;
+          initMap(loadedL);
+        } else if (attempts >= 80) {
+          if (pollTimer !== null) window.clearInterval(pollTimer);
+          pollTimer = null;
+          if (!disposed) setCdnError(true);
+        }
+      }, 125);
     }
 
     return () => {
-      window.cancelAnimationFrame(rafId);
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
+      disposed = true;
+      if (pollTimer !== null) window.clearInterval(pollTimer);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      if (t1 !== null) window.clearTimeout(t1);
+      if (t2 !== null) window.clearTimeout(t2);
+      if (t3 !== null) window.clearTimeout(t3);
+      window.removeEventListener('orientationchange', handleOrientation);
       observer?.disconnect();
       markersRef.current.clear();
-      map.remove();
-      mapRef.current = null;
-      tileLayerRef.current = null;
+      hqMarkerRef.current = null;
+      warehouseMarkerRef.current = null;
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+      streetLayerRef.current = null;
+      satelliteLayerRef.current = null;
     };
   }, []);
 
-  // Sinkronisasi marker armada + popup interaktif secara real-time tanpa reload peta
+  // Beralih antara Mode Peta Jalan (OpenStreetMap) dan Mode Satelit (Esri World Imagery)
   useEffect(() => {
     const map = mapRef.current;
-    if (!map) return;
+    const street = streetLayerRef.current;
+    const satellite = satelliteLayerRef.current;
+    if (!map || !street || !satellite) return;
+
+    if (layerMode === 'satellite') {
+      if (map.hasLayer(street)) map.removeLayer(street);
+      if (!map.hasLayer(satellite)) satellite.addTo(map);
+    } else {
+      if (map.hasLayer(satellite)) map.removeLayer(satellite);
+      if (!map.hasLayer(street)) street.addTo(map);
+    }
+    window.setTimeout(() => map.invalidateSize(), 150);
+  }, [layerMode, mapReady]);
+
+  // Sinkronisasi marker armada real-time (public.armada) tanpa reload peta
+  useEffect(() => {
+    const L = getLeaflet();
+    const map = mapRef.current;
+    if (!L || !map || !mapReady) return;
 
     map.invalidateSize({ pan: false });
 
@@ -412,7 +616,7 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
         marker.on('click', () => {
           setSelectedId(unit.id);
           onSelectUnitRef.current?.(unit.id);
-          map.flyTo([unit.lat, unit.lng], Math.max(map.getZoom(), 14), {
+          map.flyTo([unit.lat, unit.lng], Math.max(map.getZoom(), 16), {
             duration: 0.55,
           });
           marker.openPopup();
@@ -428,28 +632,14 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
         markersRef.current.delete(id);
       }
     }
-
-    // Auto-fit sekali saat koordinat pertama masuk; jika masih kosong tetap di Pekalongan
-    if (!fittedOnceRef.current && visibleTrackedUnits.length > 0) {
-      fittedOnceRef.current = true;
-      if (visibleTrackedUnits.length === 1) {
-        const u = visibleTrackedUnits[0];
-        map.setView([u.lat, u.lng], 14);
-      } else {
-        const bounds = L.latLngBounds(
-          visibleTrackedUnits.map((u) => [u.lat, u.lng] as [number, number])
-        );
-        map.fitBounds(bounds, { padding: [48, 48], maxZoom: 14 });
-      }
-    }
-  }, [visibleTrackedUnits, selectedUnit?.id]);
+  }, [visibleTrackedUnits, selectedUnit?.id, mapReady]);
 
   const handleFocusUnit = (unit: Armada & { lat: number; lng: number }) => {
     setSelectedId(unit.id);
     onSelectUnit?.(unit.id);
     const map = mapRef.current;
     if (map) {
-      map.flyTo([unit.lat, unit.lng], 15, { duration: 0.65 });
+      map.flyTo([unit.lat, unit.lng], 17, { duration: 0.65 });
       const marker = markersRef.current.get(unit.id);
       if (marker) {
         marker.openPopup();
@@ -457,24 +647,35 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
     }
   };
 
-  const handleFitAll = () => {
+  const handleFocusSite = (target: 'hq' | 'warehouse') => {
     const map = mapRef.current;
     if (!map) return;
     map.invalidateSize({ pan: false });
+    if (target === 'hq') {
+      map.flyTo(KANTOR_PUSAT_COORDS, 18, { duration: 0.5 });
+      hqMarkerRef.current?.openPopup();
+    } else {
+      map.flyTo(GUDANG_UTAMA_COORDS, 18, { duration: 0.5 });
+      warehouseMarkerRef.current?.openPopup();
+    }
+  };
+
+  const handleFitAll = () => {
+    const L = getLeaflet();
+    const map = mapRef.current;
+    if (!L || !map) return;
+    map.invalidateSize({ pan: false });
+    const points: Array<[number, number]> = [
+      KANTOR_PUSAT_COORDS,
+      GUDANG_UTAMA_COORDS,
+      ...visibleTrackedUnits.map((u) => [u.lat, u.lng] as [number, number]),
+    ];
     if (visibleTrackedUnits.length === 0) {
-      map.flyTo(DEFAULT_CENTER, DEFAULT_ZOOM, { duration: 0.5 });
+      map.flyTo(SMSI_CENTER, SMSI_DEFAULT_ZOOM, { duration: 0.5 });
       return;
     }
-    if (visibleTrackedUnits.length === 1) {
-      const u = visibleTrackedUnits[0];
-      map.flyTo([u.lat, u.lng], 14, { duration: 0.5 });
-      markersRef.current.get(u.id)?.openPopup();
-      return;
-    }
-    const bounds = L.latLngBounds(
-      visibleTrackedUnits.map((u) => [u.lat, u.lng] as [number, number])
-    );
-    map.fitBounds(bounds, { padding: [48, 48], maxZoom: 14 });
+    const bounds = L.latLngBounds(points);
+    map.fitBounds(bounds, { padding: [48, 48], maxZoom: 17 });
   };
 
   return (
@@ -503,10 +704,10 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
               </span>
             </div>
             <h3 className="text-sm sm:text-base font-extrabold text-[#F8FAFC]">
-              Peta Pemantauan Pergerakan Unit Lapangan
+              Peta Pemantauan Kantor Pusat, Gudang &amp; Pergerakan Armada
             </h3>
             <p className="text-[11px] text-[#94A3B8]">
-              Pin lokasi armada bergerak otomatis dari pemancar HP Driver · Pusat awal Pekalongan.
+              Leaflet.js OpenStreetMap &amp; Satelit Esri gratis tanpa API key · Pusat PT SMSI (-6.90609, 109.67779).
             </p>
           </div>
         </div>
@@ -530,6 +731,22 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
               {tab.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => handleFocusSite('hq')}
+            className="min-h-[34px] px-3 py-1.5 !rounded-full text-[11px] font-extrabold btn-neu text-sky-300 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Building2 className="w-3.5 h-3.5" />
+            <span>Kantor Pusat</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleFocusSite('warehouse')}
+            className="min-h-[34px] px-3 py-1.5 !rounded-full text-[11px] font-extrabold btn-neu text-amber-300 inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Warehouse className="w-3.5 h-3.5" />
+            <span>Gudang Utama</span>
+          </button>
           <button
             type="button"
             onClick={handleFitAll}
@@ -578,30 +795,53 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
         </div>
       </div>
 
-      {/* Peta Leaflet Gelap + Kartu Info Kendaraan Terpilih */}
+      {/* Peta Vanilla Leaflet.js + Tombol Toggle Satelit 3D + Kartu Info Kendaraan Terpilih */}
       <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div
-          className="lg:col-span-2 border border-slate-400/25 bg-[#07080B]"
+          className="lg:col-span-2 relative border border-slate-400/25 bg-[#10141c]"
           style={{
-            height: '380px',
+            height: '420px',
             width: '100%',
-            zIndex: 1,
             borderRadius: '24px',
             overflow: 'hidden',
-            position: 'relative',
+            zIndex: 1,
           }}
         >
           <div
             ref={mapContainerRef}
-            className={`smsi-leaflet-map ${useOsmFallback ? 'is-osm-fallback' : ''}`}
-            style={{ height: '380px', width: '100%', zIndex: 1 }}
+            className="smsi-leaflet-map"
+            style={{
+              height: '420px',
+              width: '100%',
+              borderRadius: '24px',
+              zIndex: 1,
+            }}
           />
-          {trackedUnits.length === 0 && (
-            <div
-              className="pointer-events-none absolute top-3 right-3 z-[450] px-3 py-1.5 rounded-full bg-black/80 border border-slate-400/35 text-[10px] font-bold text-[#CBD5E1] flex items-center gap-1.5"
-            >
-              <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
-              <span>Pekalongan · Menunggu sinyal Live GPS Driver</span>
+
+          {/* Tombol Putih 3D untuk beralih Mode Jalan <-> Mode Satelit */}
+          <button
+            type="button"
+            onClick={() =>
+              setLayerMode((prev) => (prev === 'street' ? 'satellite' : 'street'))
+            }
+            className="btn-silver-neu-3d absolute top-3 right-3 z-[500] min-h-[38px] px-3.5 py-2 !rounded-full text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            <span>{layerMode === 'street' ? 'Mode Satelit' : 'Mode Peta Jalan'}</span>
+          </button>
+
+          {!mapReady && !cdnError && (
+            <div className="pointer-events-none absolute inset-0 z-[480] flex items-center justify-center bg-[#07080B]/80 text-xs font-bold text-[#CBD5E1]">
+              Memuat peta Leaflet PT SMSI...
+            </div>
+          )}
+
+          {cdnError && (
+            <div className="absolute inset-0 z-[480] flex flex-col items-center justify-center gap-2 bg-[#07080B]/95 px-6 text-center text-xs text-rose-300">
+              <p className="font-extrabold">Pustaka peta Leaflet CDN gagal dimuat.</p>
+              <p className="text-[#94A3B8]">
+                Periksa koneksi internet perangkat lalu muat ulang halaman.
+              </p>
             </div>
           )}
         </div>
@@ -694,13 +934,15 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
               </a>
             </>
           ) : (
-            <div className="relative z-10 h-full flex flex-col items-center justify-center text-center gap-2 py-8">
-              <Truck className="w-8 h-8 text-sky-400" />
+            <div className="relative z-10 h-full flex flex-col items-center justify-center text-center gap-2.5 py-6">
+              <div className="w-11 h-11 rounded-2xl bg-sky-500/15 border border-sky-400/35 flex items-center justify-center">
+                <MapPin className="w-5 h-5 text-sky-400" />
+              </div>
               <p className="text-xs font-extrabold text-[#F8FAFC]">
-                Pusat Peta: Pekalongan
+                Kantor Pusat &amp; Gudang Utama PT SMSI
               </p>
-              <p className="text-[11px] text-[#94A3B8]">
-                Pin armada akan muncul &amp; bergerak otomatis setelah Driver menekan tombol{' '}
+              <p className="text-[11px] text-[#94A3B8] leading-relaxed">
+                Menampilkan radius geofence 100m Kantor Pusat (biru) dan Gudang Utama (emas/hijau). Pin armada akan muncul otomatis saat Driver mengaktifkan{' '}
                 <span className="text-[#F8FAFC] font-bold">
                   &ldquo;Mulai Berangkat (Aktifkan Live GPS)&rdquo;
                 </span>
