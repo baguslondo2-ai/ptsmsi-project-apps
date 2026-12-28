@@ -387,7 +387,7 @@ export default function App() {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         fetchData(token);
-      }, 300);
+      }, 200);
     };
 
     const realtimeTables = [
@@ -401,6 +401,8 @@ export default function App() {
       'rekening',
       'arus_kas',
       'pengeluaran',
+      'pemasukan',
+      'termin_proyek',
       'material',
       'material_transaksi',
       'karyawan',

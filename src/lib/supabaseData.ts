@@ -2164,6 +2164,7 @@ export async function handleSupabaseRequest<T>(
       tanggal: String(body.tanggal || new Date().toISOString().slice(0, 10)),
       kategori,
       uraian,
+      keterangan: String(body.keterangan || uraian).trim() || uraian,
       lokasi_proyek: lokasiProyek,
       nominal,
       status: 'Diajukan',
@@ -2212,43 +2213,46 @@ export async function handleSupabaseRequest<T>(
         approved_at: now,
       };
       let chosenRekId = rekeningId;
+      let rekRowsCount = 0;
       if (!chosenRekId && Boolean(body.auto_pay) && nominal > 0) {
-        try {
-          const { data: rekRows } = await sb
-            .from('rekening')
-            .select('id, saldo_berjalan')
-            .order('saldo_berjalan', { ascending: false });
-          const sufficient = (rekRows || []).find(
-            (r) => Number(r.saldo_berjalan || 0) >= nominal
+        const { data: rekRows, error: rekFetchErr } = await sb
+          .from('rekening')
+          .select('id, saldo_berjalan')
+          .order('saldo_berjalan', { ascending: false });
+        if (rekFetchErr) {
+          throw new Error(`Gagal membaca daftar rekening: ${rekFetchErr.message}`);
+        }
+        rekRowsCount = (rekRows || []).length;
+        const sufficient = (rekRows || []).find(
+          (r) => Number(r.saldo_berjalan || 0) >= nominal
+        );
+        if (sufficient?.id) {
+          chosenRekId = String(sufficient.id);
+        } else if (rekRowsCount > 0) {
+          const maxSaldo = Number(rekRows?.[0]?.saldo_berjalan || 0);
+          throw new Error(
+            `Saldo rekening tidak mencukupi (tertinggi Rp ${maxSaldo.toLocaleString('id-ID')}) untuk ACC pengeluaran Rp ${nominal.toLocaleString('id-ID')}.`
           );
-          if (sufficient?.id) {
-            chosenRekId = String(sufficient.id);
-          }
-        } catch {
-          // Tetap lanjutkan status Disetujui bila gagal membaca rekening
         }
       }
       let autoPaid = false;
-      if (chosenRekId) {
-        try {
-          await recordSupabaseCashFlow({
-            tanggal: now.slice(0, 10),
-            rekening_id: chosenRekId,
-            tipe: 'KELUAR',
-            kategori: String(expRow.kategori),
-            nominal,
-            keterangan: `${expRow.uraian} (${expRow.lokasi_proyek})`,
-            referensi_modul: 'Pengeluaran',
-            referensi_id: id,
-            user: currentUser,
-          });
-          patch.status = 'Dibayar';
-          patch.rekening_id = chosenRekId;
-          patch.paid_at = now;
-          autoPaid = true;
-        } catch (err) {
-          if (rekeningId) throw err;
-        }
+      if (chosenRekId && nominal > 0) {
+        const ketText = String(expRow.keterangan || expRow.uraian || expRow.kategori || 'Pengeluaran PT SMSI');
+        await recordSupabaseCashFlow({
+          tanggal: now.slice(0, 10),
+          rekening_id: chosenRekId,
+          tipe: 'KELUAR',
+          kategori: String(expRow.kategori),
+          nominal,
+          keterangan: `${ketText} (${expRow.lokasi_proyek || 'PT SMSI'})`,
+          referensi_modul: 'Pengeluaran',
+          referensi_id: id,
+          user: currentUser,
+        });
+        patch.status = 'Dibayar';
+        patch.rekening_id = chosenRekId;
+        patch.paid_at = now;
+        autoPaid = true;
       }
       const updated = await safeUpdateRow(['pengeluaran'], 'id', id, patch);
       await insertAuditLog(
@@ -2411,6 +2415,7 @@ export async function handleSupabaseRequest<T>(
         tanggal: cleanDate,
         kategori: 'Makan & BBM',
         uraian: `${jenis} - ${String(kar.nama)}`,
+        keterangan: `${jenis} - ${String(kar.nama)} (${lokasiProyek})`,
         lokasi_proyek: lokasiProyek,
         nominal,
         status: 'Dibayar',
@@ -2497,6 +2502,7 @@ export async function handleSupabaseRequest<T>(
       tanggal: todayStr,
       kategori: 'Makan & BBM',
       uraian: `${jenisLabel} - ${namaKaryawan}`,
+      keterangan: `${jenisLabel} - ${namaKaryawan} (${lokasi})`,
       lokasi_proyek: lokasi,
       nominal,
       status: 'Dibayar',
@@ -3221,6 +3227,7 @@ export async function handleSupabaseRequest<T>(
         tanggal: todayStr,
         kategori: 'Gaji & Payroll',
         uraian: `Pembayaran Gaji ${namaKaryawan} (${pay.bulan}/${pay.tahun})`,
+        keterangan: `Pembayaran Gaji ${namaKaryawan} (${pay.bulan}/${pay.tahun})`,
         lokasi_proyek: 'Kantor & Lapangan PT SMSI',
         nominal: totalBersih,
         status: 'Dibayar',
@@ -3326,6 +3333,7 @@ export async function handleSupabaseRequest<T>(
           tanggal: todayStr,
           kategori: 'Gaji & Payroll',
           uraian: `Pembayaran Gaji ${namaKar} (${m}/${y})`,
+          keterangan: `Pembayaran Gaji ${namaKar} (${m}/${y})`,
           lokasi_proyek: 'Kantor & Lapangan PT SMSI',
           nominal,
           status: 'Dibayar',
@@ -3369,6 +3377,7 @@ export async function handleSupabaseRequest<T>(
           tanggal: todayStr,
           kategori: 'Makan & BBM',
           uraian: `${jenisLabel} - ${namaKar}`,
+          keterangan: `${jenisLabel} - ${namaKar} (${lokasi})`,
           lokasi_proyek: lokasi,
           nominal,
           status: 'Dibayar',
@@ -4150,6 +4159,78 @@ export async function handleSupabaseRequest<T>(
       proyek.approved_dirkeu_by = actorLabel;
       proyek.approved_dirkeu_at = now;
       proyek.catatan_dirkeu = catatan || 'Estimasi biaya operasional disetujui dan diteruskan ke Direktur Utama.';
+
+      // TAHAP 1 OTOMATIS: Catat pengeluaran modal kerja sebesar Estimasi Biaya & potong Saldo Rekening (idempoten)
+      const estBiaya = Math.max(0, Number(proyek.estimasi_biaya_operasional || 0));
+      if (estBiaya > 0 && !proyek.dana_estimasi_dicairkan) {
+        const todayStr = now.slice(0, 10);
+        const expId = newUuid();
+        const ketModal = `Modal Kerja Proyek ${proyek.kode_proyek} · ${proyek.nama_proyek}`;
+        let chosenRekId = body.rekening_id ? String(body.rekening_id) : '';
+        let rekCount = 0;
+        if (!chosenRekId) {
+          const { data: rekRows, error: rekErr } = await sb
+            .from('rekening')
+            .select('id, saldo_berjalan')
+            .order('saldo_berjalan', { ascending: false });
+          if (rekErr) {
+            throw new Error(`Gagal memeriksa rekening bank: ${rekErr.message}`);
+          }
+          rekCount = (rekRows || []).length;
+          const sufficient = (rekRows || []).find(
+            (r) => Number(r.saldo_berjalan || 0) >= estBiaya
+          );
+          if (sufficient?.id) {
+            chosenRekId = String(sufficient.id);
+          } else if (rekCount > 0) {
+            const maxSaldo = Number(rekRows?.[0]?.saldo_berjalan || 0);
+            throw new Error(
+              `Saldo rekening tidak mencukupi (tertinggi Rp ${maxSaldo.toLocaleString('id-ID')}) untuk mencairkan Estimasi Biaya Proyek sebesar Rp ${estBiaya.toLocaleString('id-ID')}.`
+            );
+          }
+        }
+
+        const savedExp = await safeInsertRow(['pengeluaran'], {
+          id: expId,
+          tanggal: todayStr,
+          kategori: 'Modal Kerja Proyek',
+          uraian: ketModal,
+          keterangan: ketModal,
+          lokasi_proyek: proyek.lokasi || 'Proyek PT SMSI',
+          nominal: estBiaya,
+          status: 'Disetujui',
+          catatan_approval: `Auto-pencairan modal kerja saat approval proyek ${proyek.kode_proyek} oleh ${actorLabel}`,
+          created_by: toNullableUuid(currentUser.id),
+          approved_by: toNullableUuid(currentUser.id),
+          approved_at: now,
+          created_at: now,
+        });
+        const realExpId = String(savedExp?.id || expId);
+
+        if (chosenRekId) {
+          await recordSupabaseCashFlow({
+            tanggal: todayStr,
+            rekening_id: chosenRekId,
+            tipe: 'KELUAR',
+            kategori: 'Modal Kerja Proyek',
+            nominal: estBiaya,
+            keterangan: ketModal,
+            referensi_modul: 'Proyek',
+            referensi_id: proyek.id,
+            user: currentUser,
+          });
+          await safeUpdateRow(['pengeluaran'], 'id', realExpId, {
+            status: 'Dibayar',
+            rekening_id: chosenRekId,
+            paid_at: now,
+          });
+        }
+
+        proyek.dana_estimasi_dicairkan = true;
+        proyek.dana_estimasi_at = now;
+        proyek.dana_estimasi_ref_id = realExpId;
+        proyek.dana_terpakai = Math.max(Number(proyek.dana_terpakai || 0), estBiaya);
+      }
     }
 
     proyek.updated_at = now;
@@ -4231,6 +4312,73 @@ export async function handleSupabaseRequest<T>(
       proyek.approved_dirut_at = now;
       proyek.catatan_dirut =
         catatan || 'Disetujui final oleh Direktur Utama dan diserahkan ke Kepala Mandor.';
+
+      // Guard idempoten: bila proyek belum sempat mencairkan estimasi biaya saat approval Dirkeu, cairkan sekarang (tidak pernah dobel)
+      const estBiaya = Math.max(0, Number(proyek.estimasi_biaya_operasional || 0));
+      if (estBiaya > 0 && !proyek.dana_estimasi_dicairkan) {
+        const todayStr = now.slice(0, 10);
+        const expId = newUuid();
+        const ketModal = `Modal Kerja Proyek ${proyek.kode_proyek} · ${proyek.nama_proyek}`;
+        let chosenRekId = body.rekening_id ? String(body.rekening_id) : '';
+        if (!chosenRekId) {
+          const { data: rekRows, error: rekErr } = await sb
+            .from('rekening')
+            .select('id, saldo_berjalan')
+            .order('saldo_berjalan', { ascending: false });
+          if (rekErr) {
+            throw new Error(`Gagal memeriksa rekening bank: ${rekErr.message}`);
+          }
+          const sufficient = (rekRows || []).find(
+            (r) => Number(r.saldo_berjalan || 0) >= estBiaya
+          );
+          if (sufficient?.id) {
+            chosenRekId = String(sufficient.id);
+          } else if ((rekRows || []).length > 0) {
+            const maxSaldo = Number(rekRows?.[0]?.saldo_berjalan || 0);
+            throw new Error(
+              `Saldo rekening tidak mencukupi (tertinggi Rp ${maxSaldo.toLocaleString('id-ID')}) untuk mencairkan Estimasi Biaya Proyek sebesar Rp ${estBiaya.toLocaleString('id-ID')}.`
+            );
+          }
+        }
+        const savedExp = await safeInsertRow(['pengeluaran'], {
+          id: expId,
+          tanggal: todayStr,
+          kategori: 'Modal Kerja Proyek',
+          uraian: ketModal,
+          keterangan: ketModal,
+          lokasi_proyek: proyek.lokasi || 'Proyek PT SMSI',
+          nominal: estBiaya,
+          status: 'Disetujui',
+          catatan_approval: `Auto-pencairan modal kerja saat approval final ${proyek.kode_proyek} oleh ${actorLabel}`,
+          created_by: toNullableUuid(currentUser.id),
+          approved_by: toNullableUuid(currentUser.id),
+          approved_at: now,
+          created_at: now,
+        });
+        const realExpId = String(savedExp?.id || expId);
+        if (chosenRekId) {
+          await recordSupabaseCashFlow({
+            tanggal: todayStr,
+            rekening_id: chosenRekId,
+            tipe: 'KELUAR',
+            kategori: 'Modal Kerja Proyek',
+            nominal: estBiaya,
+            keterangan: ketModal,
+            referensi_modul: 'Proyek',
+            referensi_id: proyek.id,
+            user: currentUser,
+          });
+          await safeUpdateRow(['pengeluaran'], 'id', realExpId, {
+            status: 'Dibayar',
+            rekening_id: chosenRekId,
+            paid_at: now,
+          });
+        }
+        proyek.dana_estimasi_dicairkan = true;
+        proyek.dana_estimasi_at = now;
+        proyek.dana_estimasi_ref_id = realExpId;
+        proyek.dana_terpakai = Math.max(Number(proyek.dana_terpakai || 0), estBiaya);
+      }
     }
 
     proyek.updated_at = now;
@@ -4264,6 +4412,98 @@ export async function handleSupabaseRequest<T>(
       'Proyek',
       proyek.id,
       `Dir. Utama (${decision}) proyek ${proyek.kode_proyek}: status kini ${proyek.status}`
+    );
+    return proyek as T;
+  }
+
+  // TAHAP 2C: KONFIRMASI PROYEK SELESAI 100% & PENCAIRAN NILAI KONTRAK (DIREKTUR TEKNIK / ADMIN)
+  if (url.startsWith('/api/proyek/') && url.endsWith('/confirm-selesai') && method === 'PATCH') {
+    if (currentUser.role !== 'direktur_teknik' && !isFullAccessRole(currentUser.role)) {
+      throw new Error('Hanya Direktur Teknik atau Admin Aplikasi yang dapat mengonfirmasi penyelesaian proyek 100% & mencairkan termin kontrak.');
+    }
+    const proyekId = url.replace('/api/proyek/', '').replace('/confirm-selesai', '');
+    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const proyek = list.find((p) => p.id === proyekId);
+    if (!proyek) throw new Error('Proyek tidak ditemukan.');
+
+    if (proyek.dana_kontrak_masuk) {
+      throw new Error(`Nilai kontrak proyek ${proyek.kode_proyek} sudah dicairkan sebelumnya.`);
+    }
+    const progressPct = Math.max(
+      Number(proyek.progres_total_persen || 0),
+      calcProjectProgress(proyek)
+    );
+    if (progressPct < 100) {
+      throw new Error(
+        `Progres fisik proyek baru mencapai ${progressPct}%. Pencairan termin 100% hanya dapat dilakukan setelah progres mencapai 100%.`
+      );
+    }
+
+    const nilaiKontrak = Math.max(0, Number(proyek.nilai_kontrak || 0));
+    if (nilaiKontrak <= 0) {
+      throw new Error('Nilai kontrak proyek tidak valid untuk dicairkan.');
+    }
+
+    let chosenRekId = body.rekening_id ? String(body.rekening_id) : '';
+    if (!chosenRekId) {
+      const { data: rekRows, error: rekErr } = await sb
+        .from('rekening')
+        .select('id, saldo_berjalan')
+        .order('saldo_berjalan', { ascending: false });
+      if (rekErr) {
+        throw new Error(`Gagal membaca daftar rekening bank: ${rekErr.message}`);
+      }
+      if (!rekRows || rekRows.length === 0) {
+        throw new Error('Belum ada rekening bank aktif di database untuk menerima pencairan kontrak.');
+      }
+      chosenRekId = String(rekRows[0].id);
+    }
+
+    const now = new Date().toISOString();
+    const todayStr = now.slice(0, 10);
+    const actorLabel = `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`;
+    const ketMasuk = `Pencairan Termin 100% Proyek ${proyek.kode_proyek} · ${proyek.nama_proyek}`;
+
+    const trx = await recordSupabaseCashFlow({
+      tanggal: todayStr,
+      rekening_id: chosenRekId,
+      tipe: 'MASUK',
+      kategori: 'Pembayaran Kontrak Proyek',
+      nominal: nilaiKontrak,
+      keterangan: ketMasuk,
+      referensi_modul: 'Proyek',
+      referensi_id: proyek.id,
+      user: currentUser,
+    });
+
+    proyek.status = 'Selesai';
+    proyek.progres_total_persen = 100;
+    proyek.dana_kontrak_masuk = true;
+    proyek.dana_kontrak_at = now;
+    proyek.dana_kontrak_ref_id = trx.id;
+    proyek.updated_at = now;
+    await saveCloudDoc('proyek', list);
+
+    const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
+    notifs.unshift({
+      id: `notif-pry-done-${proyek.id}-${Date.now().toString(36)}`,
+      tipe: 'PROYEK_WORKFLOW',
+      judul: `Termin Kontrak 100% Cair · ${proyek.kode_proyek}`,
+      pesan: `${actorLabel} mengonfirmasi ${proyek.nama_proyek} selesai 100%. Kas masuk Rp ${nilaiKontrak.toLocaleString('id-ID')} telah dicatat otomatis.`,
+      severity: 'info',
+      target_roles: ['direktur_utama', 'direktur_keuangan', 'admin_kantor', 'admin_aplikasi', 'kepala_mandor'],
+      referensi_id: proyek.id,
+      is_read: false,
+      created_at: now,
+    });
+    await saveCloudDoc('notifikasi', notifs.slice(0, 80));
+
+    await insertAuditLog(
+      currentUser,
+      'PAY',
+      'Proyek',
+      proyek.id,
+      `Konfirmasi selesai 100% & pencairan termin kontrak ${proyek.kode_proyek}: +Rp ${nilaiKontrak.toLocaleString('id-ID')}`
     );
     return proyek as T;
   }
@@ -4590,33 +4830,40 @@ export async function handleSupabaseRequest<T>(
 
       const nominal = Math.max(0, Number(target.total_estimasi) || 0);
       const uraian = `${target.kode_pengajuan} · ${target.nama_alat} (${target.qty} ${target.satuan})${target.keterangan ? ` — ${target.keterangan}` : ''}`;
+      const keteranganText = uraian.trim() || `${target.nama_alat || 'Pengajuan disetujui'}`;
       const lokasiProyek = target.proyek_terkait || 'Operasional Gudang';
+      const todayStr = now.slice(0, 10);
       const expId = newUuid();
 
       let chosenRekId = body.rekening_id ? String(body.rekening_id) : '';
       if (!chosenRekId && nominal > 0) {
-        try {
-          const { data: rekRows } = await sb
-            .from('rekening')
-            .select('id, saldo_berjalan')
-            .order('saldo_berjalan', { ascending: false });
-          const sufficient = (rekRows || []).find(
-            (r) => Number(r.saldo_berjalan || 0) >= nominal
+        const { data: rekRows, error: rekErr } = await sb
+          .from('rekening')
+          .select('id, saldo_berjalan')
+          .order('saldo_berjalan', { ascending: false });
+        if (rekErr) {
+          throw new Error(`Gagal membaca daftar rekening: ${rekErr.message}`);
+        }
+        const sufficient = (rekRows || []).find(
+          (r) => Number(r.saldo_berjalan || 0) >= nominal
+        );
+        if (sufficient?.id) {
+          chosenRekId = String(sufficient.id);
+        } else if ((rekRows || []).length > 0) {
+          const maxSaldo = Number(rekRows?.[0]?.saldo_berjalan || 0);
+          throw new Error(
+            `Saldo rekening tidak mencukupi (tertinggi Rp ${maxSaldo.toLocaleString('id-ID')}) untuk menyetujui (ACC) ${target.nama_alat} sebesar Rp ${nominal.toLocaleString('id-ID')}.`
           );
-          if (sufficient?.id) {
-            chosenRekId = String(sufficient.id);
-          }
-        } catch {
-          // Lanjutkan tanpa pemotongan saldo jika gagal membaca tabel rekening
         }
       }
 
       let paidSuccessfully = false;
       const expPayload: Record<string, unknown> = {
         id: expId,
-        tanggal: now.slice(0, 10),
+        tanggal: todayStr,
         kategori: autoKategori,
-        uraian,
+        uraian: keteranganText,
+        keterangan: keteranganText,
         lokasi_proyek: lokasiProyek,
         nominal,
         status: 'Disetujui',
@@ -4633,28 +4880,24 @@ export async function handleSupabaseRequest<T>(
       const realExpId = String(savedExp?.id || expId);
 
       if (chosenRekId && nominal > 0) {
-        try {
-          await recordSupabaseCashFlow({
-            tanggal: now.slice(0, 10),
-            rekening_id: chosenRekId,
-            tipe: 'KELUAR',
-            kategori: autoKategori,
-            nominal,
-            keterangan: `${uraian} (${lokasiProyek})`,
-            referensi_modul: 'Pengeluaran',
-            referensi_id: realExpId,
-            user: currentUser,
-          });
-          await safeUpdateRow(['pengeluaran'], 'id', realExpId, {
-            status: 'Dibayar',
-            rekening_id: chosenRekId,
-            paid_at: now,
-          });
-          target.rekening_id = chosenRekId;
-          paidSuccessfully = true;
-        } catch {
-          // Biarkan berstatus Disetujui jika saldo kas tidak mencukupi
-        }
+        await recordSupabaseCashFlow({
+          tanggal: todayStr,
+          rekening_id: chosenRekId,
+          tipe: 'KELUAR',
+          kategori: autoKategori,
+          nominal,
+          keterangan: `${keteranganText} (${lokasiProyek})`,
+          referensi_modul: 'Pengeluaran',
+          referensi_id: realExpId,
+          user: currentUser,
+        });
+        await safeUpdateRow(['pengeluaran'], 'id', realExpId, {
+          status: 'Dibayar',
+          rekening_id: chosenRekId,
+          paid_at: now,
+        });
+        target.rekening_id = chosenRekId;
+        paidSuccessfully = true;
       }
 
       syncedExpenseStatus = paidSuccessfully ? 'Dibayar' : 'Disetujui';
@@ -5117,7 +5360,7 @@ export async function handleSupabaseRequest<T>(
       judul: `Laporan Progres ${progres}% · ${report.nama_sub}`,
       pesan: `${report.pelapor_nama} (${report.nama_proyek}): ${catatan}`,
       severity: 'info',
-      target_roles: ['admin_aplikasi', 'direktur_utama', 'direktur_teknik', 'kepala_mandor', 'mandor', 'admin_kantor'],
+      target_roles: ['admin_aplikasi', 'direktur_utama', 'direktur_keuangan', 'direktur_teknik', 'kepala_mandor', 'mandor', 'admin_kantor'],
       referensi_id: report.id,
       is_read: false,
       created_at: now,

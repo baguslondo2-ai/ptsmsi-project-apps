@@ -1221,7 +1221,13 @@ export const ModuleComparisonBar3DChart: React.FC<{
 
     // Perbandingan Pemasukan/Anggaran vs Realisasi Pengeluaran per Modul Operasional
     const kasMasukProyek = data.arus_kas
-      .filter((k) => k.tipe === 'MASUK' && (k.referensi_modul === 'Manual' || k.referensi_modul === 'Piutang'))
+      .filter(
+        (k) =>
+          k.tipe === 'MASUK' &&
+          (k.referensi_modul === 'Manual' ||
+            k.referensi_modul === 'Piutang' ||
+            k.referensi_modul === 'Proyek')
+      )
       .reduce((s, k) => s + k.nominal, 0);
     const piutangTotal = data.piutang.reduce((s, p) => s + p.total_piutang, 0);
     const piutangTerbayar = data.piutang.reduce((s, p) => s + p.terbayar, 0);

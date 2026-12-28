@@ -672,6 +672,12 @@ export interface Proyek {
   karyawan_ditugaskan?: string[];
   distributed_by?: string;
   distributed_at?: string;
+  dana_estimasi_dicairkan?: boolean;
+  dana_estimasi_at?: string;
+  dana_estimasi_ref_id?: string;
+  dana_kontrak_masuk?: boolean;
+  dana_kontrak_at?: string;
+  dana_kontrak_ref_id?: string;
   created_by?: string;
   created_at: string;
   updated_at: string;

@@ -73,6 +73,7 @@ interface DashboardModuleProps {
 }
 
 const EXPENSE_CATEGORIES = [
+  'Proyek',
   'Jaringan',
   'Instalasi',
   'Kantor',
@@ -85,11 +86,12 @@ const EXPENSE_CATEGORIES = [
 
 function mapCategoryBucket(raw: string): string {
   const lower = raw.toLowerCase();
+  if (lower.includes('proyek') || lower.includes('modal kerja')) return 'Proyek';
   if (lower.includes('jaringan')) return 'Jaringan';
   if (lower.includes('instalasi')) return 'Instalasi';
   if (lower.includes('kantor')) return 'Kantor';
   if (lower.includes('makan') || lower.includes('bbm')) return 'Makan & BBM';
-  if (lower.includes('material')) return 'Material';
+  if (lower.includes('material') || lower.includes('alat')) return 'Material';
   if (lower.includes('armada') || lower.includes('servis')) return 'Armada';
   if (lower.includes('gaji') || lower.includes('payroll')) return 'Gaji';
   return 'Lain-lain';

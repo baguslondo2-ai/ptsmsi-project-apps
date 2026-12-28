@@ -74,6 +74,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
   const canCreateProposal = isSuperAdmin || role === 'direktur_teknik';
   const canFinanceApprove = isSuperAdmin || role === 'direktur_keuangan';
   const canDirutApprove = isSuperAdmin || role === 'direktur_utama';
+  const canConfirmComplete = isSuperAdmin || role === 'direktur_teknik';
   const canDistribute =
     isSuperAdmin ||
     role === 'kepala_mandor' ||
@@ -403,6 +404,25 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
       await onRefresh();
       onNotify(
         `Proyek ${proyek.kode_proyek} didistribusikan ke Mandor ${selectedMandor} & tim lapangan!`
+      );
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleConfirmSelesai = async (proyek: Proyek) => {
+    setBusyId(`done-${proyek.id}`);
+    try {
+      await apiFetch(`/api/proyek/${proyek.id}/confirm-selesai`, {
+        method: 'PATCH',
+        token,
+        body: {},
+      });
+      await onRefresh();
+      onNotify(
+        `Proyek ${proyek.kode_proyek} selesai 100%! Nilai kontrak ${formatRupiah(proyek.nilai_kontrak)} otomatis masuk ke Saldo Rekening & grafik kas.`
       );
     } catch (err) {
       onNotify((err as Error).message, 'error');
@@ -862,6 +882,18 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
                           Belum Divalidasi Keuangan
                         </span>
                       )}
+                      {proyek.dana_estimasi_dicairkan && (
+                        <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-lg border bg-amber-500/15 text-amber-300 border-amber-500/40 inline-flex items-center gap-1">
+                          <Wallet className="w-3 h-3" />
+                          Modal Kerja Cair
+                        </span>
+                      )}
+                      {proyek.dana_kontrak_masuk && (
+                        <span className="text-[10px] font-extrabold px-2.5 py-0.5 rounded-lg border bg-emerald-500/20 text-emerald-300 border-emerald-400/50 inline-flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" />
+                          Kontrak 100% Masuk Kas
+                        </span>
+                      )}
                     </div>
 
                     <h3 className="text-sm sm:text-base font-extrabold text-[#F8FAFC]">
@@ -1236,6 +1268,41 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
                     )}
                   </div>
                 )}
+
+                {/* ACTION AREA: TAHAP 4 — KONFIRMASI SELESAI 100% & PENCAIRAN TERMIN KONTRAK */}
+                {isFieldActiveProject(proyek) &&
+                  pct >= 100 &&
+                  !proyek.dana_kontrak_masuk &&
+                  canConfirmComplete && (
+                    <div className="pt-2 border-t border-emerald-500/35 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                      <div className="text-[11px] space-y-0.5">
+                        <p className="font-extrabold text-emerald-300 flex items-center gap-1.5">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <span>Progres Fisik Mencapai 100% — Siap Cairkan Nilai Kontrak</span>
+                        </p>
+                        <p className="text-[#94A3B8]">
+                          Klik konfirmasi untuk mencatat pemasukan otomatis sebesar{' '}
+                          <strong className="text-[#F8FAFC] font-mono-num">
+                            {formatRupiah(proyek.nilai_kontrak)}
+                          </strong>{' '}
+                          ke Saldo Rekening &amp; seluruh grafik keuangan.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyId === `done-${proyek.id}`}
+                        onClick={() => handleConfirmSelesai(proyek)}
+                        className="btn-silver-neu-3d min-h-[42px] px-4 py-2 !rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
+                      >
+                        <Wallet className="w-4 h-4" />
+                        <span>
+                          {busyId === `done-${proyek.id}`
+                            ? 'Mencairkan Termin...'
+                            : 'Konfirmasi Proyek Selesai 100% & Cairkan Termin'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
               </div>
             );
           })}
