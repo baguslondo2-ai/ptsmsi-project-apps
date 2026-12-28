@@ -5,6 +5,7 @@ import {
   OPERATIONAL_MODULES,
   OPERATIONAL_ROLES,
   ROLE_LABELS,
+  canManageArmadaRole,
   isFieldWorkerRole,
   isFullAccessRole,
   normalizeDailyFieldRole,
@@ -19,6 +20,7 @@ import {
   type CraneCondition,
   type DailyFieldRole,
   type FieldWorkerAssignment,
+  type FleetCategory,
   type AlatDibawaItem,
   type AlatDibawaKondisi,
   type AlatDibawaLog,
@@ -28,6 +30,8 @@ import {
   type KategoriPengeluaran,
   type KinerjaKaryawan,
   type LaporanLaden,
+  type LogPemakaianArmada,
+  type LogPemakaianStatus,
   type MakanBbm,
   type ManifestKeberangkatan,
   type ManifestStatus,
@@ -338,18 +342,51 @@ function normalizeAccountStatus(val: unknown): UserProfile['status_akun'] {
 }
 
 function mapProfileRow(row: Record<string, unknown>): UserProfile {
+  const email = String(row.email || '');
+  const jabatanRaw = String(row.jabatan || '');
+  const emailLower = email.trim().toLowerCase();
   const normalizedRole = normalizeRole(row.role);
+  const isAdminAplikasiAccount =
+    normalizedRole === 'admin_aplikasi' ||
+    emailLower === 'superadmin@smsi.co.id' ||
+    (normalizedRole === 'karyawan_lapangan' && /admin\s*aplikasi|super\s*admin/i.test(jabatanRaw));
+  const isDirtekAccount =
+    normalizedRole === 'direktur_teknik' ||
+    emailLower === 'dirtek@smsi.co.id' ||
+    (normalizedRole === 'karyawan_lapangan' && /direktur\s*teknik/i.test(jabatanRaw));
+  const isAdminKantorAccount =
+    !isAdminAplikasiAccount &&
+    !isDirtekAccount &&
+    (normalizedRole === 'admin_kantor' ||
+      emailLower === 'admin@smsi.co.id' ||
+      (normalizedRole === 'karyawan_lapangan' && /admin\s*kantor/i.test(jabatanRaw)));
+  const resolvedRole: UserRole = isAdminAplikasiAccount
+    ? 'admin_aplikasi'
+    : isDirtekAccount
+      ? 'direktur_teknik'
+      : isAdminKantorAccount
+        ? 'admin_kantor'
+        : VALID_ROLES.includes(normalizedRole)
+          ? normalizedRole
+          : 'karyawan_lapangan';
   return {
     id: String(row.id || ''),
-    email: String(row.email || ''),
+    email,
     nama_lengkap: String(row.nama_lengkap || row.email || 'Pengguna PT SMSI'),
-    role: VALID_ROLES.includes(normalizedRole) ? normalizedRole : 'karyawan_lapangan',
-    jabatan: String(row.jabatan || ROLE_LABELS[normalizedRole]),
+    role: resolvedRole,
+    jabatan: String(row.jabatan || ROLE_LABELS[resolvedRole]),
     jabatan_diajukan: row.jabatan_diajukan ? String(row.jabatan_diajukan) : undefined,
     status_akun: normalizeAccountStatus(row.status_akun),
     karyawan_id: row.karyawan_id ? String(row.karyawan_id) : undefined,
     foto_profil_url: row.foto_profil_url ? String(row.foto_profil_url) : undefined,
-    peran_hari_ini: normalizeDailyFieldRole(row.peran_hari_ini),
+    peran_hari_ini:
+      resolvedRole === 'admin_kantor'
+        ? 'admin_kantor'
+        : normalizeDailyFieldRole(row.peran_hari_ini),
+    armada_aktif_id: row.armada_aktif_id ? String(row.armada_aktif_id) : undefined,
+    tanggal_armada_aktif: row.tanggal_armada_aktif
+      ? String(row.tanggal_armada_aktif).slice(0, 10)
+      : undefined,
     password_plain: row.password_plain ? String(row.password_plain) : undefined,
     created_at: String(row.created_at || new Date().toISOString()),
   };
@@ -554,8 +591,16 @@ async function resolveCurrentUser(token?: string): Promise<UserProfile> {
     const { data } = await sb.from('profiles').select('*').eq('id', lookupId).maybeSingle();
     if (data) {
       const mapped = mapProfileRow(data as Record<string, unknown>);
-      rememberActiveUser(mapped, token);
-      return mapped;
+      const effectiveMapped: UserProfile =
+        lookupRole === 'admin_kantor'
+          ? { ...mapped, role: 'admin_kantor', peran_hari_ini: 'admin_kantor' }
+          : lookupRole === 'admin_aplikasi'
+            ? { ...mapped, role: 'admin_aplikasi', peran_hari_ini: undefined }
+            : lookupRole === 'direktur_teknik'
+              ? { ...mapped, role: 'direktur_teknik', peran_hari_ini: undefined }
+              : mapped;
+      rememberActiveUser(effectiveMapped, token);
+      return effectiveMapped;
     }
   }
 
@@ -908,17 +953,36 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
   const materialList: Material[] = Array.from(materialMapById.values());
   const materialMap = new Map(materialList.map((m) => [m.id, m]));
 
-  const armadaList: Armada[] = rawArmada.map((a) => ({
-    id: String(a.id),
-    kode_unit: String(a.kode_unit || ''),
-    nama_unit: String(a.nama_unit || a.nama_kendaraan || ''),
-    jenis: (a.jenis as Armada['jenis']) || 'Kendaraan Operasional',
-    plat_nomor: String(a.plat_nomor || '-'),
-    pemegang: String(a.pemegang || ''),
-    kondisi: (a.kondisi as Armada['kondisi']) || 'Baik',
-    foto_url: a.foto_url ? String(a.foto_url) : undefined,
-    created_at: String(a.created_at || ''),
-  }));
+  const armadaList: Armada[] = rawArmada.map((a) => {
+    const rawLat = a.lat !== null && a.lat !== undefined && a.lat !== '' ? Number(a.lat) : null;
+    const rawLng = a.lng !== null && a.lng !== undefined && a.lng !== '' ? Number(a.lng) : null;
+    const rawSpeed =
+      a.kecepatan_kmh !== null && a.kecepatan_kmh !== undefined && a.kecepatan_kmh !== ''
+        ? Number(a.kecepatan_kmh)
+        : null;
+    const rawStatus = String(a.status_gps || '').trim();
+    const statusGps: Armada['status_gps'] =
+      rawStatus === 'Dalam Perjalanan' || rawStatus === 'Tiba di Lokasi' || rawStatus === 'Standby'
+        ? rawStatus
+        : undefined;
+    return {
+      id: String(a.id),
+      kode_unit: String(a.kode_unit || ''),
+      nama_unit: String(a.nama_unit || a.nama_kendaraan || ''),
+      jenis: (a.jenis as Armada['jenis']) || 'Kendaraan Operasional',
+      plat_nomor: String(a.plat_nomor || '-'),
+      pemegang: String(a.pemegang || ''),
+      kondisi: (a.kondisi as Armada['kondisi']) || 'Baik',
+      foto_url: a.foto_url ? String(a.foto_url) : undefined,
+      driver_aktif: a.driver_aktif ? String(a.driver_aktif) : undefined,
+      lat: rawLat !== null && Number.isFinite(rawLat) ? rawLat : null,
+      lng: rawLng !== null && Number.isFinite(rawLng) ? rawLng : null,
+      kecepatan_kmh: rawSpeed !== null && Number.isFinite(rawSpeed) ? rawSpeed : null,
+      status_gps: statusGps,
+      last_gps_update: a.last_gps_update ? String(a.last_gps_update) : null,
+      created_at: String(a.created_at || ''),
+    };
+  });
   const armadaMap = new Map(armadaList.map((a) => [a.id, a]));
 
   const arusKasList: ArusKas[] = rawArusKas.map((a) => {
@@ -1214,6 +1278,8 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     manifestKeberangkatanList,
     alatDibawaList,
     armadaMetaUnits,
+    armadaDeletedIds,
+    storedLogPemakaian,
     storedNotifikasi,
   ] = await Promise.all([
     loadCloudDoc<Proyek[]>('proyek', createInitialProyekList),
@@ -1224,13 +1290,16 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     loadCloudDoc<ManifestKeberangkatan[]>('manifest_keberangkatan', createInitialManifestKeberangkatan),
     loadCloudDoc<AlatDibawaLog[]>('alat_dibawa', createInitialAlatDibawa),
     loadCloudDoc<Armada[]>('armada_meta', createDefault12FleetUnits),
+    loadCloudDoc<string[]>('armada_deleted_ids', () => []),
+    loadCloudDoc<LogPemakaianArmada[]>('log_pemakaian_armada', () => []),
     loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []),
   ]);
 
-  const [rawGudangAlat, rawOperasionalLapangan, rawTimLapangan] = await Promise.all([
+  const [rawGudangAlat, rawOperasionalLapangan, rawTimLapangan, rawLogPemakaian] = await Promise.all([
     safeSelectOptionalTable('gudang_alat'),
     safeSelectOptionalTable('operasional_lapangan'),
     safeSelectOptionalTable('tim_lapangan'),
+    safeSelectOptionalTable('log_pemakaian_armada'),
   ]);
 
   if (rawTimLapangan.length > 0) {
@@ -1350,16 +1419,24 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
   }
   const finalAlatDibawaList = Array.from(mergedAlatDibawaMap.values());
 
-  // Gabungkan 12 unit armada standar dengan data armada Supabase jika ada
-  const defaultFleet = armadaMetaUnits.length >= 12 ? armadaMetaUnits : createDefault12FleetUnits();
+  // Gabungkan armada meta dengan data armada Supabase, hormati daftar unit yang dihapus Admin/DirTek
+  const deletedSet = new Set(Array.isArray(armadaDeletedIds) ? armadaDeletedIds : []);
+  const defaultFleet = armadaMetaUnits.length > 0 ? armadaMetaUnits : createDefault12FleetUnits();
   const mergedArmadaMap = new Map<string, Armada>();
   for (const unit of defaultFleet) {
+    if (deletedSet.has(unit.id) || (unit.kode_unit && deletedSet.has(unit.kode_unit))) continue;
     mergedArmadaMap.set(unit.kode_unit || unit.id, unit);
   }
   for (const dbUnit of armadaList) {
+    if (deletedSet.has(dbUnit.id) || (dbUnit.kode_unit && deletedSet.has(dbUnit.kode_unit))) continue;
     const key = dbUnit.kode_unit || dbUnit.id;
     if (mergedArmadaMap.has(key)) {
       const base = mergedArmadaMap.get(key)!;
+      const baseTs = base.last_gps_update ? Date.parse(base.last_gps_update) || 0 : 0;
+      const dbTs = dbUnit.last_gps_update ? Date.parse(dbUnit.last_gps_update) || 0 : 0;
+      const preferDbGps =
+        (dbUnit.lat != null && dbUnit.lng != null && dbTs >= baseTs) ||
+        (dbTs > baseTs);
       mergedArmadaMap.set(key, {
         ...base,
         ...dbUnit,
@@ -1372,12 +1449,56 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
         catatan_driver: dbUnit.catatan_driver || base.catatan_driver,
         driver_aktif: dbUnit.driver_aktif || base.driver_aktif,
         updated_driver_at: dbUnit.updated_driver_at || base.updated_driver_at,
+        lat: preferDbGps ? dbUnit.lat : base.lat ?? dbUnit.lat ?? null,
+        lng: preferDbGps ? dbUnit.lng : base.lng ?? dbUnit.lng ?? null,
+        kecepatan_kmh: preferDbGps
+          ? dbUnit.kecepatan_kmh
+          : base.kecepatan_kmh ?? dbUnit.kecepatan_kmh ?? null,
+        status_gps: preferDbGps
+          ? dbUnit.status_gps || base.status_gps
+          : base.status_gps || dbUnit.status_gps,
+        last_gps_update: preferDbGps
+          ? dbUnit.last_gps_update || base.last_gps_update || null
+          : base.last_gps_update || dbUnit.last_gps_update || null,
       });
     } else {
       mergedArmadaMap.set(key, dbUnit);
     }
   }
   const finalArmadaList = Array.from(mergedArmadaMap.values());
+
+  // Gabungkan log pemakaian armada dari tabel public.log_pemakaian_armada & Cloud Doc
+  const mergedLogPemakaianMap = new Map<string, LogPemakaianArmada>();
+  for (const lg of storedLogPemakaian) {
+    if (lg?.id) mergedLogPemakaianMap.set(lg.id, lg);
+  }
+  for (const row of rawLogPemakaian) {
+    const id = String(row.id || '');
+    if (!id || mergedLogPemakaianMap.has(id)) continue;
+    const rawStatus = String(row.status || 'Sedang Dipakai');
+    const status: LogPemakaianStatus = rawStatus === 'Selesai' ? 'Selesai' : 'Sedang Dipakai';
+    const armadaMatch = finalArmadaList.find(
+      (u) => u.id === String(row.armada_id || '') || u.kode_unit === String(row.kode_unit || '')
+    );
+    mergedLogPemakaianMap.set(id, {
+      id,
+      tanggal: String(row.tanggal || new Date().toISOString().slice(0, 10)).slice(0, 10),
+      jam_mulai: String(row.jam_mulai || row.waktu_mulai || '08:00 WIB'),
+      jam_selesai: row.jam_selesai ? String(row.jam_selesai) : undefined,
+      driver_id: String(row.driver_id || ''),
+      driver_nama: String(row.driver_nama || 'Driver PT SMSI'),
+      armada_id: String(row.armada_id || armadaMatch?.id || ''),
+      kode_unit: String(row.kode_unit || armadaMatch?.kode_unit || '-'),
+      nama_armada: String(row.nama_armada || armadaMatch?.nama_unit || 'Unit Armada'),
+      plat_nomor: String(row.plat_nomor || armadaMatch?.plat_nomor || '-'),
+      status,
+      created_at: String(row.created_at || new Date().toISOString()),
+      updated_at: String(row.updated_at || row.created_at || new Date().toISOString()),
+    });
+  }
+  const finalLogPemakaian = Array.from(mergedLogPemakaianMap.values()).sort((a, b) =>
+    (b.created_at || '').localeCompare(a.created_at || '')
+  );
 
   // Gabungkan notifikasi tersimpan dengan kalkulasi otomatis H-7 & Crane
   const autoFleetAlerts = buildFleetAlerts(finalArmadaList);
@@ -1417,7 +1538,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     const effectiveRole: DailyFieldRole =
       assigned && assigned.tanggal === todayWib
         ? assigned.peran_hari_ini
-        : prof.peran_hari_ini || prof.role;
+        : normalizeDailyFieldRole(prof.peran_hari_ini) || prof.role;
     pekerjaLapangan.push({
       key: emailKey,
       profile_id: prof.id,
@@ -1512,6 +1633,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     laporan_laden: laporanLadenList,
     manifest_keberangkatan: manifestKeberangkatanList,
     alat_dibawa: finalAlatDibawaList,
+    log_pemakaian_armada: finalLogPemakaian,
     notifikasi: finalNotifikasi,
     pekerja_lapangan: pekerjaLapangan,
   };
@@ -1542,8 +1664,8 @@ export async function handleSupabaseRequest<T>(
     const mappedProfiles = profiles.map(mapProfileRow);
     const tpl = DEMO_DIRECTORY[role];
     const matched =
-      mappedProfiles.find((p) => p.email.toLowerCase() === tpl.email.toLowerCase()) ||
-      mappedProfiles.find((p) => p.role === role);
+      mappedProfiles.find((p) => p.role === role) ||
+      mappedProfiles.find((p) => p.email.toLowerCase() === tpl.email.toLowerCase());
 
     if (matched) {
       if (matched.status_akun !== 'Aktif') {
@@ -1551,17 +1673,37 @@ export async function handleSupabaseRequest<T>(
           `Akun ${matched.nama_lengkap} berstatus ${matched.status_akun}. Aktifkan melalui Admin Aplikasi terlebih dahulu.`
         );
       }
-      const token = makeSupabaseToken(matched);
+      const enforcedUser: UserProfile =
+        role === 'admin_kantor'
+          ? {
+              ...matched,
+              role: 'admin_kantor',
+              peran_hari_ini: 'admin_kantor',
+              jabatan: matched.jabatan || tpl.jabatan,
+            }
+          : {
+              ...matched,
+              role,
+              peran_hari_ini:
+                role === 'driver' ||
+                role === 'mandor' ||
+                role === 'laden' ||
+                role === 'karyawan_lapangan'
+                  ? matched.peran_hari_ini
+                  : undefined,
+            };
+      const token = makeSupabaseToken(enforcedUser);
+      rememberActiveUser(enforcedUser, token);
       await insertAuditLog(
-        matched,
+        enforcedUser,
         'LOGIN',
         'Autentikasi',
-        matched.id,
-        `${matched.nama_lengkap} (${ROLE_LABELS[matched.role]}) masuk melalui Demo Quick-Login`
+        enforcedUser.id,
+        `${enforcedUser.nama_lengkap} (${ROLE_LABELS[enforcedUser.role]}) masuk melalui Demo Quick-Login`
       );
       return {
         token,
-        user: toSafeClientUser(matched),
+        user: toSafeClientUser(enforcedUser),
         role_permissions: rolePermissions,
       } as T;
     }
@@ -1572,10 +1714,12 @@ export async function handleSupabaseRequest<T>(
       nama_lengkap: tpl.nama,
       role,
       jabatan: tpl.jabatan,
+      peran_hari_ini: role === 'admin_kantor' ? 'admin_kantor' : undefined,
       status_akun: 'Aktif',
       created_at: new Date().toISOString(),
     };
     const token = makeSupabaseToken(demoUser);
+    rememberActiveUser(demoUser, token);
     return {
       token,
       user: toSafeClientUser(demoUser),
@@ -2600,76 +2744,229 @@ export async function handleSupabaseRequest<T>(
     return { trx: savedTrx, material: updatedMat } as T;
   }
 
-  // 11. MODUL 6: ARMADA & SERVIS
+  // 11. MODUL 6: ARMADA & SERVIS (CRUD Master Unit KHUSUS admin_aplikasi & direktur_teknik)
   if (url === '/api/armada' && method === 'POST') {
+    if (!canManageArmadaRole(currentUser.role, currentUser.peran_hari_ini, currentUser.jabatan)) {
+      throw new Error('Akses ditolak. Hanya Admin Aplikasi dan Direktur Teknik yang dapat menambah armada.');
+    }
     const kode = String(body.kode_unit || '').trim().toUpperCase();
     const nama = String(body.nama_unit || body.nama_kendaraan || '').trim();
-    const jenis = body.jenis as Armada['jenis'];
-    if (!kode || !nama || !jenis) {
-      throw new Error('Kode unit, nama unit, dan jenis wajib diisi.');
+    const rawKategori = String(body.kategori_armada || body.jenis || 'Truk').trim();
+    const validCategories: FleetCategory[] = ['Truk', 'Pick Up', 'LCGC', 'Innova B', 'Innova G', 'Yaris'];
+    const kategoriArmada: FleetCategory = validCategories.includes(rawKategori as FleetCategory)
+      ? (rawKategori as FleetCategory)
+      : 'Truk';
+    const jenis: Armada['jenis'] =
+      rawKategori === 'Alat Kerja Jaringan' ? 'Alat Kerja Jaringan' : 'Kendaraan Operasional';
+    const punyaCrane = Boolean(body.punya_crane) || /crane/i.test(nama);
+    if (!kode || !nama) {
+      throw new Error('Kode unit dan nama unit wajib diisi.');
     }
-    const saved = await safeInsertRow(['armada'], {
-      id: newUuid(),
+    const newId = newUuid();
+    const nowIso = new Date().toISOString();
+    const todayIso = nowIso.slice(0, 10);
+    const platNomor = String(body.plat_nomor || '-').trim().toUpperCase();
+    const pemegang = String(body.pemegang || '-').trim();
+    const kondisi = (body.kondisi as Armada['kondisi']) || 'Baik';
+
+    let savedRecord: Record<string, unknown> | null = null;
+    try {
+      savedRecord = await safeInsertRow(['armada'], {
+        id: newId,
+        kode_unit: kode,
+        nama_unit: nama,
+        nama_kendaraan: nama,
+        jenis,
+        kategori_armada: kategoriArmada,
+        punya_crane: punyaCrane,
+        plat_nomor: platNomor,
+        pemegang,
+        kondisi,
+        foto_url: body.foto_url ? String(body.foto_url).trim() : null,
+        created_at: nowIso,
+      });
+    } catch {
+      savedRecord = null;
+    }
+
+    const finalId = savedRecord?.id ? String(savedRecord.id) : newId;
+    const newArmada: Armada = {
+      id: finalId,
       kode_unit: kode,
       nama_unit: nama,
-      nama_kendaraan: nama,
       jenis,
-      plat_nomor: String(body.plat_nomor || '-').trim(),
-      pemegang: String(body.pemegang || '-').trim(),
-      kondisi: (body.kondisi as Armada['kondisi']) || 'Baik',
-      foto_url: body.foto_url ? String(body.foto_url).trim() : null,
-      created_at: new Date().toISOString(),
-    });
+      kategori_armada: kategoriArmada,
+      punya_crane: punyaCrane,
+      plat_nomor: platNomor,
+      pemegang,
+      kondisi,
+      foto_url: body.foto_url ? String(body.foto_url).trim() : undefined,
+      tgl_ganti_oli_mesin: todayIso,
+      tgl_ganti_oli_gardan: todayIso,
+      tgl_ganti_ban: todayIso,
+      kondisi_crane: punyaCrane ? 'Normal' : undefined,
+      driver_aktif: pemegang,
+      created_at: nowIso,
+    };
+
+    const fleetMeta = await loadCloudDoc<Armada[]>('armada_meta', createDefault12FleetUnits);
+    const existingIdx = fleetMeta.findIndex((u) => u.kode_unit === kode || u.id === finalId);
+    if (existingIdx >= 0) fleetMeta[existingIdx] = newArmada;
+    else fleetMeta.push(newArmada);
+    await saveCloudDoc('armada_meta', fleetMeta);
+
+    const deletedIds = await loadCloudDoc<string[]>('armada_deleted_ids', () => []);
+    if (deletedIds.includes(kode) || deletedIds.includes(finalId)) {
+      await saveCloudDoc(
+        'armada_deleted_ids',
+        deletedIds.filter((d) => d !== kode && d !== finalId)
+      );
+    }
+
     await insertAuditLog(
       currentUser,
       'CREATE',
       'Master Armada',
-      String(saved.id),
-      `Tambah unit ${kode} - ${nama}`
+      finalId,
+      `Tambah unit ${kode} - ${nama} (${platNomor})`
     );
-    return {
-      ...saved,
-      nama_unit: String(saved.nama_unit || saved.nama_kendaraan || nama),
-    } as T;
+    return newArmada as T;
   }
 
   if (url.startsWith('/api/armada/') && method === 'PATCH') {
-    const armadaId = url.replace('/api/armada/', '');
+    if (!canManageArmadaRole(currentUser.role, currentUser.peran_hari_ini, currentUser.jabatan)) {
+      throw new Error('Akses ditolak. Hanya Admin Aplikasi dan Direktur Teknik yang dapat mengedit unit armada.');
+    }
+    const armadaId = decodeURIComponent(url.replace('/api/armada/', ''));
+    const validCategories: FleetCategory[] = ['Truk', 'Pick Up', 'LCGC', 'Innova B', 'Innova G', 'Yaris'];
+    const rawKategori =
+      body.kategori_armada !== undefined
+        ? String(body.kategori_armada).trim()
+        : body.jenis !== undefined
+          ? String(body.jenis).trim()
+          : undefined;
+
     const updates: Record<string, unknown> = {};
     if (body.kode_unit !== undefined) updates.kode_unit = String(body.kode_unit).trim().toUpperCase();
     if (body.nama_unit !== undefined) {
       updates.nama_unit = String(body.nama_unit).trim();
       updates.nama_kendaraan = String(body.nama_unit).trim();
     }
-    if (body.jenis !== undefined) updates.jenis = body.jenis;
-    if (body.plat_nomor !== undefined) updates.plat_nomor = String(body.plat_nomor).trim();
+    if (rawKategori !== undefined) {
+      if (validCategories.includes(rawKategori as FleetCategory)) {
+        updates.kategori_armada = rawKategori as FleetCategory;
+        updates.jenis = 'Kendaraan Operasional';
+      } else if (rawKategori === 'Alat Kerja Jaringan' || rawKategori === 'Kendaraan Operasional') {
+        updates.jenis = rawKategori;
+      }
+    }
+    if (body.punya_crane !== undefined) updates.punya_crane = Boolean(body.punya_crane);
+    if (body.plat_nomor !== undefined) updates.plat_nomor = String(body.plat_nomor).trim().toUpperCase();
     if (body.pemegang !== undefined) updates.pemegang = String(body.pemegang).trim();
     if (body.kondisi !== undefined) updates.kondisi = body.kondisi;
     if (body.foto_url !== undefined) updates.foto_url = body.foto_url ? String(body.foto_url).trim() : null;
 
-    const updated = await safeUpdateRow(['armada'], 'id', armadaId, updates);
+    const fleetMeta = await loadCloudDoc<Armada[]>('armada_meta', createDefault12FleetUnits);
+    const metaIdx = fleetMeta.findIndex((u) => u.id === armadaId || u.kode_unit === armadaId);
+    const oldKode = metaIdx >= 0 ? fleetMeta[metaIdx].kode_unit : undefined;
+
+    let updatedMeta: Armada | null = null;
+    if (metaIdx >= 0) {
+      const cur = fleetMeta[metaIdx];
+      updatedMeta = {
+        ...cur,
+        kode_unit: (updates.kode_unit as string) ?? cur.kode_unit,
+        nama_unit: (updates.nama_unit as string) ?? cur.nama_unit,
+        jenis: (updates.jenis as Armada['jenis']) ?? cur.jenis,
+        kategori_armada: (updates.kategori_armada as FleetCategory) ?? cur.kategori_armada,
+        punya_crane: (updates.punya_crane as boolean) ?? cur.punya_crane,
+        plat_nomor: (updates.plat_nomor as string) ?? cur.plat_nomor,
+        pemegang: (updates.pemegang as string) ?? cur.pemegang,
+        kondisi: (updates.kondisi as Armada['kondisi']) ?? cur.kondisi,
+        foto_url: updates.foto_url !== undefined ? ((updates.foto_url as string) || undefined) : cur.foto_url,
+      };
+      fleetMeta[metaIdx] = updatedMeta;
+      await saveCloudDoc('armada_meta', fleetMeta);
+    }
+
+    try {
+      const { data: matchRows } = await sb
+        .from('armada')
+        .select('id,kode_unit')
+        .or(oldKode ? `id.eq.${armadaId},kode_unit.eq.${oldKode}` : `id.eq.${armadaId}`);
+      if (matchRows && matchRows.length > 0) {
+        await safeUpdateRow(['armada'], 'id', String(matchRows[0].id), updates);
+      } else if (updatedMeta) {
+        await safeInsertRow(['armada'], {
+          id: newUuid(),
+          kode_unit: updatedMeta.kode_unit,
+          nama_unit: updatedMeta.nama_unit,
+          nama_kendaraan: updatedMeta.nama_unit,
+          jenis: updatedMeta.jenis,
+          plat_nomor: updatedMeta.plat_nomor,
+          pemegang: updatedMeta.pemegang,
+          kondisi: updatedMeta.kondisi,
+          created_at: new Date().toISOString(),
+        });
+      }
+    } catch {
+      // Tetap lanjut karena armada_meta sudah diperbarui
+    }
+
     await insertAuditLog(
       currentUser,
       'UPDATE',
       'Master Armada',
       armadaId,
-      `Perbarui armada ${updates.kode_unit || armadaId}`
+      `Perbarui unit armada ${updates.kode_unit || armadaId}`
     );
-    return updated as T;
+    return (updatedMeta || { id: armadaId, ...updates }) as T;
   }
 
   if (url.startsWith('/api/armada/') && method === 'DELETE') {
-    const armadaId = url.replace('/api/armada/', '');
-    const { error } = await sb.from('armada').delete().eq('id', armadaId);
-    if (error) {
-      throw new Error(`Gagal menghapus armada: ${error.message}`);
+    if (!canManageArmadaRole(currentUser.role, currentUser.peran_hari_ini, currentUser.jabatan)) {
+      throw new Error('Akses ditolak. Hanya Admin Aplikasi dan Direktur Teknik yang dapat menghapus armada.');
     }
+    const armadaId = decodeURIComponent(url.replace('/api/armada/', ''));
+    const fleetMeta = await loadCloudDoc<Armada[]>('armada_meta', createDefault12FleetUnits);
+    const targetMeta = fleetMeta.find((u) => u.id === armadaId || u.kode_unit === armadaId);
+    const targetKode = targetMeta?.kode_unit;
+
+    try {
+      const { data: matchRows } = await sb
+        .from('armada')
+        .select('id,kode_unit')
+        .or(targetKode ? `id.eq.${armadaId},kode_unit.eq.${targetKode}` : `id.eq.${armadaId}`);
+      for (const row of matchRows || []) {
+        if (row.id) {
+          await sb.from('armada').delete().eq('id', String(row.id));
+        }
+      }
+      if (!matchRows || matchRows.length === 0) {
+        await sb.from('armada').delete().eq('id', armadaId);
+      }
+    } catch {
+      // Abaikan jika baris hanya berada di armada_meta
+    }
+
+    const nextFleetMeta = fleetMeta.filter(
+      (u) => u.id !== armadaId && (!targetKode || u.kode_unit !== targetKode)
+    );
+    await saveCloudDoc('armada_meta', nextFleetMeta);
+
+    const deletedIds = await loadCloudDoc<string[]>('armada_deleted_ids', () => []);
+    const nextDeleted = new Set(deletedIds);
+    nextDeleted.add(armadaId);
+    if (targetKode) nextDeleted.add(targetKode);
+    if (targetMeta?.id) nextDeleted.add(targetMeta.id);
+    await saveCloudDoc('armada_deleted_ids', Array.from(nextDeleted));
+
     await insertAuditLog(
       currentUser,
       'DELETE',
       'Master Armada',
       armadaId,
-      `Hapus armada ${armadaId}`
+      `Hapus armada ${targetKode || armadaId}`
     );
     return { deletedId: armadaId } as T;
   }
@@ -5352,6 +5649,351 @@ export async function handleSupabaseRequest<T>(
     );
 
     return target as T;
+  }
+
+  // DRIVER MEMILIH ARMADA HARI INI -> simpan ke profil, public.log_pemakaian_armada, & notifikasi ke Kepala Mandor + DirTek
+  if (url === '/api/driver/pilih-armada' && method === 'POST') {
+    const armadaId = String(body.armada_id || '').trim();
+    const { tanggal: todayWib, jam: jamWib } = getWibNow();
+    const cleanDate = String(body.tanggal || todayWib).slice(0, 10);
+    if (!armadaId) {
+      throw new Error('Silakan pilih unit armada terlebih dahulu.');
+    }
+
+    const fleetMeta = await loadCloudDoc<Armada[]>('armada_meta', createDefault12FleetUnits);
+    const { data: allDbArmada } = await sb.from('armada').select('*');
+    const dbRows = (allDbArmada || []) as Record<string, unknown>[];
+    const metaUnit = fleetMeta.find((u) => u.id === armadaId || u.kode_unit === armadaId);
+    const dbUnit = dbRows.find(
+      (r) =>
+        String(r.id || '') === armadaId ||
+        (metaUnit?.kode_unit && String(r.kode_unit || '') === metaUnit.kode_unit)
+    );
+    const resolvedUnitId = metaUnit?.id || (dbUnit ? String(dbUnit.id) : armadaId);
+    const resolvedKode =
+      metaUnit?.kode_unit || String(dbUnit?.kode_unit || body.kode_unit || '-').trim();
+    const resolvedNama =
+      metaUnit?.nama_unit ||
+      String(dbUnit?.nama_unit || dbUnit?.nama_kendaraan || body.nama_armada || 'Unit Armada').trim();
+    const resolvedPlat =
+      metaUnit?.plat_nomor || String(dbUnit?.plat_nomor || body.plat_nomor || '-').trim();
+
+    const logs = await loadCloudDoc<LogPemakaianArmada[]>('log_pemakaian_armada', () => []);
+    const conflict = logs.find(
+      (l) =>
+        l.tanggal === cleanDate &&
+        l.status === 'Sedang Dipakai' &&
+        (l.armada_id === resolvedUnitId ||
+          l.armada_id === armadaId ||
+          (resolvedKode !== '-' && l.kode_unit === resolvedKode)) &&
+        l.driver_id !== currentUser.id
+    );
+    if (conflict) {
+      throw new Error(
+        `Armada ${resolvedNama} (${resolvedPlat}) sedang dipakai oleh ${conflict.driver_nama} hari ini.`
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    // Tutup sesi aktif sebelumnya milik driver ini pada hari yang sama jika berpindah unit
+    for (const l of logs) {
+      if (l.tanggal === cleanDate && l.status === 'Sedang Dipakai' && l.driver_id === currentUser.id) {
+        l.status = 'Selesai';
+        l.jam_selesai = `${jamWib} WIB`;
+        l.updated_at = nowIso;
+        try {
+          await safeUpdateRow(['log_pemakaian_armada'], 'id', l.id, {
+            status: 'Selesai',
+            jam_selesai: `${jamWib} WIB`,
+            updated_at: nowIso,
+          });
+        } catch {
+          // Tabel opsional mungkin belum dibuat di Supabase
+        }
+      }
+    }
+
+    const newLog: LogPemakaianArmada = {
+      id: newUuid(),
+      tanggal: cleanDate,
+      jam_mulai: `${jamWib} WIB`,
+      driver_id: currentUser.id,
+      driver_nama: currentUser.nama_lengkap,
+      armada_id: resolvedUnitId,
+      kode_unit: resolvedKode,
+      nama_armada: resolvedNama,
+      plat_nomor: resolvedPlat,
+      status: 'Sedang Dipakai',
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+
+    try {
+      await safeInsertRow(['log_pemakaian_armada'], {
+        id: newLog.id,
+        tanggal: newLog.tanggal,
+        jam_mulai: newLog.jam_mulai,
+        driver_id: toNullableUuid(currentUser.id) || currentUser.id,
+        driver_nama: newLog.driver_nama,
+        armada_id: newLog.armada_id,
+        kode_unit: newLog.kode_unit,
+        nama_armada: newLog.nama_armada,
+        plat_nomor: newLog.plat_nomor,
+        status: newLog.status,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+    } catch {
+      // Tetap tersimpan real-time di Cloud Doc log_pemakaian_armada
+    }
+
+    logs.unshift(newLog);
+    await saveCloudDoc('log_pemakaian_armada', logs.slice(0, 200));
+
+    // Update armada_aktif_id & tanggal_armada_aktif pada profil driver (best-effort di Supabase)
+    try {
+      await safeUpdateRow(['profiles'], 'id', currentUser.id, {
+        armada_aktif_id: resolvedUnitId,
+        tanggal_armada_aktif: cleanDate,
+      });
+    } catch {
+      // Kolom opsional mungkin belum dimigrasi di tabel profiles
+    }
+
+    const nextUser: UserProfile = {
+      ...currentUser,
+      armada_aktif_id: resolvedUnitId,
+      tanggal_armada_aktif: cleanDate,
+    };
+    rememberActiveUser(nextUser, options?.token);
+
+    if (metaUnit) {
+      metaUnit.driver_aktif = currentUser.nama_lengkap;
+      metaUnit.updated_driver_at = nowIso;
+      await saveCloudDoc('armada_meta', fleetMeta);
+    }
+
+    // Kirim notifikasi real-time ke Kepala Mandor & Direktur Teknik
+    const notifMessage = `${currentUser.nama_lengkap} mulai menggunakan armada ${resolvedNama} - ${resolvedPlat} hari ini`;
+    const newNotif: NotifikasiSistem = {
+      id: `notif-armada-pakai-${newLog.id}`,
+      tipe: 'ARMADA_DIPAKAI',
+      judul: `Armada Digunakan · ${resolvedKode}`,
+      pesan: notifMessage,
+      severity: 'info',
+      target_roles: ['kepala_mandor', 'direktur_teknik'],
+      referensi_id: newLog.id,
+      is_read: false,
+      created_at: nowIso,
+    };
+    const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
+    notifs.unshift(newNotif);
+    await saveCloudDoc('notifikasi', notifs.slice(0, 80));
+
+    try {
+      await safeInsertRow(['notifikasi'], {
+        id: newUuid(),
+        judul: newNotif.judul,
+        pesan: newNotif.pesan,
+        tipe: newNotif.tipe,
+        severity: newNotif.severity,
+        target_roles: newNotif.target_roles,
+        referensi_id: newLog.id,
+        is_read: false,
+        created_at: nowIso,
+      });
+    } catch {
+      // Fallback ke Cloud Doc notifikasi sudah berhasil
+    }
+
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Log Pemakaian Armada',
+      newLog.id,
+      notifMessage
+    );
+
+    return {
+      success: true,
+      armada_aktif_id: resolvedUnitId,
+      tanggal_armada_aktif: cleanDate,
+      log: newLog,
+      user: toSafeClientUser(nextUser),
+    } as T;
+  }
+
+  // DRIVER SELESAI / GANTI ARMADA -> tutup sesi pemakaian & kembalikan ke gerbang pilih armada
+  if (url === '/api/driver/selesai-armada' && method === 'POST') {
+    const { tanggal: todayWib, jam: jamWib } = getWibNow();
+    const nowIso = new Date().toISOString();
+    const logs = await loadCloudDoc<LogPemakaianArmada[]>('log_pemakaian_armada', () => []);
+    let changed = false;
+
+    for (const l of logs) {
+      if (
+        l.status === 'Sedang Dipakai' &&
+        (l.driver_id === currentUser.id ||
+          (l.tanggal === todayWib &&
+            l.driver_nama.trim().toLowerCase() === currentUser.nama_lengkap.trim().toLowerCase()))
+      ) {
+        l.status = 'Selesai';
+        l.jam_selesai = `${jamWib} WIB`;
+        l.updated_at = nowIso;
+        changed = true;
+        try {
+          await safeUpdateRow(['log_pemakaian_armada'], 'id', l.id, {
+            status: 'Selesai',
+            jam_selesai: `${jamWib} WIB`,
+            updated_at: nowIso,
+          });
+        } catch {
+          // Tabel opsional mungkin belum ada
+        }
+      }
+    }
+    if (changed) {
+      await saveCloudDoc('log_pemakaian_armada', logs);
+    }
+
+    try {
+      await safeUpdateRow(['profiles'], 'id', currentUser.id, {
+        armada_aktif_id: null,
+        tanggal_armada_aktif: null,
+      });
+    } catch {
+      // Abaikan jika kolom belum ada
+    }
+
+    const nextUser: UserProfile = {
+      ...currentUser,
+      armada_aktif_id: undefined,
+      tanggal_armada_aktif: undefined,
+    };
+    rememberActiveUser(nextUser, options?.token);
+
+    await insertAuditLog(
+      currentUser,
+      'UPDATE',
+      'Log Pemakaian Armada',
+      currentUser.id,
+      `Driver ${currentUser.nama_lengkap} menyelesaikan/mengganti pemakaian armada harian`
+    );
+
+    return {
+      success: true,
+      user: toSafeClientUser(nextUser),
+    } as T;
+  }
+
+  // UPDATE LIVE GPS TRACKING ARMADA OLEH DRIVER -> public.armada (postgres_changes real-time) + backup armada_meta
+  if (url === '/api/driver/gps-update' && method === 'POST') {
+    const armadaId = String(body.armada_id || currentUser.armada_aktif_id || '').trim();
+    const kodeUnitParam = String(body.kode_unit || '').trim();
+    if (!armadaId && !kodeUnitParam) {
+      throw new Error('Armada aktif tidak ditemukan untuk update GPS.');
+    }
+
+    const latRaw = body.lat !== null && body.lat !== undefined ? Number(body.lat) : null;
+    const lngRaw = body.lng !== null && body.lng !== undefined ? Number(body.lng) : null;
+    const hasCoords =
+      latRaw !== null &&
+      lngRaw !== null &&
+      Number.isFinite(latRaw) &&
+      Number.isFinite(lngRaw) &&
+      Math.abs(latRaw) <= 90 &&
+      Math.abs(lngRaw) <= 180;
+    const speedRaw =
+      body.kecepatan_kmh !== null && body.kecepatan_kmh !== undefined
+        ? Number(body.kecepatan_kmh)
+        : 0;
+    const safeSpeed = Number.isFinite(speedRaw) && speedRaw >= 0 ? Math.min(200, Math.round(speedRaw * 10) / 10) : 0;
+    const rawStatus = String(body.status_gps || 'Dalam Perjalanan').trim();
+    const statusGps: Armada['status_gps'] =
+      rawStatus === 'Tiba di Lokasi' || rawStatus === 'Standby' ? rawStatus : 'Dalam Perjalanan';
+    const nowIso = String(body.last_gps_update || new Date().toISOString());
+
+    const fleetMeta = await loadCloudDoc<Armada[]>('armada_meta', createDefault12FleetUnits);
+    const metaUnit = fleetMeta.find(
+      (u) =>
+        (armadaId && (u.id === armadaId || u.kode_unit === armadaId)) ||
+        (kodeUnitParam && u.kode_unit === kodeUnitParam)
+    );
+
+    if (metaUnit) {
+      if (hasCoords) {
+        metaUnit.lat = latRaw;
+        metaUnit.lng = lngRaw;
+      }
+      metaUnit.kecepatan_kmh = statusGps === 'Dalam Perjalanan' ? safeSpeed : 0;
+      metaUnit.status_gps = statusGps;
+      metaUnit.last_gps_update = nowIso;
+      metaUnit.driver_aktif = currentUser.nama_lengkap;
+      metaUnit.updated_driver_at = nowIso;
+      await saveCloudDoc('armada_meta', fleetMeta);
+    }
+
+    let dbUpdated = false;
+    try {
+      const { data: allDbArmada } = await sb.from('armada').select('id,kode_unit,nama_unit');
+      const dbRows = (allDbArmada || []) as Record<string, unknown>[];
+      let dbUnit = dbRows.find(
+        (r) =>
+          (armadaId && String(r.id || '') === armadaId) ||
+          (kodeUnitParam && String(r.kode_unit || '') === kodeUnitParam) ||
+          (metaUnit?.kode_unit && String(r.kode_unit || '') === metaUnit.kode_unit)
+      );
+
+      if (!dbUnit && metaUnit) {
+        try {
+          dbUnit = await safeInsertRow(['armada'], {
+            id: newUuid(),
+            kode_unit: metaUnit.kode_unit,
+            nama_unit: metaUnit.nama_unit,
+            nama_kendaraan: metaUnit.nama_unit,
+            jenis: metaUnit.jenis || 'Kendaraan Operasional',
+            plat_nomor: metaUnit.plat_nomor || '-',
+            pemegang: metaUnit.pemegang || currentUser.nama_lengkap,
+            driver_aktif: currentUser.nama_lengkap,
+            kondisi: metaUnit.kondisi || 'Baik',
+            ...(hasCoords ? { lat: latRaw, lng: lngRaw } : {}),
+            kecepatan_kmh: statusGps === 'Dalam Perjalanan' ? safeSpeed : 0,
+            status_gps: statusGps,
+            last_gps_update: nowIso,
+            created_at: nowIso,
+          });
+          dbUpdated = true;
+        } catch {
+          // Abaikan jika INSERT tabel armada dibatasi RLS
+        }
+      } else if (dbUnit?.id) {
+        const updatePayload: Record<string, unknown> = {
+          kecepatan_kmh: statusGps === 'Dalam Perjalanan' ? safeSpeed : 0,
+          status_gps: statusGps,
+          last_gps_update: nowIso,
+          driver_aktif: currentUser.nama_lengkap,
+        };
+        if (hasCoords) {
+          updatePayload.lat = latRaw;
+          updatePayload.lng = lngRaw;
+        }
+        await safeUpdateRow(['armada'], 'id', String(dbUnit.id), updatePayload);
+        dbUpdated = true;
+      }
+    } catch {
+      // Fallback ke armada_meta sudah tersimpan
+    }
+
+    return {
+      success: true,
+      db_synced: dbUpdated,
+      armada_id: metaUnit?.id || armadaId,
+      lat: hasCoords ? latRaw : metaUnit?.lat ?? null,
+      lng: hasCoords ? lngRaw : metaUnit?.lng ?? null,
+      kecepatan_kmh: statusGps === 'Dalam Perjalanan' ? safeSpeed : 0,
+      status_gps: statusGps,
+      last_gps_update: nowIso,
+    } as T;
   }
 
   throw new Error(`Endpoint ${method} ${url} tidak didukung pada sinkronisasi Supabase.`);

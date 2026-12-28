@@ -49,6 +49,7 @@ import {
   ExpensePie3DChart,
   ModuleComparisonBar3DChart,
 } from '../charts/FinancialCharts3D';
+import { AdminKantorDashboard } from '../AdminKantorDashboard';
 import { AnimatedRupiahCounter } from '../AnimatedRupiahCounter';
 import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { CompanyLogo } from '../CompanyLogo';
@@ -287,10 +288,20 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       ? `Rp ${(val / 1_000_000_000).toFixed(2).replace('.', ',')} M`
       : formatRupiah(val);
 
+  if (user.role === 'admin_kantor') {
+    return (
+      <AdminKantorDashboard
+        data={data}
+        user={user}
+        onNavigate={onNavigate}
+        onNotify={onNotify}
+      />
+    );
+  }
+
   if (
     user.role === 'direktur_utama' ||
     user.role === 'admin_aplikasi' ||
-    user.role === 'admin_kantor' ||
     user.role === 'direktur_teknik' ||
     user.role === 'direktur_keuangan'
   ) {

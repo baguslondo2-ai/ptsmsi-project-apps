@@ -18,6 +18,7 @@ import {
 import { AppLaunchSplash } from './components/AppLaunchSplash';
 import { AppNavbar, type NavItem } from './components/AppNavbar';
 import { BentoRevealContext } from './components/BentoMotion';
+import { DriverArmadaGate } from './components/DriverArmadaGate';
 import { LoginPage } from './components/LoginPage';
 import {
   DASHBOARD_ZOOM_OUT_DURATION_MS,
@@ -59,7 +60,7 @@ import {
   type UserProfile,
   type UserRole,
 } from './types';
-import { resolveEffectiveDailyRole } from './utils/dailyRole';
+import { getTodayWibDateStr, resolveEffectiveDailyRole } from './utils/dailyRole';
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard & Laporan', shortLabel: 'Dashboard', icon: LayoutDashboard },
@@ -219,6 +220,15 @@ export default function App() {
     }
 
     const allowed = rolePermissions[user.role] || DEFAULT_ROLE_PERMISSIONS[user.role];
+    if (user.role === 'admin_kantor') {
+      return NAV_ITEMS.filter(
+        (item) =>
+          item.id !== 'kelola_pengguna' &&
+          item.id !== 'pengaturan_absensi' &&
+          item.id !== 'dashboard_karyawan' &&
+          (item.id === 'dashboard' || allowed.includes(item.id))
+      );
+    }
     return NAV_ITEMS.filter(
       (item) =>
         item.id !== 'kelola_pengguna' &&
@@ -272,10 +282,13 @@ export default function App() {
       const effectivePermissions = normalizeRolePermissions(serverPermissions);
       setRolePermissions(effectivePermissions);
       const safeRole = normalizeRole(newUser.role);
-      const safeUser: UserProfile = { ...newUser, role: safeRole };
+      const safeUser: UserProfile =
+        safeRole === 'admin_kantor'
+          ? { ...newUser, role: 'admin_kantor', peran_hari_ini: 'admin_kantor' }
+          : { ...newUser, role: safeRole };
       setToken(newToken);
       setUser(safeUser);
-      if (isGlobalViewerRole(safeRole)) {
+      if (safeRole === 'admin_kantor' || isGlobalViewerRole(safeRole)) {
         setActiveModule('dashboard');
       } else if (isFieldWorkerRole(safeRole)) {
         const chosenRole = normalizeDailyFieldRole(safeUser.peran_hari_ini) || safeRole;
@@ -409,20 +422,54 @@ export default function App() {
               setData(null);
               return;
             }
-            setUser((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    email: String(liveProfile.email || prev.email),
-                    nama_lengkap: String(liveProfile.nama_lengkap || prev.nama_lengkap),
-                    role: normalizeRole(liveProfile.role || prev.role),
-                    jabatan: String(liveProfile.jabatan || prev.jabatan),
-                    peran_hari_ini:
-                      normalizeDailyFieldRole(liveProfile.peran_hari_ini) || prev.peran_hari_ini,
-                    status_akun: 'Aktif',
-                  }
-                : prev
-            );
+            setUser((prev) => {
+              if (!prev) return prev;
+              const liveRole = normalizeRole(liveProfile.role || prev.role);
+              const keepAdminKantor =
+                prev.role === 'admin_kantor' &&
+                (liveRole === 'karyawan_lapangan' ||
+                  String(prev.email || '').toLowerCase() === 'admin@smsi.co.id');
+              const keepAdminAplikasi =
+                prev.role === 'admin_aplikasi' &&
+                (token.endsWith(':admin_aplikasi') ||
+                  String(prev.email || '').toLowerCase() === 'superadmin@smsi.co.id');
+              const keepDirtek =
+                prev.role === 'direktur_teknik' &&
+                (token.endsWith(':direktur_teknik') ||
+                  String(prev.email || '').toLowerCase() === 'dirtek@smsi.co.id');
+              const resolvedRole = keepAdminAplikasi
+                ? 'admin_aplikasi'
+                : keepDirtek
+                  ? 'direktur_teknik'
+                  : keepAdminKantor
+                    ? 'admin_kantor'
+                    : liveRole;
+              return {
+                ...prev,
+                email: String(liveProfile.email || prev.email),
+                nama_lengkap: String(liveProfile.nama_lengkap || prev.nama_lengkap),
+                role: resolvedRole,
+                jabatan: String(liveProfile.jabatan || prev.jabatan),
+                peran_hari_ini:
+                  resolvedRole === 'admin_kantor'
+                    ? 'admin_kantor'
+                    : normalizeDailyFieldRole(liveProfile.peran_hari_ini) || prev.peran_hari_ini,
+                armada_aktif_id:
+                  liveProfile.armada_aktif_id === null || liveProfile.armada_aktif_id === ''
+                    ? undefined
+                    : liveProfile.armada_aktif_id !== undefined
+                      ? String(liveProfile.armada_aktif_id)
+                      : prev.armada_aktif_id,
+                tanggal_armada_aktif:
+                  liveProfile.tanggal_armada_aktif === null ||
+                  liveProfile.tanggal_armada_aktif === ''
+                    ? undefined
+                    : liveProfile.tanggal_armada_aktif !== undefined
+                      ? String(liveProfile.tanggal_armada_aktif)
+                      : prev.tanggal_armada_aktif,
+                status_akun: 'Aktif',
+              };
+            });
           }
         } catch {
           // Abaikan kesalahan refresh profil parsial
@@ -450,6 +497,69 @@ export default function App() {
       });
     }
   }, [user, data]);
+
+  // Notifikasi Real-Time & Push OS ke Kepala Mandor & Direktur Teknik saat Driver memilih armada hari ini
+  useEffect(() => {
+    if (!user || !data) return;
+    if (user.role !== 'kepala_mandor' && user.role !== 'direktur_teknik') return;
+    const list = (data.notifikasi || []).filter(
+      (n) =>
+        n.tipe === 'ARMADA_DIPAKAI' &&
+        !n.is_read &&
+        Array.isArray(n.target_roles) &&
+        n.target_roles.includes(user.role)
+    );
+    for (const notif of list.slice(0, 5)) {
+      void showOsNotification({
+        id: notif.id,
+        title: notif.judul || 'Armada Digunakan Driver',
+        body: notif.pesan,
+        tag: notif.id,
+      });
+    }
+  }, [user, data]);
+
+  const todayWib = useMemo(() => getTodayWibDateStr(), []);
+
+  const isEffectiveDriver = useMemo(() => {
+    if (!user || user.role === 'admin_kantor') return false;
+    return (
+      user.role === 'driver' ||
+      effectiveDailyRole === 'driver' ||
+      normalizeDailyFieldRole(user.peran_hari_ini) === 'driver'
+    );
+  }, [user, effectiveDailyRole]);
+
+  const activeDriverArmadaLog = useMemo(() => {
+    if (!user || !data || !isEffectiveDriver) return null;
+    return (
+      (data.log_pemakaian_armada || []).find(
+        (log) =>
+          log.driver_id === user.id &&
+          log.tanggal === todayWib &&
+          log.status === 'Sedang Dipakai'
+      ) || null
+    );
+  }, [user, data, isEffectiveDriver, todayWib]);
+
+  const driverSelectedArmadaId = useMemo(() => {
+    if (!user || !data || !isEffectiveDriver) return null;
+    const candidateId =
+      (user.tanggal_armada_aktif === todayWib && user.armada_aktif_id
+        ? user.armada_aktif_id
+        : null) ||
+      activeDriverArmadaLog?.armada_id ||
+      null;
+    if (!candidateId) return null;
+    const exists = (data.armada || []).some(
+      (a) => a.id === candidateId || a.kode_unit === candidateId
+    );
+    return exists ? candidateId : null;
+  }, [user, data, isEffectiveDriver, todayWib, activeDriverArmadaLog]);
+
+  const showDriverArmadaGate = Boolean(
+    user && data && isEffectiveDriver && !driverSelectedArmadaId
+  );
 
   const combinedNotifications = useMemo(() => {
     if (!data) return [];
@@ -542,6 +652,41 @@ export default function App() {
             pointerEvents: 'auto',
           };
 
+  if (showDriverArmadaGate && data) {
+    return (
+      <NotificationProvider role={user.role} notifications={combinedNotifications}>
+        <BentoRevealContext.Provider value={true}>
+          {quotaBanner}
+          {toast && (
+            <div
+              role="status"
+              className={`fixed bottom-6 right-4 sm:right-6 z-[70] px-4 py-3 rounded-2xl border text-xs font-bold shadow-2xl max-w-sm ${
+                toast.type === 'error'
+                  ? 'bg-rose-950 border-rose-500/60 text-rose-200'
+                  : 'bg-emerald-950 border-emerald-500/60 text-emerald-200'
+              }`}
+            >
+              {toast.msg}
+            </div>
+          )}
+          <DriverArmadaGate
+            token={token}
+            user={user}
+            data={data}
+            todayWib={todayWib}
+            onSelected={async (updatedUser) => {
+              setUser(updatedUser);
+              setActiveModule('driver_armada');
+              await fetchData(token);
+            }}
+            onLogout={handleLogout}
+            onNotify={showToast}
+          />
+        </BentoRevealContext.Provider>
+      </NotificationProvider>
+    );
+  }
+
   return (
     <NotificationProvider role={user.role} notifications={combinedNotifications}>
     <BentoRevealContext.Provider value={true}>
@@ -605,7 +750,8 @@ export default function App() {
             </div>
           ) : data ? (
             <>
-              {activeModule === 'dashboard' && (
+              {(activeModule === 'dashboard' ||
+                (user.role === 'admin_kantor' && activeModule === 'dashboard_karyawan')) && (
                 <DashboardModule
                   data={data}
                   user={user}
@@ -675,6 +821,10 @@ export default function App() {
                   user={user}
                   onRefresh={() => fetchData(token)}
                   onNotify={showToast}
+                  effectiveDailyRole={effectiveDailyRole}
+                  activeDriverArmadaId={driverSelectedArmadaId || undefined}
+                  onUserUpdated={(updated) => setUser(updated)}
+                  onArmadaReleased={() => void fetchData(token)}
                 />
               )}
               {activeModule === 'payroll' && (
@@ -694,7 +844,7 @@ export default function App() {
                   onRefresh={() => fetchData(token)}
                 />
               )}
-              {activeModule === 'dashboard_karyawan' && (
+              {activeModule === 'dashboard_karyawan' && user.role !== 'admin_kantor' && (
                 <DashboardKaryawanModule
                   data={data}
                   token={token}

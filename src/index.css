@@ -1462,3 +1462,119 @@ html[data-theme="light"] textarea::placeholder {
 .print-only {
   display: none;
 }
+
+/* Dark metallic overrides untuk Leaflet Live GPS Map (ringan HP RAM 4GB) */
+.smsi-leaflet-map {
+  background: #07080b;
+  font-family: inherit;
+}
+
+.smsi-leaflet-map .leaflet-tile-pane {
+  filter: contrast(1.06) brightness(0.92);
+}
+
+.smsi-leaflet-map .leaflet-control-zoom {
+  border: 1px solid rgba(148, 163, 184, 0.35) !important;
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.65) !important;
+}
+
+.smsi-leaflet-map .leaflet-control-zoom a {
+  background: rgba(12, 14, 18, 0.94) !important;
+  color: #f8fafc !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2) !important;
+  font-weight: 800;
+}
+
+.smsi-leaflet-map .leaflet-control-zoom a:hover {
+  background: rgba(30, 34, 44, 0.98) !important;
+  color: #38bdf8 !important;
+}
+
+.smsi-leaflet-map .leaflet-control-attribution {
+  background: rgba(7, 8, 11, 0.78) !important;
+  color: #94a3b8 !important;
+  font-size: 9px !important;
+  border-top-left-radius: 8px;
+}
+
+.smsi-leaflet-map .leaflet-control-attribution a {
+  color: #cbd5e1 !important;
+}
+
+.smsi-gps-marker {
+  background: transparent;
+  border: none;
+}
+
+.smsi-gps-pin {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 9999px;
+  background: linear-gradient(145deg, #1b1e27 0%, #090a0e 100%);
+  border: 1.5px solid rgba(226, 232, 240, 0.85);
+  color: #f8fafc;
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.75),
+    0 0 12px rgba(56, 189, 248, 0.35);
+  transform: translate(-50%, -50%);
+}
+
+.smsi-gps-pin.is-moving {
+  border-color: #34d399;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.82),
+    0 0 16px rgba(52, 211, 153, 0.5);
+}
+
+.smsi-gps-pin.is-selected {
+  background: linear-gradient(145deg, #ffffff 0%, #cbd5e1 100%);
+  color: #050507;
+  border-color: #ffffff;
+  z-index: 900;
+}
+
+.smsi-gps-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #34d399;
+  flex-shrink: 0;
+}
+
+.smsi-gps-pin.is-standby .smsi-gps-dot {
+  background: #38bdf8;
+}
+
+.smsi-gps-pin.is-arrived .smsi-gps-dot {
+  background: #fbbf24;
+}
+
+.smsi-gps-pulse {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(52, 211, 153, 0.75);
+  animation: smsiGpsPulse 1.8s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes smsiGpsPulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+

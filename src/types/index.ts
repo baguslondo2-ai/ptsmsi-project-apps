@@ -80,6 +80,9 @@ const LEGACY_ROLE_MAP: Record<string, UserRole> = {
   direktur_teknik: 'direktur_teknik',
   direktur_keuangan: 'direktur_keuangan',
   admin_kantor: 'admin_kantor',
+  admin: 'admin_kantor',
+  'admin kantor': 'admin_kantor',
+  admin_office: 'admin_kantor',
   kepala_gudang: 'kepala_gudang',
   staf_gudang: 'staf_gudang',
   kepala_mandor: 'kepala_mandor',
@@ -119,6 +122,31 @@ export function isGlobalViewerRole(role: UserRole): boolean {
 
 export function isFullAccessRole(role: UserRole): boolean {
   return role === 'admin_aplikasi';
+}
+
+export function canManageArmadaRole(
+  primaryRole?: string | null,
+  secondaryRole?: string | null,
+  jabatan?: string | null
+): boolean {
+  const candidates = [primaryRole, secondaryRole, jabatan];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const norm = String(raw).trim().toLowerCase().replace(/[\s-]+/g, '_');
+    if (
+      norm === 'admin_aplikasi' ||
+      norm === 'superadmin' ||
+      norm === 'super_admin' ||
+      norm === 'adminaplikasi' ||
+      norm === 'direktur_teknik' ||
+      norm === 'direkturteknik' ||
+      norm === 'dirtek' ||
+      /admin_?aplikasi|super_?admin|direktur_?teknik/.test(norm)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function isDirectorRole(role: UserRole): boolean {
@@ -292,7 +320,9 @@ export interface UserProfile {
   status_akun: AccountStatus;
   karyawan_id?: string;
   foto_profil_url?: string;
-  peran_hari_ini?: DailyFieldRole;
+  peran_hari_ini?: DailyFieldRole | 'admin_kantor';
+  armada_aktif_id?: string;
+  tanggal_armada_aktif?: string;
   password_plain?: string;
   created_at: string;
 }
@@ -421,6 +451,7 @@ export interface MaterialTransaksi {
 
 export type FleetCategory = 'Truk' | 'Pick Up' | 'LCGC' | 'Innova B' | 'Innova G' | 'Yaris';
 export type CraneCondition = 'Normal' | 'Perlu Servis' | 'Kritis';
+export type GpsStatus = 'Standby' | 'Dalam Perjalanan' | 'Tiba di Lokasi';
 
 export interface Armada {
   id: string;
@@ -442,6 +473,12 @@ export interface Armada {
   catatan_driver?: string;
   driver_aktif?: string;
   updated_driver_at?: string;
+  // Live GPS tracking real-time
+  lat?: number | null;
+  lng?: number | null;
+  kecepatan_kmh?: number | null;
+  status_gps?: GpsStatus;
+  last_gps_update?: string | null;
 }
 
 export interface ServisArmada {
@@ -825,9 +862,28 @@ export interface AlatDibawaLog {
   updated_at: string;
 }
 
+export type LogPemakaianStatus = 'Sedang Dipakai' | 'Selesai';
+
+export interface LogPemakaianArmada {
+  id: string;
+  tanggal: string;
+  jam_mulai: string;
+  jam_selesai?: string;
+  driver_id: string;
+  driver_nama: string;
+  armada_id: string;
+  kode_unit: string;
+  nama_armada: string;
+  plat_nomor: string;
+  status: LogPemakaianStatus;
+  created_at: string;
+  updated_at: string;
+}
+
 export type NotifikasiTipe =
   | 'ARMADA_H7'
   | 'CRANE_ALERT'
+  | 'ARMADA_DIPAKAI'
   | 'PROGRES_LAPANGAN'
   | 'PROYEK_WORKFLOW'
   | 'PENGAJUAN_ALAT'
@@ -874,6 +930,7 @@ export interface AppDataset {
   laporan_laden: LaporanLaden[];
   manifest_keberangkatan?: ManifestKeberangkatan[];
   alat_dibawa?: AlatDibawaLog[];
+  log_pemakaian_armada?: LogPemakaianArmada[];
   notifikasi: NotifikasiSistem[];
   pekerja_lapangan?: FieldWorkerAssignment[];
 }

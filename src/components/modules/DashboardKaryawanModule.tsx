@@ -52,7 +52,6 @@ import {
 } from '../../utils/projectWorkflow';
 import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
-import { GeofenceGoogleMap } from '../GeofenceGoogleMap';
 import { DonutRing3DChart } from '../DonutRing3DChart';
 import { ReceiptUpload } from '../ReceiptUpload';
 import { StatusLabel } from '../StatusLabel';
@@ -1255,54 +1254,62 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
         </BentoCard>
       )}
 
-      {/* Peta Live Geofencing Lokasi Kantor & Posisi GPS Karyawan */}
+      {/* Indikator Ringkas Validasi GPS Geofencing (Tanpa Peta Visual agar Ringan di HP RAM 4GB) */}
       <BentoCard className="silver-frame-3d">
-        <div className="dark-metallic-card neu-surface p-5 sm:p-6 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-[#CBD5E1] shrink-0" />
-              <div>
-                <h3 className="text-base font-bold text-[#F8FAFC]">
-                  Peta Lokasi Geofencing &amp; Posisi GPS Anda (Google Maps)
-                </h3>
-                <p className="text-xs text-[#94A3B8]">
-                  Pantau posisi perangkat Anda terhadap zona radius absensi {settings.nama_lokasi}
-                </p>
-              </div>
+        <div className="dark-metallic-card neu-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div
+              className={`w-10 h-10 rounded-2xl border flex items-center justify-center shrink-0 ${
+                jarakAktualMeter !== null
+                  ? isWithinGeofence
+                    ? 'bg-[#22C55E]/15 border-[#22C55E]/40 text-[#22C55E]'
+                    : 'bg-[#EF4444]/15 border-[#EF4444]/40 text-[#EF4444]'
+                  : 'bg-white/[0.06] border-slate-400/25 text-sky-300'
+              }`}
+            >
+              <MapPin className="w-5 h-5" />
             </div>
-            {jarakAktualMeter !== null && (
+            <div className="min-w-0 space-y-0.5">
+              <h3 className="text-sm sm:text-base font-bold text-[#F8FAFC]">
+                Status Lokasi Geofencing Absensi
+              </h3>
+              <p className="text-xs text-[#94A3B8]">
+                Validasi koordinat GPS berjalan otomatis di latar belakang saat tombol Absen ditekan ({settings.nama_lokasi} · radius {settings.radius_meter}m).
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {jarakAktualMeter !== null ? (
               <span
-                className={`px-3 py-1 rounded-xl text-xs font-extrabold font-mono-num self-start sm:self-center border ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-extrabold font-mono-num border inline-flex items-center gap-1.5 ${
                   isWithinGeofence
-                    ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
-                    : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/35'
+                    ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/40'
+                    : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/40'
                 }`}
               >
-                {isWithinGeofence ? 'Dalam Zona Geofence' : 'Di Luar Zona'} ({jarakAktualMeter.toLocaleString('id-ID')}m)
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isWithinGeofence ? 'bg-[#22C55E]' : 'bg-[#EF4444]'
+                  }`}
+                />
+                <span>
+                  {isWithinGeofence
+                    ? `Lokasi Terverifikasi · Dalam Radius (${jarakAktualMeter.toLocaleString('id-ID')}m)`
+                    : `Di Luar Radius Kantor/Proyek (${jarakAktualMeter.toLocaleString('id-ID')}m)`}
+                </span>
+              </span>
+            ) : (
+              <span className="px-3.5 py-1.5 rounded-full text-xs font-bold border border-slate-400/30 bg-white/[0.05] text-[#CBD5E1] inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-sky-400" />
+                <span>
+                  {simulasiKantor
+                    ? 'Lokasi Terverifikasi (Mode Simulasi Kantor)'
+                    : 'Siap Verifikasi GPS Saat Absen'}
+                </span>
               </span>
             )}
           </div>
-
-          <GeofenceGoogleMap
-            officeLat={settings.latitude}
-            officeLng={settings.longitude}
-            officeName={settings.nama_lokasi}
-            radiusMeter={settings.radius_meter}
-            editable={false}
-            employeeCoords={
-              simulasiKantor
-                ? { lat: settings.latitude, lng: settings.longitude }
-                : gpsCoords
-            }
-            employeeLabel={
-              simulasiKantor
-                ? 'Posisi Simulasi Kantor'
-                : myKaryawan?.nama || user.nama_lengkap
-            }
-            distanceMeter={jarakAktualMeter}
-            isWithinGeofence={isWithinGeofence}
-            heightClassName="h-[300px] sm:h-[340px]"
-          />
         </div>
       </BentoCard>
 

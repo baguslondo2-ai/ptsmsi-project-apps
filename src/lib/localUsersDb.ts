@@ -180,6 +180,7 @@ function createFallbackOperationalData(users: UserProfile[], rbac: Record<UserRo
     laporan_laden: createInitialLaporanLaden(),
     manifest_keberangkatan: createInitialManifestKeberangkatan(),
     alat_dibawa: createInitialAlatDibawa(),
+    log_pemakaian_armada: [],
     notifikasi: buildFleetAlerts(createDefault12FleetUnits()),
   };
 }
@@ -214,9 +215,13 @@ export async function handleLocalFallback<T>(
         `Akun ${found.nama_lengkap} berstatus ${found.status_akun}. Aktifkan melalui Admin Aplikasi terlebih dahulu.`
       );
     }
+    const enforced: UserProfile =
+      role === 'admin_kantor'
+        ? { ...found, role: 'admin_kantor', peran_hari_ini: 'admin_kantor' }
+        : { ...found, role };
     return {
-      token: makeSpaToken(found),
-      user: toSafeClientUser(found),
+      token: makeSpaToken(enforced),
+      user: toSafeClientUser(enforced),
       role_permissions: rbac,
     } as T;
   }
@@ -416,6 +421,38 @@ export async function handleLocalFallback<T>(
       saveLocalRbac(next);
       return { role_permissions: next } as T;
     }
+  }
+
+  if (url === '/api/driver/pilih-armada' && method === 'POST') {
+    const armadaId = String(body.armada_id || '').trim();
+    const cleanDate = String(body.tanggal || new Date().toISOString().slice(0, 10));
+    const actorId = parseSpaTokenUserId(options?.token);
+    const targetUser = users.find((u) => u.id === actorId) || users.find((u) => u.role === 'driver');
+    if (targetUser) {
+      targetUser.armada_aktif_id = armadaId;
+      targetUser.tanggal_armada_aktif = cleanDate;
+      saveLocalUsers(users);
+    }
+    return {
+      success: true,
+      armada_aktif_id: armadaId,
+      tanggal_armada_aktif: cleanDate,
+      user: targetUser ? toSafeClientUser(targetUser) : undefined,
+    } as T;
+  }
+
+  if (url === '/api/driver/selesai-armada' && method === 'POST') {
+    const actorId = parseSpaTokenUserId(options?.token);
+    const targetUser = users.find((u) => u.id === actorId) || users.find((u) => u.role === 'driver');
+    if (targetUser) {
+      targetUser.armada_aktif_id = undefined;
+      targetUser.tanggal_armada_aktif = undefined;
+      saveLocalUsers(users);
+    }
+    return {
+      success: true,
+      user: targetUser ? toSafeClientUser(targetUser) : undefined,
+    } as T;
   }
 
   // 6. Dataset Operasional Fallback (hanya saat Supabase belum dikonfigurasi / mode offline lokal)

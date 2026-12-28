@@ -87,6 +87,7 @@ function toSafeUser(u: StoredUser): UserProfile {
     status_akun: u.status_akun || 'Aktif',
     karyawan_id: u.karyawan_id,
     foto_profil_url: u.foto_profil_url,
+    peran_hari_ini: u.role === 'admin_kantor' ? 'admin_kantor' : u.peran_hari_ini,
     created_at: u.created_at,
   };
 }
@@ -455,6 +456,11 @@ async function startServer() {
         error: `Akun ${user.nama_lengkap} berstatus ${user.status_akun}. Aktifkan melalui Admin Aplikasi terlebih dahulu.`,
       });
       return;
+    }
+
+    if (role === 'admin_kantor') {
+      user.role = 'admin_kantor';
+      user.peran_hari_ini = 'admin_kantor';
     }
 
     appendAuditLog(
@@ -907,7 +913,9 @@ async function startServer() {
             peran_hari_ini:
               assigned && assigned.tanggal === today
                 ? assigned.peran_hari_ini
-                : u.peran_hari_ini || u.role,
+                : u.peran_hari_ini && u.peran_hari_ini !== 'admin_kantor'
+                  ? u.peran_hari_ini
+                  : u.role,
             tanggal: assigned?.tanggal,
             updated_at: assigned?.updated_at,
             updated_by: assigned?.updated_by,
@@ -1567,7 +1575,7 @@ async function startServer() {
   });
 
   // --- MODUL 6: PERAWATAN ARMADA & ALAT KERJA ---
-  app.post('/api/armada', requireAuth(['direktur_utama', 'direktur_keuangan', 'kepala_gudang', 'staf_gudang', 'admin_kantor']), (req: AuthedRequest, res) => {
+  app.post('/api/armada', requireAuth(['admin_aplikasi', 'direktur_teknik']), (req: AuthedRequest, res) => {
     const { kode_unit, nama_unit, jenis, plat_nomor, pemegang, kondisi, foto_url } = req.body as {
       kode_unit?: string;
       nama_unit?: string;

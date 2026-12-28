@@ -390,10 +390,30 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         method: 'POST',
         body: { role },
       });
-      const finalUser =
-        overrideDailyRole && isFieldWorkerRole(res.user.role)
-          ? await applySelfAssignedRole(res.token, res.user, overrideDailyRole)
-          : res.user;
+      const finalUser: UserProfile =
+        role === 'admin_kantor'
+          ? {
+              ...res.user,
+              role: 'admin_kantor',
+              peran_hari_ini: 'admin_kantor',
+            }
+          : role === 'admin_aplikasi'
+            ? {
+                ...res.user,
+                role: 'admin_aplikasi',
+                peran_hari_ini: undefined,
+              }
+            : role === 'direktur_teknik'
+              ? {
+                  ...res.user,
+                  role: 'direktur_teknik',
+                  peran_hari_ini: undefined,
+                }
+              : overrideDailyRole && isFieldWorkerRole(res.user.role)
+                ? await applySelfAssignedRole(res.token, res.user, overrideDailyRole)
+                : !isFieldWorkerRole(role)
+                  ? { ...res.user, role, peran_hari_ini: undefined }
+                  : res.user;
       onAuthenticated?.(res.token, finalUser, res.role_permissions);
     } catch (err) {
       setError((err as Error).message);

@@ -9,6 +9,8 @@ export type CloudDocKey =
   | 'manifest_keberangkatan'
   | 'alat_dibawa'
   | 'armada_meta'
+  | 'armada_deleted_ids'
+  | 'log_pemakaian_armada'
   | 'notifikasi';
 
 const memoryCache = new Map<CloudDocKey, unknown>();

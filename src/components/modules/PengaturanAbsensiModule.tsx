@@ -13,7 +13,6 @@ import type { AppDataset, KinerjaKaryawan, UserProfile } from '../../types';
 import { computeEmployeePerformance } from '../../utils/kinerja';
 import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
-import { GeofenceGoogleMap } from '../GeofenceGoogleMap';
 
 interface PengaturanAbsensiModuleProps {
   data: AppDataset;
@@ -332,40 +331,27 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
         </form>
       </BentoFrameGroup>
 
-      {/* Peta Interaktif Google Maps Pemilih Titik Geofencing */}
+      {/* Indikator Ringkas Titik Geofencing Aktif (Peta Visual Disembunyikan agar Ringan di HP) */}
       <BentoCard className="silver-frame-3d">
-        <div className="neu-surface p-5 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-5 h-5 text-[#CBD5E1] shrink-0" />
-              <div>
-                <h3 className="text-base font-bold text-[#F8FAFC]">
-                  Peta Lokasi &amp; Radius Geofencing (Google Maps)
-                </h3>
-                <p className="text-xs text-[#94A3B8]">
-                  Klik titik lokasi di peta atau geser pin untuk memperbarui Latitude &amp; Longitude sebelum menyimpan
-                </p>
-              </div>
+        <div className="dark-metallic-card neu-surface p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-[#22C55E]/15 border border-[#22C55E]/40 text-[#22C55E] flex items-center justify-center shrink-0">
+              <MapPin className="w-5 h-5" />
             </div>
-            <span className="text-xs font-mono-num font-bold text-[#CBD5E1]">
-              {Number(latitude || initialCfg.latitude).toFixed(6)},{' '}
-              {Number(longitude || initialCfg.longitude).toFixed(6)} ·{' '}
-              {Number(radiusMeter) || initialCfg.radius_meter}m
-            </span>
+            <div>
+              <h3 className="text-sm sm:text-base font-bold text-[#F8FAFC]">
+                Titik Geofencing Aktif: {namaLokasi || initialCfg.nama_lokasi}
+              </h3>
+              <p className="text-xs text-[#94A3B8]">
+                Validasi radius GPS karyawan berjalan otomatis di latar belakang tanpa menampilkan peta agar ringan di perangkat mobile.
+              </p>
+            </div>
           </div>
-
-          <GeofenceGoogleMap
-            officeLat={Number(latitude) || initialCfg.latitude}
-            officeLng={Number(longitude) || initialCfg.longitude}
-            officeName={namaLokasi}
-            radiusMeter={Number(radiusMeter) || initialCfg.radius_meter}
-            editable={true}
-            onOfficeCoordsChange={(lat, lng) => {
-              setLatitude(lat.toFixed(6));
-              setLongitude(lng.toFixed(6));
-            }}
-            heightClassName="h-[320px] sm:h-[360px]"
-          />
+          <span className="px-3.5 py-1.5 rounded-full text-xs font-extrabold font-mono-num border border-[#22C55E]/35 bg-[#22C55E]/10 text-[#22C55E] shrink-0">
+            ● {Number(latitude || initialCfg.latitude).toFixed(5)},{' '}
+            {Number(longitude || initialCfg.longitude).toFixed(5)} · Radius{' '}
+            {Number(radiusMeter) || initialCfg.radius_meter}m
+          </span>
         </div>
       </BentoCard>
 

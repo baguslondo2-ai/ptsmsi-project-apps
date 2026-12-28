@@ -13,7 +13,9 @@ import {
   X,
 } from 'lucide-react';
 import type { CraneCondition } from '../types';
+import { GranmaxCadSvg } from './GranmaxCadSvg';
 import { InnovaCadSvg } from './InnovaCadSvg';
+import { PickupCadSvg } from './PickupCadSvg';
 import { TrukCraneCadSvg } from './TrukCraneCadSvg';
 import { YarisCadSvg } from './YarisCadSvg';
 import {
@@ -26,6 +28,7 @@ export type BlueprintVariant =
   | 'truk_crane'
   | 'truk_standar'
   | 'pickup'
+  | 'granmax'
   | 'mpv'
   | 'yaris'
   | 'hatchback';
@@ -46,6 +49,7 @@ interface FleetBlueprintViewerProps {
   health: FleetUnitHealth;
   saving?: boolean;
   readOnly?: boolean;
+  showSpecsAlways?: boolean;
   onQuickCraneUpdate?: (status: CraneCondition) => void;
   onQuickReplaceToday?: (
     field: 'tgl_ganti_oli_mesin' | 'tgl_ganti_oli_gardan' | 'tgl_ganti_ban'
@@ -57,9 +61,15 @@ function resolveBlueprintVariant(health: FleetUnitHealth): BlueprintVariant {
   if (health.hasCrane || /crane/i.test(health.unit.nama_unit)) {
     return 'truk_crane';
   }
+  const kode = String(health.unit.kode_unit || '').trim().toUpperCase();
+  if (kode === 'PKP-03' || /gran\s*max/i.test(health.unit.nama_unit)) {
+    return 'granmax';
+  }
   const cat = health.unit.kategori_armada;
   if (cat === 'Truk') return 'truk_standar';
-  if (cat === 'Pick Up') return 'pickup';
+  if (cat === 'Pick Up' || /pick\s*up|l300|carry/i.test(health.unit.nama_unit)) {
+    return 'pickup';
+  }
   if (cat === 'Innova B' || cat === 'Innova G') return 'mpv';
   if (cat === 'Yaris' || /yaris/i.test(health.unit.nama_unit)) return 'yaris';
   return 'hatchback';
@@ -75,8 +85,12 @@ const VARIANT_META: Record<BlueprintVariant, { label: string; spec: string }> = 
     spec: 'Profil Samping · Kabin, Sasis, Bak Muatan & Roda Ganda',
   },
   pickup: {
-    label: 'Blueprint Mobil Pick Up',
-    spec: 'Profil Samping · Kabin Depan, Bak Terbuka & Suspensi',
+    label: 'Blueprint CAD · Pick Up Bak Terbuka (Colt L300 / Carry)',
+    spec: 'Kabin Depan Rata, Pengait Terpal 7 Titik, Gardan RWD & Bak Kargo ± 1.750 kg',
+  },
+  granmax: {
+    label: 'Blueprint CAD · Daihatsu Gran Max Mini Van / Kargo',
+    spec: 'Moncong Semi-Bonnet, Pintu Geser Sliding Door, Kargo Luas & Beban Maks ± 1.445 kg',
   },
   mpv: {
     label: 'Blueprint CAD · MPV Toyota Innova / Venturer',
@@ -231,6 +245,7 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
   health,
   saving = false,
   readOnly = false,
+  showSpecsAlways = false,
   onQuickCraneUpdate,
   onQuickReplaceToday,
   onOpenQuickService,
@@ -267,11 +282,20 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
   const isCraneBlueprint = variant === 'truk_crane';
   const isInnovaBlueprint = variant === 'mpv';
   const isYarisBlueprint = variant === 'yaris';
-  const isCadBlueprint = isCraneBlueprint || isInnovaBlueprint || isYarisBlueprint;
+  const isPickupBlueprint = variant === 'pickup';
+  const isGranmaxBlueprint = variant === 'granmax';
+  const isCadBlueprint =
+    isCraneBlueprint ||
+    isInnovaBlueprint ||
+    isYarisBlueprint ||
+    isPickupBlueprint ||
+    isGranmaxBlueprint;
+  const showSpecsPanel = isCadBlueprint || showSpecsAlways;
+  const showNonCraneCard = showSpecsAlways && !health.hasCrane;
   const vbWidth = isCadBlueprint ? 920 : 760;
   const vbHeight = isCraneBlueprint
     ? 496
-    : isInnovaBlueprint || isYarisBlueprint
+    : isInnovaBlueprint || isYarisBlueprint || isPickupBlueprint || isGranmaxBlueprint
       ? 426
       : 292;
 
@@ -376,19 +400,19 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
         return [
           {
             id: 'mesin',
-            label: 'Kabin & Mesin (Oli Mesin)',
+            label: 'Kabin Bawah & Mesin (Oli Mesin)',
             shortLabel: 'Kabin / Mesin',
-            x: 204,
-            y: 160,
+            x: 245,
+            y: 212,
             statusColor: oliMesinTone.dot,
             ringColor: oliMesinTone.ring,
           },
           {
             id: 'gardan',
-            label: 'Bak Terbuka & Gardan/Sasis',
+            label: 'Bak Kargo & Gardan RWD',
             shortLabel: 'Bak / Gardan',
-            x: 482,
-            y: 174,
+            x: 528,
+            y: 222,
             statusColor: oliGardanTone.dot,
             ringColor: oliGardanTone.ring,
           },
@@ -396,8 +420,8 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
             id: 'ban_depan',
             label: 'Ban Depan',
             shortLabel: 'Ban Depan',
-            x: 204,
-            y: 234,
+            x: 279,
+            y: 282,
             statusColor: banTone.dot,
             ringColor: banTone.ring,
           },
@@ -405,8 +429,47 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
             id: 'ban_belakang',
             label: 'Ban Belakang',
             shortLabel: 'Ban Belakang',
-            x: 540,
-            y: 234,
+            x: 599,
+            y: 282,
+            statusColor: banTone.dot,
+            ringColor: banTone.ring,
+          },
+        ];
+      case 'granmax':
+        return [
+          {
+            id: 'mesin',
+            label: 'Kabin Mesin & Semi-Bonnet (Oli Mesin)',
+            shortLabel: 'Kabin / Mesin',
+            x: 245,
+            y: 204,
+            statusColor: oliMesinTone.dot,
+            ringColor: oliMesinTone.ring,
+          },
+          {
+            id: 'gardan',
+            label: 'Ruang Kargo, Sliding Door & Gardan',
+            shortLabel: 'Kargo / Gardan',
+            x: 545,
+            y: 218,
+            statusColor: oliGardanTone.dot,
+            ringColor: oliGardanTone.ring,
+          },
+          {
+            id: 'ban_depan',
+            label: 'Ban Depan',
+            shortLabel: 'Ban Depan',
+            x: 283,
+            y: 281,
+            statusColor: banTone.dot,
+            ringColor: banTone.ring,
+          },
+          {
+            id: 'ban_belakang',
+            label: 'Ban Belakang',
+            shortLabel: 'Ban Belakang',
+            x: 658,
+            y: 281,
             statusColor: banTone.dot,
             ringColor: banTone.ring,
           },
@@ -580,8 +643,8 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
   const tirePressureHint =
     variant === 'truk_crane' || variant === 'truk_standar'
       ? '± 95–100 PSI (Standar Truk)'
-      : variant === 'pickup'
-        ? '± 36–40 PSI (Pick Up)'
+      : variant === 'pickup' || variant === 'granmax'
+        ? '± 36–40 PSI (Kargo / Pick Up)'
         : '± 32–34 PSI (Penumpang)';
 
   const renderPopoverContent = (def: HotspotDef) => {
@@ -776,6 +839,30 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
                 </span>
                 <span className="px-2 py-0.5 rounded-lg border border-slate-400/35 bg-white/[0.05] text-[10px] font-extrabold text-[#E2E8F0]">
                   FWD · Manual / CVT
+                </span>
+              </div>
+            )}
+
+            {/* Kapasitas Beban Bak & Penggerak (Khusus Pick Up Bak Terbuka) */}
+            {isPickupBlueprint && (
+              <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15 flex items-center justify-between gap-2">
+                <span className="text-[10px] text-[#94A3B8]">
+                  Kapasitas Beban Bak
+                </span>
+                <span className="px-2 py-0.5 rounded-lg border border-slate-400/35 bg-white/[0.05] text-[10px] font-extrabold text-[#E2E8F0]">
+                  ± 1.750 kg · 4×2 RWD
+                </span>
+              </div>
+            )}
+
+            {/* Kapasitas Angkut Maksimal & Penggerak (Khusus Daihatsu Gran Max) */}
+            {isGranmaxBlueprint && (
+              <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15 flex items-center justify-between gap-2">
+                <span className="text-[10px] text-[#94A3B8]">
+                  Kapasitas Angkut Maksimal
+                </span>
+                <span className="px-2 py-0.5 rounded-lg border border-slate-400/35 bg-white/[0.05] text-[10px] font-extrabold text-[#E2E8F0]">
+                  ± 1.445 kg · 4×2 RWD
                 </span>
               </div>
             )}
@@ -1078,126 +1165,30 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
               </g>
             )}
 
-            {/* ===== VARIANT 3: PICK UP ===== */}
+            {/* ===== VARIANT 3: PICK UP BAK TERBUKA (CAD SVG — L300 / CARRY / GRANMAX) ===== */}
             {variant === 'pickup' && (
-              <g>
-                {/* Sasis */}
-                <g
-                  stroke={isGardanHighlight ? highlightStroke : baseStroke}
-                  strokeWidth={isGardanHighlight ? 2.4 : 1.5}
-                >
-                  <rect
-                    x="132"
-                    y="204"
-                    width="498"
-                    height="14"
-                    rx="3"
-                    fill="#0E1219"
-                  />
-                  <line
-                    x1="204"
-                    y1="234"
-                    x2="540"
-                    y2="234"
-                    stroke={isGardanHighlight ? '#F8FAFC' : '#475569'}
-                    strokeWidth={isGardanHighlight ? 2.2 : 1.4}
-                    strokeDasharray="6 4"
-                  />
-                </g>
+              <PickupCadSvg
+                kodeUnit={health.unit.kode_unit}
+                namaUnit={health.unit.nama_unit}
+                platNomor={health.unit.plat_nomor}
+                isFrontWheelHighlight={isFrontWheelHighlight}
+                isRearWheelHighlight={isRearWheelHighlight}
+                isMesinHighlight={isMesinHighlight}
+                isGardanHighlight={isGardanHighlight}
+              />
+            )}
 
-                {/* Bak Terbuka */}
-                <g
-                  stroke={isGardanHighlight ? highlightStroke : baseStroke}
-                  strokeWidth={isGardanHighlight ? 2.5 : 1.75}
-                >
-                  <path
-                    d="M 332 146 L 634 146 L 634 206 L 332 206 Z"
-                    fill="url(#bp-metal-body)"
-                    strokeLinejoin="round"
-                  />
-                  <line
-                    x1="332"
-                    y1="166"
-                    x2="634"
-                    y2="166"
-                    stroke={isGardanHighlight ? '#E2E8F0' : secondaryStroke}
-                    strokeWidth="1.2"
-                  />
-                  {/* Guard rail belakang kabin */}
-                  <path
-                    d="M 338 146 L 338 98 L 352 98 L 352 146"
-                    fill="none"
-                    strokeWidth="1.8"
-                  />
-                  {[398, 466, 534, 602].map((rx) => (
-                    <line
-                      key={rx}
-                      x1={rx}
-                      y1="146"
-                      x2={rx}
-                      y2="206"
-                      stroke={isGardanHighlight ? '#CBD5E1' : secondaryStroke}
-                      strokeWidth="1"
-                      strokeOpacity="0.5"
-                    />
-                  ))}
-                </g>
-
-                {/* Kabin & Mesin Depan */}
-                <g
-                  stroke={isMesinHighlight ? highlightStroke : baseStroke}
-                  strokeWidth={isMesinHighlight ? 2.5 : 1.75}
-                >
-                  <path
-                    d="M 122 206 L 122 158 L 160 144 L 194 94 L 318 94 L 318 206 Z"
-                    fill="url(#bp-metal-body)"
-                    strokeLinejoin="round"
-                  />
-                  <path
-                    d="M 176 142 L 204 104 L 304 104 L 304 142 Z"
-                    fill="url(#bp-glass)"
-                    stroke={isMesinHighlight ? '#E2E8F0' : secondaryStroke}
-                    strokeWidth="1.3"
-                  />
-                  <line
-                    x1="214"
-                    y1="144"
-                    x2="214"
-                    y2="204"
-                    stroke={isMesinHighlight ? '#CBD5E1' : secondaryStroke}
-                    strokeWidth="1.1"
-                  />
-                  <rect
-                    x="116"
-                    y="196"
-                    width="32"
-                    height="14"
-                    rx="4"
-                    fill="#141821"
-                  />
-                </g>
-
-                {renderWheel(
-                  204,
-                  234,
-                  32,
-                  16,
-                  false,
-                  isFrontWheelHighlight,
-                  baseStroke,
-                  highlightStroke
-                )}
-                {renderWheel(
-                  540,
-                  234,
-                  32,
-                  16,
-                  false,
-                  isRearWheelHighlight,
-                  baseStroke,
-                  highlightStroke
-                )}
-              </g>
+            {/* ===== VARIANT 3B: DAIHATSU GRAN MAX MINI VAN / KARGO (PKP-03 — CAD SVG) ===== */}
+            {variant === 'granmax' && (
+              <GranmaxCadSvg
+                kodeUnit={health.unit.kode_unit}
+                namaUnit={health.unit.nama_unit}
+                platNomor={health.unit.plat_nomor}
+                isFrontWheelHighlight={isFrontWheelHighlight}
+                isRearWheelHighlight={isRearWheelHighlight}
+                isMesinHighlight={isMesinHighlight}
+                isGardanHighlight={isGardanHighlight}
+              />
             )}
 
             {/* ===== VARIANT 4: MPV (TOYOTA INNOVA B / G — CAD SVG) ===== */}
@@ -1461,13 +1452,13 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
       {/* Summary Grid + Panel Spesifikasi & Kondisi Unit (.dark-metallic-card) */}
       <div
         className={
-          isCadBlueprint
+          showSpecsPanel
             ? 'grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch'
             : 'block'
         }
       >
-        {/* Tabel Ringkas SPESIFIKASI UTAMA UNIT (Khusus Truk Crane & Toyota Innova B/G) */}
-        {isCadBlueprint && (
+        {/* Tabel Ringkas SPESIFIKASI UTAMA UNIT */}
+        {showSpecsPanel && (
           <div className="lg:col-span-5 dark-metallic-card p-4 sm:p-5 space-y-3 flex flex-col">
             <div className="relative z-10 flex items-center justify-between gap-2 pb-2.5 border-b border-slate-400/20">
               <div>
@@ -1477,11 +1468,13 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
                 <h4 className="text-sm font-extrabold text-[#F8FAFC] uppercase tracking-wide">
                   {isCraneBlueprint
                     ? 'Spesifikasi & Kondisi Unit'
-                    : 'Spesifikasi Utama Unit'}
+                    : isPickupBlueprint || isGranmaxBlueprint
+                      ? 'Spesifikasi Utama Unit'
+                      : 'Tabel Spesifikasi Teknis'}
                 </h4>
               </div>
               <span className="px-2 py-0.5 rounded-lg border border-slate-400/30 bg-white/[0.05] text-[10px] font-mono-num font-bold text-[#CBD5E1]">
-                SKALA 1:50
+                {isCadBlueprint ? 'SKALA 1:50' : 'STANDAR UNIT'}
               </span>
             </div>
 
@@ -1511,18 +1504,62 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
                       { label: 'Penggerak', value: 'FWD' },
                       { label: 'Kapasitas', value: '5 Orang' },
                     ]
-                  : [
-                      { label: 'Jenis Kendaraan', value: 'MPV' },
-                      { label: 'Unit / Tipe', value: health.unit.nama_unit },
-                      { label: 'Dimensi (P × L × T)', value: '4.830 × 1.830 × 1.795 mm' },
-                      { label: 'Wheelbase', value: '± 2.750 mm' },
-                      { label: 'Overhang Dpn / Blk', value: '1.010 / 1.070 mm' },
-                      { label: 'Mesin', value: '2.0L / 2.4L Diesel / Bensin' },
-                      { label: 'Tenaga / Torsi', value: '± 149–174 PS · 360–420 Nm' },
-                      { label: 'Transmisi', value: 'Manual / Automatic' },
-                      { label: 'Penggerak', value: 'RWD' },
-                      { label: 'Kapasitas', value: '7 Orang' },
-                    ]
+                  : isInnovaBlueprint
+                    ? [
+                        { label: 'Jenis Kendaraan', value: 'MPV' },
+                        { label: 'Unit / Tipe', value: health.unit.nama_unit },
+                        { label: 'Dimensi (P × L × T)', value: '4.830 × 1.830 × 1.795 mm' },
+                        { label: 'Wheelbase', value: '± 2.750 mm' },
+                        { label: 'Overhang Dpn / Blk', value: '1.010 / 1.070 mm' },
+                        { label: 'Mesin', value: '2.0L / 2.4L Diesel / Bensin' },
+                        { label: 'Tenaga / Torsi', value: '± 149–174 PS · 360–420 Nm' },
+                        { label: 'Transmisi', value: 'Manual / Automatic' },
+                        { label: 'Penggerak', value: 'RWD' },
+                        { label: 'Kapasitas', value: '7 Orang' },
+                      ]
+                    : isGranmaxBlueprint
+                      ? [
+                          { label: 'Jenis Kendaraan', value: 'Mini Van / Kargo Operasional' },
+                          { label: 'Unit / Tipe', value: health.unit.nama_unit },
+                          { label: 'Dimensi (P × L × T)', value: '4.395 × 1.465 × 1.915 mm' },
+                          { label: 'Wheelbase', value: '± 2.655 mm' },
+                          { label: 'Overhang Dpn / Blk', value: '875 / 865 mm' },
+                          { label: 'Mesin', value: '1.5L 3SZ-VE — 97 PS' },
+                          { label: 'Transmisi', value: '5-Speed Manual' },
+                          { label: 'Penggerak', value: '4×2 RWD' },
+                          { label: 'Beban Maks', value: '± 1.445 kg' },
+                        ]
+                      : isPickupBlueprint
+                        ? [
+                            { label: 'Jenis Kendaraan', value: 'Pick Up Bak Terbuka' },
+                            { label: 'Unit / Tipe', value: health.unit.nama_unit },
+                            { label: 'Dimensi (P × L × T)', value: '5.470 × 1.655 × 1.910 mm' },
+                            { label: 'Wheelbase', value: '± 2.560 mm' },
+                            { label: 'Overhang Dpn / Blk', value: '1.205 / 1.705 mm' },
+                            { label: 'Mesin', value: '2.5L Diesel / 1.5L Bensin' },
+                            { label: 'Transmisi', value: '5-Speed Manual' },
+                            { label: 'Penggerak', value: '4×2 RWD' },
+                            { label: 'Beban Maks', value: '± 1.750 kg' },
+                          ]
+                        : variant === 'truk_standar'
+                          ? [
+                              { label: 'Kode / Plat', value: `${health.unit.kode_unit} · ${health.unit.plat_nomor}` },
+                              { label: 'Jenis Kendaraan', value: 'Truk Bak / Box Operasional' },
+                              { label: 'Unit / Tipe', value: health.unit.nama_unit },
+                              { label: 'Konfigurasi Roda', value: 'Roda Ganda Belakang' },
+                              { label: 'Tekanan Ban Anjuran', value: '± 95–100 PSI' },
+                              { label: 'Kondisi Unit', value: health.unit.kondisi || 'Baik' },
+                              { label: 'Crane / Hidrolik', value: health.hasCrane ? 'Dilengkapi Crane' : 'Non-Crane (Standar)' },
+                            ]
+                          : [
+                              { label: 'Kode / Plat', value: `${health.unit.kode_unit} · ${health.unit.plat_nomor}` },
+                              { label: 'Jenis Kendaraan', value: health.unit.kategori_armada || 'City Car / LCGC' },
+                              { label: 'Unit / Tipe', value: health.unit.nama_unit },
+                              { label: 'Tekanan Ban Anjuran', value: '± 32–34 PSI' },
+                              { label: 'Siklus Oli Mesin', value: '90 Hari (3 Bulan)' },
+                              { label: 'Siklus Oli Gardan', value: '180 Hari (6 Bulan)' },
+                              { label: 'Kondisi Unit', value: health.unit.kondisi || 'Baik' },
+                            ]
               ).map((row) => (
                 <div
                   key={row.label}
@@ -1542,12 +1579,12 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
           </div>
         )}
 
-        {/* Status Real-Time Cards (2×2 beside Specs for Truk Crane, 3-col beside Specs for Innova/Yaris, 3-col for others) */}
+        {/* Status Real-Time Cards (4 kartu seimbang 2×2 saat showSpecsAlways atau Truk Crane) */}
         <div
           className={
-            isCraneBlueprint
+            isCraneBlueprint || showNonCraneCard
               ? 'lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3'
-              : isInnovaBlueprint || isYarisBlueprint
+              : isInnovaBlueprint || isYarisBlueprint || isPickupBlueprint || isGranmaxBlueprint
                 ? 'lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3'
                 : `grid grid-cols-1 sm:grid-cols-2 ${
                     health.hasCrane ? 'xl:grid-cols-4' : 'xl:grid-cols-3'
@@ -1709,6 +1746,39 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
                   )}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* Card 4 (Non-Crane fallback when showSpecsAlways so Driver always sees 4 balanced component cards) */}
+          {showNonCraneCard && (
+            <div className="dark-metallic-card p-4 space-y-2.5 flex flex-col">
+              <div className="relative z-10 flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-white/[0.06] border border-slate-400/25 flex items-center justify-center shrink-0">
+                    <CheckCircle2 className="w-4 h-4 text-[#CBD5E1]" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-extrabold text-[#F8FAFC] truncate">
+                      Status Crane / Bodi
+                    </p>
+                    <p className="text-[10px] text-[#94A3B8]">
+                      Konfigurasi Unit Standar
+                    </p>
+                  </div>
+                </div>
+                <span className="px-2 py-0.5 rounded-lg border border-slate-400/35 bg-white/[0.06] text-[10px] font-extrabold text-[#CBD5E1] shrink-0">
+                  Non-Crane
+                </span>
+              </div>
+
+              <div className="relative z-10 neu-inset p-2.5 space-y-1 text-[11px] text-[#CBD5E1]">
+                <p className="font-bold text-[#F8FAFC]">
+                  Non-Crane (Standar)
+                </p>
+                <p className="text-[10px] text-[#94A3B8] leading-snug">
+                  Unit ini tidak dilengkapi boom crane hidrolik. Fokus pemeriksaan harian pada oli mesin, oli gardan, dan kondisi ban.
+                </p>
+              </div>
             </div>
           )}
         </div>
