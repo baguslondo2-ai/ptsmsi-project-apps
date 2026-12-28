@@ -10,12 +10,9 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
+      const validCaches = new Set([CACHE_NAME, SUPABASE_CACHE_NAME]);
       const keys = await caches.keys();
-      await Promise.all(
-        keys
-          .filter((k) => k !== CACHE_NAME && k !== SUPABASE_CACHE_NAME)
-          .map((k) => caches.delete(k))
-      );
+      await Promise.all(keys.filter((k) => !validCaches.has(k)).map((k) => caches.delete(k)));
       await self.clients.claim();
     })()
   );
@@ -90,38 +87,20 @@ self.addEventListener('notificationclick', (event) => {
 function isSupabaseApiRequest(url) {
   const host = url.hostname.toLowerCase();
   if (host.includes('supabase.co') || host.includes('supabase.in')) return true;
-  if (
+  return (
     url.pathname.startsWith('/rest/v1') ||
     url.pathname.startsWith('/auth/v1') ||
     url.pathname.startsWith('/storage/v1') ||
     url.pathname.startsWith('/functions/v1')
-  ) {
-    return true;
-  }
-  return false;
+  );
 }
 
-function isNetworkOnlyDevOrApi(url) {
+function isBypassedRequest(url) {
   const host = url.hostname.toLowerCase();
   if (host.includes('googleapis.com') && !host.includes('fonts.googleapis.com')) return true;
   if (url.pathname.startsWith('/api/')) return true;
   if (url.pathname.startsWith('/@') || url.pathname.startsWith('/node_modules/')) return true;
   return false;
-}
-
-async function networkFirstSupabase(request) {
-  const cache = await caches.open(SUPABASE_CACHE_NAME);
-  try {
-    const freshResponse = await fetch(request, { cache: 'no-store' });
-    if (freshResponse && freshResponse.ok) {
-      cache.put(request, freshResponse.clone()).catch(() => {});
-    }
-    return freshResponse;
-  } catch (err) {
-    const cached = await cache.match(request);
-    if (cached) return cached;
-    throw err;
-  }
 }
 
 self.addEventListener('fetch', (event) => {
@@ -131,19 +110,41 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Strategi NetworkFirst untuk seluruh permintaan GET API Supabase agar PWA selalu menyajikan data terbaru
+  // Strategi NetworkFirst eksplisit untuk seluruh request API Supabase (cache: 'no-store')
   if (isSupabaseApiRequest(url)) {
-    event.respondWith(networkFirstSupabase(request));
+    event.respondWith(
+      (async () => {
+        try {
+          const freshResponse = await fetch(request, { cache: 'no-store' });
+          if (freshResponse && freshResponse.ok) {
+            const cache = await caches.open(SUPABASE_CACHE_NAME);
+            cache.put(request, freshResponse.clone()).catch(() => {});
+          }
+          return freshResponse;
+        } catch {
+          const cached = await caches.match(request, { cacheName: SUPABASE_CACHE_NAME });
+          if (cached) return cached;
+          return new Response(
+            JSON.stringify({ error: 'Offline: gagal terhubung ke Supabase.' }),
+            {
+              status: 503,
+              statusText: 'Service Unavailable',
+              headers: { 'Content-Type': 'application/json' },
+            }
+          );
+        }
+      })()
+    );
     return;
   }
 
-  // Endpoint internal /api/* & Google API selalu langsung ke jaringan tanpa cache statis
-  if (isNetworkOnlyDevOrApi(url)) {
+  // Jangan simpan endpoint /api/* atau dev modules ke cache
+  if (isBypassedRequest(url)) {
     event.respondWith(fetch(request, { cache: 'no-store' }));
     return;
   }
 
-  // Strategi NetworkFirst untuk seluruh HTML, JS, CSS, dan aset aplikasi
+  // Strategi Network-First (no-store) untuk seluruh HTML, JS, CSS, dan aset aplikasi
   if (url.origin === self.location.origin) {
     event.respondWith(
       (async () => {

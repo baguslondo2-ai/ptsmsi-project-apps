@@ -114,6 +114,7 @@ export async function loadCloudDoc<T>(key: CloudDocKey, createDefault: () => T):
   }
 
   const rowId = getStorageKey(key);
+  let queryFailed = false;
   try {
     const { data, error } = await supabase
       .from('rbac_settings')
@@ -132,35 +133,37 @@ export async function loadCloudDoc<T>(key: CloudDocKey, createDefault: () => T):
         if (changed) void saveCloudDoc(key, cleaned);
         return structuredClone(cleaned);
       }
-      const emptyDefault = createDefault();
-      memoryCache.set(key, emptyDefault);
-      return structuredClone(emptyDefault);
+      memoryCache.delete(key);
+      return structuredClone(createDefault());
     }
+    queryFailed = true;
   } catch {
-    // Lanjut ke fallback audit_logs jika koneksi gagal
+    queryFailed = true;
   }
 
-  // Fallback hanya saat query rbac_settings gagal: baca snapshot terbaru dari audit_logs
+  // Fallback: baca snapshot terbaru dari audit_logs
   try {
-    const { data: logs } = await supabase
+    const { data: logs, error: logsErr } = await supabase
       .from('audit_logs')
       .select('detail, waktu')
       .eq('entitas_id', rowId)
       .order('waktu', { ascending: false })
       .limit(1);
 
-    if (logs && logs.length > 0 && logs[0]?.detail) {
+    if (!logsErr && logs && logs.length > 0 && logs[0]?.detail) {
       const parsed = JSON.parse(String(logs[0].detail)) as T;
-      const { cleaned } = sanitizeLegacyDummyDoc(key, parsed);
+      const { cleaned, changed } = sanitizeLegacyDummyDoc(key, parsed);
       memoryCache.set(key, cleaned);
+      if (changed) void saveCloudDoc(key, cleaned);
       return structuredClone(cleaned);
     }
   } catch {
-    // Gunakan default kosong
+    queryFailed = true;
   }
 
-  if (memoryCache.has(key)) {
-    const { cleaned } = sanitizeLegacyDummyDoc(key, memoryCache.get(key) as T);
+  if (queryFailed && memoryCache.has(key)) {
+    const { cleaned, changed } = sanitizeLegacyDummyDoc(key, memoryCache.get(key) as T);
+    if (changed) memoryCache.set(key, cleaned);
     return structuredClone(cleaned);
   }
 

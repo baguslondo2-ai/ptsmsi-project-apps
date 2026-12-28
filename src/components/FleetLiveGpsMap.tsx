@@ -147,7 +147,7 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
         const next = new Map(prev);
         for (const row of rows) {
           const rowId = String(row.id || '');
-          const rowKode = String(row.kode_unit || '');
+          const rowKode = String(row.kode_unit || row.code_unit || '');
           if (!rowId && !rowKode) continue;
 
           const latRaw =

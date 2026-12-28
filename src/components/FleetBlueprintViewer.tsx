@@ -58,20 +58,46 @@ interface FleetBlueprintViewerProps {
 }
 
 function resolveBlueprintVariant(health: FleetUnitHealth): BlueprintVariant {
-  if (health.hasCrane || /crane/i.test(health.unit.nama_unit)) {
-    return 'truk_crane';
-  }
   const kode = String(health.unit.kode_unit || '').trim().toUpperCase();
-  if (kode === 'PKP-03' || /gran\s*max/i.test(health.unit.nama_unit)) {
+  const nama = String(health.unit.nama_unit || '');
+  const cat = health.unit.kategori_armada;
+
+  // 1. Daihatsu Gran Max (PKP-03) — cek SEBELUM Pick Up agar tidak salah rute
+  if (kode === 'PKP-03' || /gran\s*max|granmax|blind\s*van|mini\s*van/i.test(nama)) {
     return 'granmax';
   }
-  const cat = health.unit.kategori_armada;
-  if (cat === 'Truk') return 'truk_standar';
-  if (cat === 'Pick Up' || /pick\s*up|l300|carry/i.test(health.unit.nama_unit)) {
+  // 2. 4 Truk Crane (TRK-01 s.d. TRK-04) & unit truk/crane
+  if (
+    health.hasCrane ||
+    /^TRK-/i.test(kode) ||
+    cat === 'Truk' ||
+    /crane|aerial|bucket\s*lift|truk|truck|hino|canter|dutro|dyna/i.test(nama)
+  ) {
+    return 'truk_crane';
+  }
+  // 3. 2 Pick Up Mitsubishi L300 / Carry (PKP-01, PKP-02)
+  if (
+    kode === 'PKP-01' ||
+    kode === 'PKP-02' ||
+    /^PKP-/i.test(kode) ||
+    cat === 'Pick Up' ||
+    /pick\s*up|l300|colt|carry/i.test(nama)
+  ) {
     return 'pickup';
   }
-  if (cat === 'Innova B' || cat === 'Innova G') return 'mpv';
-  if (cat === 'Yaris' || /yaris/i.test(health.unit.nama_unit)) return 'yaris';
+  // 4. Toyota Innova G (INV-G1) & Toyota Innova B (INV-B1)
+  if (
+    /^INV-/i.test(kode) ||
+    cat === 'Innova B' ||
+    cat === 'Innova G' ||
+    /innova/i.test(nama)
+  ) {
+    return 'mpv';
+  }
+  // 5. Toyota Yaris 1 (YRS-01)
+  if (/^YRS-/i.test(kode) || cat === 'Yaris' || /yaris/i.test(nama)) {
+    return 'yaris';
+  }
   return 'hatchback';
 }
 
@@ -85,20 +111,20 @@ const VARIANT_META: Record<BlueprintVariant, { label: string; spec: string }> = 
     spec: 'Profil Samping · Kabin, Sasis, Bak Muatan & Roda Ganda',
   },
   pickup: {
-    label: 'Blueprint CAD · Pick Up Bak Terbuka (Colt L300 / Carry)',
-    spec: 'Kabin Depan Rata, Pengait Terpal 7 Titik, Gardan RWD & Bak Kargo ± 1.750 kg',
+    label: 'Blueprint CAD · Mitsubishi Colt L300 Pick Up',
+    spec: '5.470 × 1.655 × 1.910 mm · Bak Terbuka, Pengait Terpal & Beban Maks ± 1.750 kg',
   },
   granmax: {
     label: 'Blueprint CAD · Daihatsu Gran Max Mini Van / Kargo',
-    spec: 'Moncong Semi-Bonnet, Pintu Geser Sliding Door, Kargo Luas & Beban Maks ± 1.445 kg',
+    spec: '4.395 × 1.465 × 1.915 mm · Semi-Bonnet, Sliding Door & Beban Maks ± 1.445 kg',
   },
   mpv: {
-    label: 'Blueprint CAD · MPV Toyota Innova / Venturer',
-    spec: 'Profil Samping · Lampu Proyektor, Gril Trapesium, Roof Rail & Pelek Palang RWD',
+    label: 'Blueprint CAD · Toyota Innova MPV',
+    spec: '4.830 × 1.830 × 1.795 mm · Lampu Proyektor, Roof Rail & Pelek Palang RWD',
   },
   yaris: {
-    label: 'Blueprint CAD · Hatchback Toyota Yaris',
-    spec: 'Profil Samping · Lampu Menyipit, Gril Lebar, Shark Fin, Spoiler & Pelek Palang FWD',
+    label: 'Blueprint CAD · Toyota Yaris Hatchback',
+    spec: '4.200 × 1.695 × 1.500 mm · Lampu Menyipit, Shark Fin, Spoiler & Pelek Palang FWD',
   },
   hatchback: {
     label: 'Blueprint City Car / LCGC',
@@ -291,7 +317,7 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
     isPickupBlueprint ||
     isGranmaxBlueprint;
   const showSpecsPanel = isCadBlueprint || showSpecsAlways;
-  const showNonCraneCard = showSpecsAlways && !health.hasCrane;
+  const showNonCraneCard = showSpecsAlways && !health.hasCrane && !isCraneBlueprint;
   const vbWidth = isCadBlueprint ? 920 : 760;
   const vbHeight = isCraneBlueprint
     ? 496
@@ -808,7 +834,7 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
             </div>
 
             {/* Stabilisator / Kondisi Crane */}
-            {health.hasCrane && (
+            {(health.hasCrane || isCraneBlueprint) && (
               <div className="p-2 rounded-xl bg-white/[0.04] border border-slate-400/15 flex items-center justify-between gap-2">
                 <span className="text-[10px] text-[#94A3B8]">
                   Stabilisator (Outrigger)
@@ -1677,8 +1703,8 @@ export const FleetBlueprintViewer: React.FC<FleetBlueprintViewerProps> = ({
             </div>
           ))}
 
-          {/* Card 4: Kondisi Crane / Hidrolik (only for Truk Crane units) */}
-          {health.hasCrane && (
+          {/* Card 4: Kondisi Crane / Hidrolik (untuk unit Truk Crane) */}
+          {(health.hasCrane || isCraneBlueprint) && (
             <div className="dark-metallic-card p-4 space-y-2.5 flex flex-col">
               <div className="relative z-10 flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0">

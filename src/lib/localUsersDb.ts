@@ -121,6 +121,8 @@ function parseSpaTokenUserId(token?: string): string | null {
 
 function createFallbackOperationalData(users: UserProfile[], rbac: Record<UserRole, ModuleId[]>): AppDataset {
   const now = new Date().toISOString();
+  const currentMonth = new Date().getMonth() + 1;
+  const currentYear = new Date().getFullYear();
 
   return {
     rekening: [],

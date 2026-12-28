@@ -56,10 +56,7 @@ function getOrCreateSupabaseSingleton(): SupabaseClient | null {
       },
       global: {
         fetch: (input, init) => {
-          const method = (
-            init?.method ||
-            (input instanceof Request ? input.method : 'GET')
-          ).toUpperCase();
+          const method = (init?.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
           if (method === 'GET' || method === 'HEAD') {
             return fetch(input, { ...init, cache: 'no-store' });
           }

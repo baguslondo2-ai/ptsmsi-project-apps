@@ -257,8 +257,10 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
     }
     setSaving(true);
     try {
+      const cleanKode = formKode.trim().toUpperCase();
       const payload = {
-        kode_unit: formKode.trim(),
+        kode_unit: cleanKode,
+        code_unit: cleanKode,
         nama_unit: formNama.trim(),
         kategori_armada: formKategori,
         punya_crane: formPunyaCrane,

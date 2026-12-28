@@ -893,7 +893,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
         : undefined;
     return {
       id: String(a.id),
-      kode_unit: String(a.kode_unit || ''),
+      kode_unit: String(a.kode_unit || a.code_unit || ''),
       nama_unit: String(a.nama_unit || a.nama_kendaraan || ''),
       jenis: (a.jenis as Armada['jenis']) || 'Kendaraan Operasional',
       kategori_armada: a.kategori_armada ? (String(a.kategori_armada) as FleetCategory) : undefined,
@@ -1351,7 +1351,8 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     if (meta.kode_unit) metaByKey.set(meta.kode_unit, meta);
   }
   const finalArmadaList: Armada[] = armadaList.map((dbUnit) => {
-    const base = metaByKey.get(dbUnit.id) || (dbUnit.kode_unit ? metaByKey.get(dbUnit.kode_unit) : undefined);
+    const base =
+      metaByKey.get(dbUnit.id) || (dbUnit.kode_unit ? metaByKey.get(dbUnit.kode_unit) : undefined);
     if (!base) return dbUnit;
     const baseTs = base.last_gps_update ? Date.parse(base.last_gps_update) || 0 : 0;
     const dbTs = dbUnit.last_gps_update ? Date.parse(dbUnit.last_gps_update) || 0 : 0;
@@ -1392,8 +1393,9 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     if (!id || mergedLogPemakaianMap.has(id)) continue;
     const rawStatus = String(row.status || 'Sedang Dipakai');
     const status: LogPemakaianStatus = rawStatus === 'Selesai' ? 'Selesai' : 'Sedang Dipakai';
+    const rowKode = String(row.kode_unit || row.code_unit || '');
     const armadaMatch = finalArmadaList.find(
-      (u) => u.id === String(row.armada_id || '') || u.kode_unit === String(row.kode_unit || '')
+      (u) => u.id === String(row.armada_id || '') || (rowKode !== '' && u.kode_unit === rowKode)
     );
     mergedLogPemakaianMap.set(id, {
       id,
@@ -1403,7 +1405,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
       driver_id: String(row.driver_id || ''),
       driver_nama: String(row.driver_nama || 'Driver PT SMSI'),
       armada_id: String(row.armada_id || armadaMatch?.id || ''),
-      kode_unit: String(row.kode_unit || armadaMatch?.kode_unit || '-'),
+      kode_unit: String(rowKode || armadaMatch?.kode_unit || '-'),
       nama_armada: String(row.nama_armada || armadaMatch?.nama_unit || 'Unit Armada'),
       plat_nomor: String(row.plat_nomor || armadaMatch?.plat_nomor || '-'),
       status,
@@ -2683,7 +2685,7 @@ export async function handleSupabaseRequest<T>(
     if (!canManageArmadaRole(currentUser.role, currentUser.peran_hari_ini, currentUser.jabatan)) {
       throw new Error('Akses ditolak. Hanya Admin Aplikasi dan Direktur Teknik yang dapat menambah armada.');
     }
-    const kode = String(body.kode_unit || '').trim().toUpperCase();
+    const kode = String(body.kode_unit || body.code_unit || '').trim().toUpperCase();
     const nama = String(body.nama_unit || body.nama_kendaraan || '').trim();
     const rawKategori = String(body.kategori_armada || body.jenis || 'Truk').trim();
     const validCategories: FleetCategory[] = ['Truk', 'Pick Up', 'LCGC', 'Innova B', 'Innova G', 'Yaris'];
@@ -2708,6 +2710,7 @@ export async function handleSupabaseRequest<T>(
       savedRecord = await safeInsertRow(['armada'], {
         id: newId,
         kode_unit: kode,
+        code_unit: kode,
         nama_unit: nama,
         nama_kendaraan: nama,
         jenis,
@@ -2735,7 +2738,7 @@ export async function handleSupabaseRequest<T>(
     const finalId = String(savedRecord.id || newId);
     const newArmada: Armada = {
       id: finalId,
-      kode_unit: String(savedRecord.kode_unit || kode),
+      kode_unit: String(savedRecord.kode_unit || savedRecord.code_unit || kode),
       nama_unit: String(savedRecord.nama_unit || savedRecord.nama_kendaraan || nama),
       jenis: (savedRecord.jenis as Armada['jenis']) || jenis,
       kategori_armada: savedRecord.kategori_armada
@@ -2794,7 +2797,11 @@ export async function handleSupabaseRequest<T>(
           : undefined;
 
     const updates: Record<string, unknown> = {};
-    if (body.kode_unit !== undefined) updates.kode_unit = String(body.kode_unit).trim().toUpperCase();
+    if (body.kode_unit !== undefined || body.code_unit !== undefined) {
+      const nextKode = String(body.kode_unit ?? body.code_unit ?? '').trim().toUpperCase();
+      updates.kode_unit = nextKode;
+      updates.code_unit = nextKode;
+    }
     if (body.nama_unit !== undefined) {
       updates.nama_unit = String(body.nama_unit).trim();
       updates.nama_kendaraan = String(body.nama_unit).trim();
@@ -2813,24 +2820,33 @@ export async function handleSupabaseRequest<T>(
     if (body.kondisi !== undefined) updates.kondisi = body.kondisi;
     if (body.foto_url !== undefined) updates.foto_url = body.foto_url ? String(body.foto_url).trim() : null;
 
-    const { data: allDbArmada, error: lookupErr } = await sb.from('armada').select('*');
-    if (lookupErr) {
-      throw new Error(`Gagal membaca tabel armada Supabase: ${lookupErr.message}`);
+    let dbUnit: Record<string, unknown> | null = null;
+    const directRes = await sb.from('armada').select('*').eq('id', armadaId).maybeSingle();
+    if (!directRes.error && directRes.data) {
+      dbUnit = directRes.data as Record<string, unknown>;
+    } else {
+      const { data: allDbArmada, error: lookupErr } = await sb.from('armada').select('*');
+      if (lookupErr) {
+        throw new Error(`Gagal membaca tabel armada Supabase: ${lookupErr.message}`);
+      }
+      dbUnit =
+        ((allDbArmada || []) as Record<string, unknown>[]).find(
+          (r) =>
+            String(r.id || '') === armadaId ||
+            String(r.kode_unit || r.code_unit || '') === armadaId
+        ) || null;
     }
-    const dbUnit = (allDbArmada || []).find(
-      (r) => String(r.id || '') === armadaId || String(r.kode_unit || '') === armadaId
-    );
     if (!dbUnit?.id) {
       throw new Error('Unit armada tidak ditemukan di tabel public.armada Supabase.');
     }
 
     const dbRowId = String(dbUnit.id);
-    const oldKode = String(dbUnit.kode_unit || armadaId);
+    const oldKode = String(dbUnit.kode_unit || dbUnit.code_unit || armadaId);
     const updatedDbRow = await safeUpdateRow(['armada'], 'id', dbRowId, updates);
 
     const updatedArmada: Armada = {
       id: String(updatedDbRow.id || dbRowId),
-      kode_unit: String(updatedDbRow.kode_unit || updates.kode_unit || oldKode),
+      kode_unit: String(updatedDbRow.kode_unit || updatedDbRow.code_unit || updates.kode_unit || oldKode),
       nama_unit: String(updatedDbRow.nama_unit || updatedDbRow.nama_kendaraan || updates.nama_unit || ''),
       jenis: (updatedDbRow.jenis as Armada['jenis']) || (updates.jenis as Armada['jenis']) || 'Kendaraan Operasional',
       kategori_armada: updatedDbRow.kategori_armada
@@ -2874,17 +2890,24 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Akses ditolak. Hanya Admin Aplikasi dan Direktur Teknik yang dapat menghapus armada.');
     }
     const armadaId = decodeURIComponent(url.replace('/api/armada/', ''));
-    const { data: allDbArmada, error: lookupErr } = await sb
-      .from('armada')
-      .select('id,kode_unit,nama_unit');
-    if (lookupErr) {
-      throw new Error(`Gagal memeriksa tabel armada Supabase: ${lookupErr.message}`);
+    let dbUnit: Record<string, unknown> | null = null;
+    const directRes = await sb.from('armada').select('*').eq('id', armadaId).maybeSingle();
+    if (!directRes.error && directRes.data) {
+      dbUnit = directRes.data as Record<string, unknown>;
+    } else {
+      const { data: allDbArmada, error: lookupErr } = await sb.from('armada').select('*');
+      if (lookupErr) {
+        throw new Error(`Gagal memeriksa tabel armada Supabase: ${lookupErr.message}`);
+      }
+      dbUnit =
+        ((allDbArmada || []) as Record<string, unknown>[]).find(
+          (r) =>
+            String(r.id || '') === armadaId ||
+            String(r.kode_unit || r.code_unit || '') === armadaId
+        ) || null;
     }
-    const dbUnit = (allDbArmada || []).find(
-      (r) => String(r.id || '') === armadaId || String(r.kode_unit || '') === armadaId
-    );
     const targetDbId = dbUnit?.id ? String(dbUnit.id) : armadaId;
-    const targetKode = dbUnit?.kode_unit ? String(dbUnit.kode_unit) : armadaId;
+    const targetKode = String(dbUnit?.kode_unit || dbUnit?.code_unit || armadaId);
 
     let { error: delErr } = await sb.from('armada').delete().eq('id', targetDbId);
     if (delErr?.code === '23503') {
@@ -2919,7 +2942,7 @@ export async function handleSupabaseRequest<T>(
 
   if (url === '/api/servis-armada' && method === 'POST') {
     const armadaId = String(body.armada_id || '').trim();
-    const kodeUnitParam = String(body.kode_unit || '').trim();
+    const kodeUnitParam = String(body.kode_unit || body.code_unit || '').trim();
     const jenisServis = String(body.jenis_servis || '').trim();
     const bengkel = String(body.bengkel_vendor || '').trim();
     const numBiaya = Number(body.biaya || 0);
@@ -2942,12 +2965,14 @@ export async function handleSupabaseRequest<T>(
       throw new Error(`Gagal memuat data armada Supabase: ${armadaLookupErr.message}`);
     }
     const dbRows = (allDbArmada || []) as Record<string, unknown>[];
-    const dbUnit = dbRows.find(
-      (u) =>
+    const dbUnit = dbRows.find((u) => {
+      const uKode = String(u.kode_unit || u.code_unit || '');
+      return (
         (armadaId && String(u.id || '') === armadaId) ||
-        (kodeUnitParam && String(u.kode_unit || '') === kodeUnitParam) ||
-        (metaUnit?.kode_unit && String(u.kode_unit || '') === metaUnit.kode_unit)
-    );
+        (kodeUnitParam && uKode === kodeUnitParam) ||
+        (metaUnit?.kode_unit && uKode === metaUnit.kode_unit)
+      );
+    });
 
     if (!dbUnit) {
       throw new Error('Unit armada tidak ditemukan di tabel public.armada Supabase.');
@@ -5504,12 +5529,14 @@ export async function handleSupabaseRequest<T>(
       throw new Error(`Gagal membaca data armada Supabase: ${armadaErr.message}`);
     }
     const dbUnit = (allDbArmada || []).find(
-      (r) => String(r.id || '') === unitIdOrCode || String(r.kode_unit || '') === unitIdOrCode
+      (r) =>
+        String(r.id || '') === unitIdOrCode ||
+        String(r.kode_unit || r.code_unit || '') === unitIdOrCode
     );
     if (!dbUnit?.id) throw new Error('Unit armada tidak ditemukan di Supabase.');
 
     const dbId = String(dbUnit.id);
-    const dbKode = String(dbUnit.kode_unit || '');
+    const dbKode = String(dbUnit.kode_unit || dbUnit.code_unit || '');
     const dbNama = String(dbUnit.nama_unit || dbUnit.nama_kendaraan || 'Unit Armada');
     const dbPlat = String(dbUnit.plat_nomor || '-');
     const punyaCrane = Boolean(dbUnit.punya_crane) || /crane/i.test(dbNama);
@@ -5620,16 +5647,19 @@ export async function handleSupabaseRequest<T>(
     }
     const dbRows = (allDbArmada || []) as Record<string, unknown>[];
     const dbUnit = dbRows.find(
-      (r) => String(r.id || '') === armadaId || String(r.kode_unit || '') === armadaId
+      (r) =>
+        String(r.id || '') === armadaId ||
+        String(r.kode_unit || r.code_unit || '') === armadaId
     );
     if (!dbUnit) {
       throw new Error('Unit armada tidak ditemukan di tabel public.armada Supabase.');
     }
+    const dbKodeResolved = String(dbUnit.kode_unit || dbUnit.code_unit || '');
     const metaUnit = fleetMeta.find(
-      (u) => u.id === String(dbUnit.id) || u.kode_unit === String(dbUnit.kode_unit || '')
+      (u) => u.id === String(dbUnit.id) || (dbKodeResolved !== '' && u.kode_unit === dbKodeResolved)
     );
     const resolvedUnitId = String(dbUnit.id);
-    const resolvedKode = String(dbUnit.kode_unit || metaUnit?.kode_unit || '-').trim();
+    const resolvedKode = String(dbKodeResolved || metaUnit?.kode_unit || '-').trim();
     const resolvedNama = String(
       dbUnit.nama_unit || dbUnit.nama_kendaraan || metaUnit?.nama_unit || 'Unit Armada'
     ).trim();
@@ -5846,7 +5876,7 @@ export async function handleSupabaseRequest<T>(
   // UPDATE LIVE GPS TRACKING ARMADA OLEH DRIVER -> public.armada (postgres_changes real-time) + backup armada_meta
   if (url === '/api/driver/gps-update' && method === 'POST') {
     const armadaId = String(body.armada_id || currentUser.armada_aktif_id || '').trim();
-    const kodeUnitParam = String(body.kode_unit || '').trim();
+    const kodeUnitParam = String(body.kode_unit || body.code_unit || '').trim();
     if (!armadaId && !kodeUnitParam) {
       throw new Error('Armada aktif tidak ditemukan untuk update GPS.');
     }
@@ -5873,7 +5903,7 @@ export async function handleSupabaseRequest<T>(
     const fleetMeta = await loadCloudDoc<Armada[]>('armada_meta', () => []);
     const { data: allDbArmada, error: gpsLookupErr } = await sb
       .from('armada')
-      .select('id,kode_unit,nama_unit,lat,lng');
+      .select('*');
     if (gpsLookupErr) {
       throw new Error(`Gagal membaca data armada Supabase: ${gpsLookupErr.message}`);
     }
@@ -5881,14 +5911,14 @@ export async function handleSupabaseRequest<T>(
     const dbUnit = dbRows.find(
       (r) =>
         (armadaId && String(r.id || '') === armadaId) ||
-        (kodeUnitParam && String(r.kode_unit || '') === kodeUnitParam)
+        (kodeUnitParam && String(r.kode_unit || r.code_unit || '') === kodeUnitParam)
     );
     if (!dbUnit?.id) {
       throw new Error('Unit armada tidak ditemukan di tabel public.armada Supabase.');
     }
 
     const dbUnitId = String(dbUnit.id);
-    const dbKodeUnit = String(dbUnit.kode_unit || '');
+    const dbKodeUnit = String(dbUnit.kode_unit || dbUnit.code_unit || '');
     const metaUnit = fleetMeta.find(
       (u) => u.id === dbUnitId || (dbKodeUnit && u.kode_unit === dbKodeUnit)
     );
