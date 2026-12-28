@@ -27,6 +27,7 @@ import {
   SPLIT_MIN_PREP_MS,
   type SplitTransitionPhase,
 } from './components/PostLoginTransition';
+import { GlobalSupabaseSyncProvider, normalizeRolePermissions, useDataContext } from './context/DataContext';
 import { NotificationProvider } from './context/NotificationContext';
 import { ArmadaPerawatanModule } from './components/modules/ArmadaPerawatanModule';
 import { ArusKasModule } from './components/modules/ArusKasModule';
@@ -41,8 +42,6 @@ import { PengeluaranModule } from './components/modules/PengeluaranModule';
 import { PiutangModule } from './components/modules/PiutangModule';
 import { ProyekModule } from './components/modules/ProyekModule';
 import { TimAbsensiModule } from './components/modules/TimAbsensiModule';
-import { useSupabaseRealtimeSync } from './hooks/useSupabaseRealtimeSync';
-import { apiFetch } from './lib/api';
 import { buildFleetAlerts } from './utils/fleetMaintenance';
 import { showOsNotification } from './utils/pushNotifications';
 import {
@@ -78,42 +77,25 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'pengaturan_absensi', label: 'Pengaturan Absensi & Geofencing', shortLabel: 'Geofence', icon: MapPin },
 ];
 
-function normalizeRolePermissions(
-  raw?: Record<UserRole, ModuleId[]>
-): Record<UserRole, ModuleId[]> {
-  if (!raw) return DEFAULT_ROLE_PERMISSIONS;
-  const result = { ...DEFAULT_ROLE_PERMISSIONS };
-  for (const roleKey of Object.keys(raw) as UserRole[]) {
-    const list = Array.isArray(raw[roleKey]) ? raw[roleKey] : [];
-    const normalized = Array.from(
-      new Set(
-        list.map((mod) => {
-          const s = mod as string;
-          if (s === 'inventaris_fasilitas') return 'material' as ModuleId;
-          if (s === 'absensi_karyawan') return 'rotasi_mandor' as ModuleId;
-          if (s === 'armada') return 'driver_armada' as ModuleId;
-          if (s === 'makan_bbm') return 'payroll' as ModuleId;
-          if (s === 'laporan_laden') return 'proyek' as ModuleId;
-          return mod;
-        })
-      )
-    );
-    result[roleKey] = normalized;
-  }
-  return result;
-}
-
-export default function App() {
-  const [token, setToken] = useState<string | null>(null);
-  const [user, setUser] = useState<UserProfile | null>(null);
-  const [rolePermissions, setRolePermissions] = useState<Record<UserRole, ModuleId[]>>(
-    DEFAULT_ROLE_PERMISSIONS
-  );
+function AppContent() {
+  const {
+    token,
+    user,
+    rolePermissions,
+    data,
+    loadingData,
+    dataError,
+    isDataReady,
+    splitPhase,
+    setToken,
+    setUser,
+    setRolePermissions,
+    setData,
+    setIsDataReady,
+    setSplitPhase,
+    syncAllModules,
+  } = useDataContext();
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
-  const [data, setData] = useState<AppDataset | null>(null);
-  const [loadingData, setLoadingData] = useState(false);
-  const [dataError, setDataError] = useState<string | null>(null);
-  const lastSyncAtRef = useRef<number>(0);
 
   const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
@@ -126,8 +108,6 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
   }, []);
   const [splashFadingOut, setSplashFadingOut] = useState(false);
-  const [splitPhase, setSplitPhase] = useState<SplitTransitionPhase>('idle');
-  const [isDataReady, setIsDataReady] = useState(false);
   const prepStartedAtRef = useRef<number>(0);
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
@@ -246,25 +226,12 @@ export default function App() {
     }
   }, [user, allowedNavItems, activeModule]);
 
-  const fetchData = useCallback(async (authToken: string) => {
-    lastSyncAtRef.current = Date.now();
-    setLoadingData(true);
-    window.dispatchEvent(new CustomEvent('ptsmsi-sync-state', { detail: { loading: true } }));
-    setDataError(null);
-    try {
-      const dataset = await apiFetch<AppDataset>('/api/data', { token: authToken });
-      setData(dataset);
-      if (dataset.role_permissions) {
-        setRolePermissions(normalizeRolePermissions(dataset.role_permissions));
-      }
-    } catch (err) {
-      setDataError((err as Error).message);
-    } finally {
-      setLoadingData(false);
-      setIsDataReady(true);
-      window.dispatchEvent(new CustomEvent('ptsmsi-sync-state', { detail: { loading: false } }));
-    }
-  }, []);
+  const fetchData = useCallback(
+    async (authToken: string) => {
+      await syncAllModules(authToken);
+    },
+    [syncAllModules]
+  );
 
   const handleAuthenticated = useCallback(
     (
@@ -338,25 +305,6 @@ export default function App() {
       window.cancelAnimationFrame(raf2);
     };
   }, [splitPhase, isDataReady]);
-
-  useEffect(() => {
-    if (token && user) {
-      fetchData(token);
-    }
-  }, [token, user, fetchData]);
-
-  // Centralized Global Real-Time Sync Engine (postgres_changes 12 modul + focus/visibilitychange/online)
-  useSupabaseRealtimeSync({
-    token,
-    user,
-    fetchData,
-    lastSyncAtRef,
-    setUser,
-    setToken,
-    setData,
-    setIsDataReady,
-    setSplitPhase,
-  });
 
   // Notifikasi Push OS otomatis untuk 3 Direktur saat ada peringatan H-7 Oli/Ban atau Crane Perlu Servis/Kritis
   useEffect(() => {
@@ -754,5 +702,13 @@ export default function App() {
       </div>
     </BentoRevealContext.Provider>
     </NotificationProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <GlobalSupabaseSyncProvider>
+      <AppContent />
+    </GlobalSupabaseSyncProvider>
   );
 }

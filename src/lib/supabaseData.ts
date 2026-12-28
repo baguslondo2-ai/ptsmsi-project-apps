@@ -202,6 +202,438 @@ async function safeSelectOptionalTable(tableName: string): Promise<Record<string
   }
 }
 
+async function safeSelectMergedTables(
+  candidates: string[],
+  orderBy?: { column: string; ascending: boolean }
+): Promise<Record<string, unknown>[]> {
+  const sb = getSb();
+  const batches = await Promise.all(
+    candidates.map(async (tableName) => {
+      try {
+        let query = sb.from(tableName).select('*');
+        if (orderBy) {
+          query = query.order(orderBy.column, { ascending: orderBy.ascending });
+        }
+        let { data, error } = await query;
+        if (error && orderBy) {
+          const retry = await sb.from(tableName).select('*');
+          data = retry.data;
+          error = retry.error;
+        }
+        if (error || !Array.isArray(data)) return [] as Record<string, unknown>[];
+        return data as Record<string, unknown>[];
+      } catch {
+        return [] as Record<string, unknown>[];
+      }
+    })
+  );
+
+  const byId = new Map<string, Record<string, unknown>>();
+  const extras: Record<string, unknown>[] = [];
+  for (const rows of batches) {
+    for (const row of rows) {
+      const id = row.id !== undefined && row.id !== null ? String(row.id) : '';
+      if (!id) {
+        extras.push(row);
+        continue;
+      }
+      if (!byId.has(id)) {
+        byId.set(id, row);
+      }
+    }
+  }
+  return [...Array.from(byId.values()), ...extras];
+}
+
+function parseSubPekerjaanList(
+  raw: unknown,
+  fallbackNow: string,
+  proyekId: string
+): SubPekerjaan[] {
+  let list: unknown[] = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string' && raw.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      list = [];
+    }
+  }
+  return list
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((s, idx) => ({
+      id: String(s.id || `sub-${idx + 1}`),
+      proyek_id: String(s.proyek_id || proyekId),
+      nama_sub: String(s.nama_sub || s.nama || s.uraian || s.pekerjaan || `Sub-Pekerjaan ${idx + 1}`),
+      bobot_persen: Number(s.bobot_persen ?? s.bobot ?? 0) || 0,
+      anggaran_alokasi: Number(s.anggaran_alokasi ?? s.anggaran ?? 0) || 0,
+      dana_terpakai: Number(s.dana_terpakai ?? s.realisasi ?? 0) || 0,
+      progres_persen: Math.max(0, Math.min(100, Number(s.progres_persen ?? s.progres ?? 0) || 0)),
+      penanggung_jawab: String(s.penanggung_jawab || s.pic || s.mandor_nama || 'Mandor Lapangan'),
+      mandor_nama: s.mandor_nama ? String(s.mandor_nama) : undefined,
+      karyawan_list: Array.isArray(s.karyawan_list) ? s.karyawan_list.map(String) : undefined,
+      catatan_terakhir: s.catatan_terakhir ? String(s.catatan_terakhir) : undefined,
+      updated_at: String(s.updated_at || fallbackNow),
+      updated_by: s.updated_by ? String(s.updated_by) : undefined,
+    }));
+}
+
+function mapProyekTableRow(
+  row: Record<string, unknown>,
+  childSubs: SubPekerjaan[]
+): Proyek {
+  const nowIso = new Date().toISOString();
+  const createdAt = String(row.created_at || nowIso);
+  const updatedAt = String(row.updated_at || createdAt);
+
+  const rowId = String(row.id || newUuid());
+  const jsonSubs = parseSubPekerjaanList(row.sub_pekerjaan, updatedAt, rowId);
+  const daftarSubs = parseSubPekerjaanList(row.daftar_pekerjaan, updatedAt, rowId);
+  const resolvedSubs =
+    jsonSubs.length > 0
+      ? jsonSubs
+      : daftarSubs.length > 0
+        ? daftarSubs
+        : childSubs.length > 0
+          ? childSubs
+          : [];
+
+  const karyawanRaw = row.karyawan_ditugaskan;
+  let karyawanList: string[] | undefined;
+  if (Array.isArray(karyawanRaw)) {
+    karyawanList = karyawanRaw.map(String);
+  } else if (typeof karyawanRaw === 'string' && karyawanRaw.trim().startsWith('[')) {
+    try {
+      const parsed = JSON.parse(karyawanRaw);
+      if (Array.isArray(parsed)) karyawanList = parsed.map(String);
+    } catch {
+      karyawanList = undefined;
+    }
+  }
+
+  const mapped: Proyek = {
+    id: rowId,
+    kode_proyek: String(row.kode_proyek || row.kode || `PRJ-${String(row.id || '').slice(0, 6).toUpperCase()}`),
+    nama_proyek: String(row.nama_proyek || row.nama || 'Proyek PT SMSI'),
+    klien: String(row.klien || row.nama_klien || 'PT PLN (Persero)'),
+    sumber_klien: (row.sumber_klien as SumberKlien | undefined) || undefined,
+    skema_pembayaran: row.skema_pembayaran ? String(row.skema_pembayaran) : DEFAULT_SKEMA_PEMBAYARAN,
+    lokasi: String(row.lokasi || row.alamat || '-'),
+    nilai_kontrak: Number(row.nilai_kontrak ?? row.anggaran ?? row.nilai ?? 0) || 0,
+    estimasi_biaya_operasional:
+      row.estimasi_biaya_operasional !== undefined && row.estimasi_biaya_operasional !== null
+        ? Number(row.estimasi_biaya_operasional) || 0
+        : row.estimasi_biaya !== undefined && row.estimasi_biaya !== null
+          ? Number(row.estimasi_biaya) || 0
+          : undefined,
+    dana_terpakai: Number(row.dana_terpakai ?? row.realisasi ?? 0) || 0,
+    progres_total_persen:
+      row.progres_total_persen !== undefined && row.progres_total_persen !== null
+        ? Number(row.progres_total_persen) || 0
+        : row.progres !== undefined && row.progres !== null
+          ? Number(row.progres) || 0
+          : undefined,
+    tanggal_mulai: String(row.tanggal_mulai || createdAt.slice(0, 10)),
+    target_selesai: String(row.target_selesai || createdAt.slice(0, 10)),
+    status: (row.status ? String(row.status) : 'Menunggu Dirkeu') as Proyek['status'],
+    sub_pekerjaan: resolvedSubs,
+    catatan_dirtek: row.catatan_dirtek ? String(row.catatan_dirtek) : undefined,
+    approved_dirkeu_by: row.approved_dirkeu_by ? String(row.approved_dirkeu_by) : undefined,
+    approved_dirkeu_at: row.approved_dirkeu_at ? String(row.approved_dirkeu_at) : undefined,
+    catatan_dirkeu: row.catatan_dirkeu ? String(row.catatan_dirkeu) : undefined,
+    approved_dirut_by: row.approved_dirut_by ? String(row.approved_dirut_by) : undefined,
+    approved_dirut_at: row.approved_dirut_at ? String(row.approved_dirut_at) : undefined,
+    catatan_dirut: row.catatan_dirut ? String(row.catatan_dirut) : undefined,
+    mandor_ditugaskan: row.mandor_ditugaskan ? String(row.mandor_ditugaskan) : undefined,
+    karyawan_ditugaskan: karyawanList,
+    distributed_by: row.distributed_by ? String(row.distributed_by) : undefined,
+    distributed_at: row.distributed_at ? String(row.distributed_at) : undefined,
+    dana_estimasi_dicairkan: Boolean(row.dana_estimasi_dicairkan),
+    dana_estimasi_at: row.dana_estimasi_at ? String(row.dana_estimasi_at) : undefined,
+    dana_estimasi_ref_id: row.dana_estimasi_ref_id ? String(row.dana_estimasi_ref_id) : undefined,
+    dana_kontrak_masuk: Boolean(row.dana_kontrak_masuk),
+    dana_kontrak_at: row.dana_kontrak_at ? String(row.dana_kontrak_at) : undefined,
+    dana_kontrak_ref_id: row.dana_kontrak_ref_id ? String(row.dana_kontrak_ref_id) : undefined,
+    created_by: row.created_by ? String(row.created_by) : undefined,
+    created_at: createdAt,
+    updated_at: updatedAt,
+  };
+  if (mapped.progres_total_persen === undefined) {
+    mapped.progres_total_persen = calcProjectProgress(mapped);
+  }
+  return mapped;
+}
+
+async function loadAllProyekUnified(): Promise<Proyek[]> {
+  const [rawProyekRows, rawSubA, rawSubB, docList] = await Promise.all([
+    safeSelectOptionalTable('proyek'),
+    safeSelectOptionalTable('sub_pekerjaan'),
+    safeSelectOptionalTable('proyek_sub_pekerjaan'),
+    loadCloudDoc<Proyek[]>('proyek', createInitialProyekList),
+  ]);
+
+  const subsByProyekId = new Map<string, SubPekerjaan[]>();
+  for (const s of [...rawSubA, ...rawSubB]) {
+    const pid = String(s.proyek_id || '');
+    if (!pid) continue;
+    const arr = subsByProyekId.get(pid) || [];
+    arr.push(
+      ...parseSubPekerjaanList(
+        [s],
+        String(s.updated_at || s.created_at || new Date().toISOString()),
+        pid
+      )
+    );
+    subsByProyekId.set(pid, arr);
+  }
+
+  const byId = new Map<string, Proyek>();
+  const byKode = new Map<string, string>();
+
+  for (const row of rawProyekRows) {
+    const pid = String(row.id || '');
+    const mapped = mapProyekTableRow(row, subsByProyekId.get(pid) || []);
+    byId.set(mapped.id, mapped);
+    if (mapped.kode_proyek) byKode.set(mapped.kode_proyek.toUpperCase(), mapped.id);
+  }
+
+  for (const docItem of Array.isArray(docList) ? docList : []) {
+    const normalizedDoc: Proyek = {
+      ...docItem,
+      sub_pekerjaan: Array.isArray(docItem.sub_pekerjaan)
+        ? docItem.sub_pekerjaan
+        : parseSubPekerjaanList(
+            (docItem as unknown as Record<string, unknown>).daftar_pekerjaan,
+            docItem.updated_at || new Date().toISOString(),
+            docItem.id
+          ),
+    };
+    const matchKey =
+      byId.has(normalizedDoc.id)
+        ? normalizedDoc.id
+        : normalizedDoc.kode_proyek
+          ? byKode.get(normalizedDoc.kode_proyek.toUpperCase())
+          : undefined;
+
+    if (!matchKey) {
+      byId.set(normalizedDoc.id, normalizedDoc);
+      if (normalizedDoc.kode_proyek) {
+        byKode.set(normalizedDoc.kode_proyek.toUpperCase(), normalizedDoc.id);
+      }
+      continue;
+    }
+
+    const existing = byId.get(matchKey)!;
+    const docTs = Date.parse(normalizedDoc.updated_at || normalizedDoc.created_at || '') || 0;
+    const tblTs = Date.parse(existing.updated_at || existing.created_at || '') || 0;
+    const mergedSubs =
+      normalizedDoc.sub_pekerjaan.length >= existing.sub_pekerjaan.length
+        ? normalizedDoc.sub_pekerjaan
+        : existing.sub_pekerjaan;
+
+    byId.set(
+      matchKey,
+      docTs >= tblTs
+        ? { ...existing, ...normalizedDoc, id: existing.id, sub_pekerjaan: mergedSubs }
+        : { ...normalizedDoc, ...existing, id: existing.id, sub_pekerjaan: mergedSubs }
+    );
+  }
+
+  return Array.from(byId.values()).sort((a, b) => {
+    const tb = Date.parse(b.updated_at || b.created_at || '') || 0;
+    const ta = Date.parse(a.updated_at || a.created_at || '') || 0;
+    return tb - ta;
+  });
+}
+
+async function syncProyekToSupabaseTable(proyek: Proyek): Promise<void> {
+  try {
+    const sb = getSb();
+    const payload: Record<string, unknown> = {
+      id: proyek.id,
+      kode_proyek: proyek.kode_proyek,
+      nama_proyek: proyek.nama_proyek,
+      klien: proyek.klien,
+      sumber_klien: proyek.sumber_klien || null,
+      skema_pembayaran: proyek.skema_pembayaran || DEFAULT_SKEMA_PEMBAYARAN,
+      lokasi: proyek.lokasi,
+      nilai_kontrak: proyek.nilai_kontrak,
+      estimasi_biaya_operasional: proyek.estimasi_biaya_operasional ?? 0,
+      dana_terpakai: proyek.dana_terpakai ?? 0,
+      progres_total_persen: proyek.progres_total_persen ?? calcProjectProgress(proyek),
+      tanggal_mulai: proyek.tanggal_mulai,
+      target_selesai: proyek.target_selesai,
+      status: proyek.status,
+      sub_pekerjaan: Array.isArray(proyek.sub_pekerjaan) ? proyek.sub_pekerjaan : [],
+      daftar_pekerjaan: Array.isArray(proyek.sub_pekerjaan) ? proyek.sub_pekerjaan : [],
+      catatan_dirtek: proyek.catatan_dirtek || null,
+      approved_dirkeu_by: proyek.approved_dirkeu_by || null,
+      approved_dirkeu_at: proyek.approved_dirkeu_at || null,
+      catatan_dirkeu: proyek.catatan_dirkeu || null,
+      approved_dirut_by: proyek.approved_dirut_by || null,
+      approved_dirut_at: proyek.approved_dirut_at || null,
+      catatan_dirut: proyek.catatan_dirut || null,
+      mandor_ditugaskan: proyek.mandor_ditugaskan || null,
+      karyawan_ditugaskan: proyek.karyawan_ditugaskan || [],
+      distributed_by: proyek.distributed_by || null,
+      distributed_at: proyek.distributed_at || null,
+      dana_estimasi_dicairkan: Boolean(proyek.dana_estimasi_dicairkan),
+      dana_estimasi_at: proyek.dana_estimasi_at || null,
+      dana_estimasi_ref_id: proyek.dana_estimasi_ref_id || null,
+      dana_kontrak_masuk: Boolean(proyek.dana_kontrak_masuk),
+      dana_kontrak_at: proyek.dana_kontrak_at || null,
+      dana_kontrak_ref_id: proyek.dana_kontrak_ref_id || null,
+      created_at: proyek.created_at,
+      updated_at: proyek.updated_at,
+    };
+
+    const maxAttempts = Math.max(16, Object.keys(payload).length + 2);
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const { error } = await sb.from('proyek').upsert(payload, { onConflict: 'id' });
+      if (!error) return;
+      const missingCol = extractMissingColumn(error);
+      if (missingCol && missingCol in payload) {
+        delete payload[missingCol];
+        continue;
+      }
+      return;
+    }
+  } catch {
+    // Tetap aman jika skema tabel proyek belum dibuat / berbeda
+  }
+}
+
+async function saveProyekListSynced(list: Proyek[], touched?: Proyek): Promise<void> {
+  await saveCloudDoc('proyek', list);
+  if (touched) {
+    await syncProyekToSupabaseTable(touched);
+  }
+}
+
+function mapPengajuanTableRow(row: Record<string, unknown>): PengajuanAlat {
+  const nowIso = new Date().toISOString();
+  const qty = Math.max(1, Number(row.qty ?? row.jumlah ?? 1) || 1);
+  const hargaSatuan = Math.max(
+    0,
+    Number(row.estimasi_harga_satuan ?? row.harga_satuan ?? row.estimasi_harga ?? 0) || 0
+  );
+  const totalEstimasi = Number(row.total_estimasi ?? row.nominal ?? qty * hargaSatuan) || qty * hargaSatuan;
+  const rawId = String(row.id || newUuid());
+  return {
+    id: rawId,
+    tanggal: String(row.tanggal || String(row.created_at || nowIso).slice(0, 10)),
+    kode_pengajuan: String(row.kode_pengajuan || row.kode || `REQ-${rawId.slice(0, 6).toUpperCase()}`),
+    nama_alat: String(row.nama_alat || row.nama_item || row.judul || 'Item Pengajuan'),
+    kategori: String(row.kategori || 'Beli Alat'),
+    qty,
+    satuan: String(row.satuan || 'Unit'),
+    estimasi_harga_satuan: hargaSatuan,
+    total_estimasi: totalEstimasi,
+    proyek_terkait: String(row.proyek_terkait || row.lokasi_proyek || '-'),
+    prioritas: ((row.prioritas as PengajuanAlat['prioritas']) || 'Normal'),
+    keterangan: String(row.keterangan || row.catatan || ''),
+    status: ((row.status as PengajuanAlat['status']) || 'Menunggu Persetujuan'),
+    diajukan_oleh: String(row.diajukan_oleh || row.pemohon || 'Tim Operasional PT SMSI'),
+    disetujui_oleh: row.disetujui_oleh ? String(row.disetujui_oleh) : undefined,
+    catatan_keuangan: row.catatan_keuangan ? String(row.catatan_keuangan) : undefined,
+    rekening_id: row.rekening_id ? String(row.rekening_id) : undefined,
+    created_at: String(row.created_at || nowIso),
+    updated_at: String(row.updated_at || row.created_at || nowIso),
+  };
+}
+
+async function loadAllPengajuanUnified(): Promise<PengajuanAlat[]> {
+  const [rawPengajuan, rawPengajuanAlat, docList] = await Promise.all([
+    safeSelectOptionalTable('pengajuan'),
+    safeSelectOptionalTable('pengajuan_alat'),
+    loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat),
+  ]);
+
+  const byId = new Map<string, PengajuanAlat>();
+  const byKode = new Map<string, string>();
+
+  for (const row of [...rawPengajuan, ...rawPengajuanAlat]) {
+    const mapped = mapPengajuanTableRow(row);
+    byId.set(mapped.id, mapped);
+    if (mapped.kode_pengajuan) {
+      byKode.set(mapped.kode_pengajuan.toUpperCase(), mapped.id);
+    }
+  }
+
+  for (const docItem of Array.isArray(docList) ? docList : []) {
+    const matchKey =
+      byId.has(docItem.id)
+        ? docItem.id
+        : docItem.kode_pengajuan
+          ? byKode.get(docItem.kode_pengajuan.toUpperCase())
+          : undefined;
+    if (!matchKey) {
+      byId.set(docItem.id, docItem);
+      if (docItem.kode_pengajuan) {
+        byKode.set(docItem.kode_pengajuan.toUpperCase(), docItem.id);
+      }
+      continue;
+    }
+    const existing = byId.get(matchKey)!;
+    const docTs = Date.parse(docItem.updated_at || docItem.created_at || '') || 0;
+    const tblTs = Date.parse(existing.updated_at || existing.created_at || '') || 0;
+    byId.set(
+      matchKey,
+      docTs >= tblTs ? { ...existing, ...docItem, id: existing.id } : { ...docItem, ...existing, id: existing.id }
+    );
+  }
+
+  return Array.from(byId.values()).sort((a, b) => {
+    const tb = Date.parse(b.updated_at || b.created_at || '') || 0;
+    const ta = Date.parse(a.updated_at || a.created_at || '') || 0;
+    return tb - ta;
+  });
+}
+
+async function syncPengajuanToSupabaseTable(item: PengajuanAlat): Promise<void> {
+  try {
+    const sb = getSb();
+    const targetTable = await resolveTable(['pengajuan', 'pengajuan_alat']);
+    const payload: Record<string, unknown> = {
+      id: item.id,
+      tanggal: item.tanggal,
+      kode_pengajuan: item.kode_pengajuan,
+      nama_alat: item.nama_alat,
+      kategori: item.kategori,
+      qty: item.qty,
+      satuan: item.satuan,
+      estimasi_harga_satuan: item.estimasi_harga_satuan,
+      total_estimasi: item.total_estimasi,
+      nominal: item.total_estimasi,
+      proyek_terkait: item.proyek_terkait,
+      prioritas: item.prioritas,
+      keterangan: item.keterangan,
+      status: item.status,
+      diajukan_oleh: item.diajukan_oleh,
+      disetujui_oleh: item.disetujui_oleh || null,
+      catatan_keuangan: item.catatan_keuangan || null,
+      rekening_id: item.rekening_id || null,
+      created_at: item.created_at,
+      updated_at: item.updated_at,
+    };
+    const maxAttempts = Math.max(14, Object.keys(payload).length + 2);
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      const { error } = await sb.from(targetTable).upsert(payload, { onConflict: 'id' });
+      if (!error) return;
+      const missingCol = extractMissingColumn(error);
+      if (missingCol && missingCol in payload) {
+        delete payload[missingCol];
+        continue;
+      }
+      return;
+    }
+  } catch {
+    // Tetap aman jika skema tabel pengajuan berbeda atau dikelola via Cloud Doc
+  }
+}
+
 async function safeInsertRow(
   candidates: string[],
   payload: Record<string, unknown>
@@ -382,7 +814,6 @@ function rememberActiveUser(u: UserProfile, token?: string): void {
   if (token) sessionUserCache.set(token, u);
   if (typeof window !== 'undefined') {
     try {
-      // Hapus cache profil lama di sessionStorage agar profil selalu bersumber dari Supabase
       window.sessionStorage.removeItem('pt_smsi_active_profile');
     } catch {
       // Ignore sessionStorage errors
@@ -609,7 +1040,7 @@ async function insertAuditLog(
   detail?: string
 ): Promise<void> {
   try {
-    await safeInsertRow(['audit_logs'], {
+    await safeInsertRow(['audit_logs', 'audit_trail'], {
       id: newUuid(),
       waktu: new Date().toISOString(),
       user_id: toNullableUuid(actor.id),
@@ -791,15 +1222,15 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     safeSelectAll(['kategori_pengeluaran'], { column: 'nama', ascending: true }),
     safeSelectAll(['pengeluaran'], { column: 'created_at', ascending: false }),
     safeSelectAll(['karyawan'], { column: 'created_at', ascending: true }),
-    safeSelectAll(['makan_bbm'], { column: 'created_at', ascending: false }),
+    safeSelectMergedTables(['makan_bbm', 'klaim_makan_bbm'], { column: 'created_at', ascending: false }),
     safeSelectAll(['material', 'material_stok', 'material_jaringan'], { column: 'nama_material', ascending: true }),
     safeSelectAll(['material_transaksi'], { column: 'created_at', ascending: false }),
     safeSelectAll(['armada'], { column: 'created_at', ascending: true }),
     safeSelectAll(['servis_armada', 'perawatan_armada'], { column: 'created_at', ascending: false }),
-    safeSelectAll(['payroll'], { column: 'created_at', ascending: false }),
+    safeSelectMergedTables(['payroll', 'gaji_karyawan'], { column: 'created_at', ascending: false }),
     safeSelectAll(['piutang'], { column: 'created_at', ascending: false }),
-    safeSelectAll(['audit_logs'], { column: 'waktu', ascending: false }),
-    safeSelectAll(['pengaturan_absensi']),
+    safeSelectMergedTables(['audit_logs', 'audit_trail'], { column: 'waktu', ascending: false }),
+    safeSelectMergedTables(['pengaturan_absensi', 'lokasi_perusahaan']),
     safeSelectAll(['absensi', 'absensi_karyawan'], { column: 'created_at', ascending: false }),
     safeSelectAll(['kinerja_karyawan']),
     fetchOrderedProfiles(),
@@ -1087,10 +1518,12 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
         jam_masuk: String(absensiConfigRow.jam_masuk || '08:00'),
         toleransi_terlambat_menit: Number(absensiConfigRow.toleransi_terlambat_menit ?? 15),
         jam_pulang: String(absensiConfigRow.jam_pulang || '17:00'),
-        nama_lokasi: String(absensiConfigRow.nama_lokasi || 'Kantor Pusat PT SMSI'),
-        latitude: Number(absensiConfigRow.latitude ?? -6.178306),
-        longitude: Number(absensiConfigRow.longitude ?? 106.631889),
-        radius_meter: Number(absensiConfigRow.radius_meter ?? 150),
+        nama_lokasi: String(
+          absensiConfigRow.nama_lokasi || absensiConfigRow.nama || 'Kantor Pusat PT SMSI'
+        ),
+        latitude: Number(absensiConfigRow.latitude ?? absensiConfigRow.lat ?? -6.178306),
+        longitude: Number(absensiConfigRow.longitude ?? absensiConfigRow.lng ?? 106.631889),
+        radius_meter: Number(absensiConfigRow.radius_meter ?? absensiConfigRow.radius ?? 150),
         updated_at: String(absensiConfigRow.updated_at || new Date().toISOString()),
         updated_by: absensiConfigRow.updated_by ? String(absensiConfigRow.updated_by) : undefined,
       }
@@ -1201,8 +1634,8 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     storedLogPemakaian,
     storedNotifikasi,
   ] = await Promise.all([
-    loadCloudDoc<Proyek[]>('proyek', createInitialProyekList),
-    loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat),
+    loadAllProyekUnified(),
+    loadAllPengajuanUnified(),
     loadCloudDoc<InventarisFasilitas[]>('inventaris_fasilitas', createInitialInventarisFasilitas),
     loadCloudDoc<RotasiMandorState>('rotasi_mandor', createInitialRotasiMandor),
     loadCloudDoc<LaporanLaden[]>('laporan_laden', createInitialLaporanLaden),
@@ -1947,15 +2380,18 @@ export async function handleSupabaseRequest<T>(
     if (error?.code === '23503') {
       const nullableRefs: Array<{ table: string; column: string }> = [
         { table: 'audit_logs', column: 'user_id' },
+        { table: 'audit_trail', column: 'user_id' },
         { table: 'absensi', column: 'user_id' },
         { table: 'arus_kas', column: 'created_by' },
         { table: 'pengeluaran', column: 'created_by' },
         { table: 'pengeluaran', column: 'approved_by' },
         { table: 'makan_bbm', column: 'created_by' },
+        { table: 'klaim_makan_bbm', column: 'created_by' },
         { table: 'material_transaksi', column: 'created_by' },
         { table: 'servis_armada', column: 'created_by' },
         { table: 'perawatan_armada', column: 'created_by' },
         { table: 'payroll', column: 'created_by' },
+        { table: 'gaji_karyawan', column: 'created_by' },
         { table: 'piutang', column: 'created_by' },
       ];
       for (const ref of nullableRefs) {
@@ -2424,7 +2860,7 @@ export async function handleSupabaseRequest<T>(
       statusBayar = 'Dibayar';
     }
 
-    const saved = await safeInsertRow(['makan_bbm'], {
+    const saved = await safeInsertRow(['makan_bbm', 'klaim_makan_bbm'], {
       id,
       tanggal: cleanDate,
       karyawan_id: String(kar.id),
@@ -2459,8 +2895,9 @@ export async function handleSupabaseRequest<T>(
     const rekeningId = String(body.rekening_id || '');
     if (!rekeningId) throw new Error('Pilih rekening sumber dana terlebih dahulu.');
 
+    const mbTable = await resolveTable(['makan_bbm', 'klaim_makan_bbm']);
     const { data: mb, error: mbErr } = await sb
-      .from('makan_bbm')
+      .from(mbTable)
       .select('*')
       .eq('id', id)
       .single();
@@ -2509,7 +2946,7 @@ export async function handleSupabaseRequest<T>(
       created_at: nowIso,
     });
 
-    const updated = await safeUpdateRow(['makan_bbm'], 'id', id, {
+    const updated = await safeUpdateRow(['makan_bbm', 'klaim_makan_bbm'], 'id', id, {
       status_bayar: 'Dibayar',
       rekening_id: rekeningId,
     });
@@ -3089,7 +3526,7 @@ export async function handleSupabaseRequest<T>(
     if (!m || !y) throw new Error('Bulan dan tahun wajib diisi.');
     const [allKar, allPay] = await Promise.all([
       safeSelectAll(['karyawan']),
-      safeSelectAll(['payroll']),
+      safeSelectMergedTables(['payroll', 'gaji_karyawan']),
     ]);
     const created: Record<string, unknown>[] = [];
     for (const kar of allKar.filter((k) => k.status_aktif !== false)) {
@@ -3098,7 +3535,7 @@ export async function handleSupabaseRequest<T>(
       );
       if (!exists) {
         const gp = Number(kar.gaji_pokok || 0);
-        const saved = await safeInsertRow(['payroll'], {
+        const saved = await safeInsertRow(['payroll', 'gaji_karyawan'], {
           id: newUuid(),
           bulan: m,
           tahun: y,
@@ -3143,7 +3580,7 @@ export async function handleSupabaseRequest<T>(
     const pt = Number(body.potongan || 0);
     const total = Math.max(0, gp + lb + tj - pt);
 
-    const saved = await safeInsertRow(['payroll'], {
+    const saved = await safeInsertRow(['payroll', 'gaji_karyawan'], {
       id: newUuid(),
       bulan,
       tahun,
@@ -3177,7 +3614,8 @@ export async function handleSupabaseRequest<T>(
     const action = body.action as 'APPROVE' | 'PAY';
     const rekeningId = body.rekening_id ? String(body.rekening_id) : '';
 
-    const { data: pay, error: payErr } = await sb.from('payroll').select('*').eq('id', id).single();
+    const payrollTable = await resolveTable(['payroll', 'gaji_karyawan']);
+    const { data: pay, error: payErr } = await sb.from(payrollTable).select('*').eq('id', id).single();
     if (payErr || !pay) throw new Error('Data payroll tidak ditemukan.');
 
     const { data: kar } = await sb
@@ -3189,7 +3627,7 @@ export async function handleSupabaseRequest<T>(
     const totalBersih = Number(pay.total_bersih || 0);
 
     if (action === 'APPROVE') {
-      const updated = await safeUpdateRow(['payroll'], 'id', id, { status: 'Disetujui' });
+      const updated = await safeUpdateRow(['payroll', 'gaji_karyawan'], 'id', id, { status: 'Disetujui' });
       await insertAuditLog(
         currentUser,
         'APPROVE',
@@ -3233,7 +3671,7 @@ export async function handleSupabaseRequest<T>(
         paid_at: now,
         created_at: now,
       });
-      const updated = await safeUpdateRow(['payroll'], 'id', id, {
+      const updated = await safeUpdateRow(['payroll', 'gaji_karyawan'], 'id', id, {
         status: 'Dibayar',
         rekening_id: rekeningId,
         dibayar_at: now,
@@ -3262,8 +3700,8 @@ export async function handleSupabaseRequest<T>(
     const monthPrefix = `${y}-${String(m).padStart(2, '0')}`;
     const [allKar, allPay, allMakan] = await Promise.all([
       safeSelectAll(['karyawan']),
-      safeSelectAll(['payroll']),
-      safeSelectAll(['makan_bbm']),
+      safeSelectMergedTables(['payroll', 'gaji_karyawan']),
+      safeSelectMergedTables(['makan_bbm', 'klaim_makan_bbm']),
     ]);
 
     const karNameMap = new Map<string, string>();
@@ -3340,7 +3778,7 @@ export async function handleSupabaseRequest<T>(
           created_at: nowIso,
         });
       }
-      await safeUpdateRow(['payroll'], 'id', pid, {
+      await safeUpdateRow(['payroll', 'gaji_karyawan'], 'id', pid, {
         status: 'Dibayar',
         rekening_id: rekeningId,
         dibayar_at: nowIso,
@@ -3384,7 +3822,7 @@ export async function handleSupabaseRequest<T>(
           created_at: nowIso,
         });
       }
-      await safeUpdateRow(['makan_bbm'], 'id', mid, {
+      await safeUpdateRow(['makan_bbm', 'klaim_makan_bbm'], 'id', mid, {
         status_bayar: 'Dibayar',
         rekening_id: rekeningId,
       });
@@ -3531,16 +3969,16 @@ export async function handleSupabaseRequest<T>(
     const displayName = String(karRow?.nama || currentUser.nama_lengkap);
     const displayDivisi = String(karRow?.divisi || 'Operasional Jaringan');
 
-    const cfgRows = await safeSelectAll(['pengaturan_absensi']);
+    const cfgRows = await safeSelectMergedTables(['pengaturan_absensi', 'lokasi_perusahaan']);
     const cfg: PengaturanAbsensi = cfgRows[0]
       ? {
           jam_masuk: String(cfgRows[0].jam_masuk || '08:00'),
           toleransi_terlambat_menit: Number(cfgRows[0].toleransi_terlambat_menit ?? 15),
           jam_pulang: String(cfgRows[0].jam_pulang || '17:00'),
-          nama_lokasi: String(cfgRows[0].nama_lokasi || 'Kantor Pusat PT SMSI'),
-          latitude: Number(cfgRows[0].latitude ?? -6.178306),
-          longitude: Number(cfgRows[0].longitude ?? 106.631889),
-          radius_meter: Number(cfgRows[0].radius_meter ?? 150),
+          nama_lokasi: String(cfgRows[0].nama_lokasi || cfgRows[0].nama || 'Kantor Pusat PT SMSI'),
+          latitude: Number(cfgRows[0].latitude ?? cfgRows[0].lat ?? -6.178306),
+          longitude: Number(cfgRows[0].longitude ?? cfgRows[0].lng ?? 106.631889),
+          radius_meter: Number(cfgRows[0].radius_meter ?? cfgRows[0].radius ?? 150),
           updated_at: String(cfgRows[0].updated_at || new Date().toISOString()),
         }
       : DEFAULT_PENGATURAN_ABSENSI;
@@ -3751,16 +4189,16 @@ export async function handleSupabaseRequest<T>(
     const displayName = String(karRow?.nama || currentUser.nama_lengkap);
     const displayDivisi = String(karRow?.divisi || 'Operasional Jaringan');
 
-    const cfgRows = await safeSelectAll(['pengaturan_absensi']);
+    const cfgRows = await safeSelectMergedTables(['pengaturan_absensi', 'lokasi_perusahaan']);
     const cfg: PengaturanAbsensi = cfgRows[0]
       ? {
           jam_masuk: String(cfgRows[0].jam_masuk || '08:00'),
           toleransi_terlambat_menit: Number(cfgRows[0].toleransi_terlambat_menit ?? 15),
           jam_pulang: String(cfgRows[0].jam_pulang || '17:00'),
-          nama_lokasi: String(cfgRows[0].nama_lokasi || 'Kantor Pusat PT SMSI'),
-          latitude: Number(cfgRows[0].latitude ?? -6.178306),
-          longitude: Number(cfgRows[0].longitude ?? 106.631889),
-          radius_meter: Number(cfgRows[0].radius_meter ?? 150),
+          nama_lokasi: String(cfgRows[0].nama_lokasi || cfgRows[0].nama || 'Kantor Pusat PT SMSI'),
+          latitude: Number(cfgRows[0].latitude ?? cfgRows[0].lat ?? -6.178306),
+          longitude: Number(cfgRows[0].longitude ?? cfgRows[0].lng ?? 106.631889),
+          radius_meter: Number(cfgRows[0].radius_meter ?? cfgRows[0].radius ?? 150),
           updated_at: String(cfgRows[0].updated_at || new Date().toISOString()),
         }
       : DEFAULT_PENGATURAN_ABSENSI;
@@ -3902,7 +4340,7 @@ export async function handleSupabaseRequest<T>(
     }
 
     const saved = await safeUpsertRow(
-      ['pengaturan_absensi'],
+      ['pengaturan_absensi', 'lokasi_perusahaan'],
       {
         id: 'default',
         jam_masuk: jamMasuk,
@@ -4021,7 +4459,7 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Estimasi biaya operasional tidak valid.');
     }
 
-    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const list = await loadAllProyekUnified();
     const now = new Date().toISOString();
     const prefix = sumberKlien === 'PLN' ? 'PRY-PLN' : 'PRY-SWT';
     const nextCode = `${prefix}-${new Date().getFullYear()}-${String(list.length + 1).padStart(2, '0')}`;
@@ -4077,7 +4515,7 @@ export async function handleSupabaseRequest<T>(
     };
 
     list.unshift(newProyek);
-    await saveCloudDoc('proyek', list);
+    await saveProyekListSynced(list, newProyek);
 
     const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
     notifs.unshift({
@@ -4109,7 +4547,7 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Hanya Direktur Keuangan atau Admin Aplikasi yang berwenang memvalidasi estimasi biaya proyek.');
     }
     const proyekId = url.replace('/api/proyek/', '').replace('/approve-dirkeu', '');
-    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const list = await loadAllProyekUnified();
     const proyek = list.find((p) => p.id === proyekId);
     if (!proyek) throw new Error('Proyek tidak ditemukan.');
     if (proyek.status !== 'Menunggu Dirkeu' && proyek.status !== 'Perlu Revisi') {
@@ -4228,7 +4666,7 @@ export async function handleSupabaseRequest<T>(
     }
 
     proyek.updated_at = now;
-    await saveCloudDoc('proyek', list);
+    await saveProyekListSynced(list, proyek);
 
     const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
     notifs.unshift({
@@ -4268,7 +4706,7 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Hanya Direktur Utama atau Admin Aplikasi yang berwenang memberikan approval final proyek.');
     }
     const proyekId = url.replace('/api/proyek/', '').replace('/approve-dirut', '');
-    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const list = await loadAllProyekUnified();
     const proyek = list.find((p) => p.id === proyekId);
     if (!proyek) throw new Error('Proyek tidak ditemukan.');
 
@@ -4376,7 +4814,7 @@ export async function handleSupabaseRequest<T>(
     }
 
     proyek.updated_at = now;
-    await saveCloudDoc('proyek', list);
+    await saveProyekListSynced(list, proyek);
 
     const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
     notifs.unshift({
@@ -4416,7 +4854,7 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Hanya Direktur Teknik atau Admin Aplikasi yang dapat mengonfirmasi penyelesaian proyek 100% & mencairkan termin kontrak.');
     }
     const proyekId = url.replace('/api/proyek/', '').replace('/confirm-selesai', '');
-    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const list = await loadAllProyekUnified();
     const proyek = list.find((p) => p.id === proyekId);
     if (!proyek) throw new Error('Proyek tidak ditemukan.');
 
@@ -4476,7 +4914,7 @@ export async function handleSupabaseRequest<T>(
     proyek.dana_kontrak_at = now;
     proyek.dana_kontrak_ref_id = trx.id;
     proyek.updated_at = now;
-    await saveCloudDoc('proyek', list);
+    await saveProyekListSynced(list, proyek);
 
     const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
     notifs.unshift({
@@ -4508,7 +4946,7 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Hanya Direktur Teknik atau Admin Aplikasi yang dapat mengirim ulang revisi proyek.');
     }
     const proyekId = url.replace('/api/proyek/', '').replace('/resubmit', '');
-    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const list = await loadAllProyekUnified();
     const proyek = list.find((p) => p.id === proyekId);
     if (!proyek) throw new Error('Proyek tidak ditemukan.');
     if (proyek.status !== 'Perlu Revisi') {
@@ -4537,7 +4975,7 @@ export async function handleSupabaseRequest<T>(
     proyek.approved_dirut_by = undefined;
     proyek.approved_dirut_at = undefined;
     proyek.updated_at = now;
-    await saveCloudDoc('proyek', list);
+    await saveProyekListSynced(list, proyek);
 
     const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
     notifs.unshift({
@@ -4574,7 +5012,7 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Anda tidak memiliki kewenangan mendistribusikan pekerjaan proyek ke lapangan.');
     }
     const proyekId = url.replace('/api/proyek/', '').replace('/distribute', '');
-    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const list = await loadAllProyekUnified();
     const proyek = list.find((p) => p.id === proyekId);
     if (!proyek) throw new Error('Proyek tidak ditemukan.');
 
@@ -4640,7 +5078,7 @@ export async function handleSupabaseRequest<T>(
 
     proyek.progres_total_persen = calcProjectProgress(proyek);
     proyek.updated_at = now;
-    await saveCloudDoc('proyek', list);
+    await saveProyekListSynced(list, proyek);
 
     const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
     notifs.unshift({
@@ -4668,7 +5106,7 @@ export async function handleSupabaseRequest<T>(
 
   if (url.startsWith('/api/proyek/') && url.endsWith('/sub') && method === 'POST') {
     const proyekId = url.replace('/api/proyek/', '').replace('/sub', '');
-    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const list = await loadAllProyekUnified();
     const proyek = list.find((p) => p.id === proyekId);
     if (!proyek) throw new Error('Proyek tidak ditemukan.');
     const namaSub = String(body.nama_sub || '').trim();
@@ -4691,7 +5129,7 @@ export async function handleSupabaseRequest<T>(
     proyek.updated_at = now;
     proyek.dana_terpakai = proyek.sub_pekerjaan.reduce((s, x) => s + x.dana_terpakai, 0);
     proyek.progres_total_persen = calcProjectProgress(proyek);
-    await saveCloudDoc('proyek', list);
+    await saveProyekListSynced(list, proyek);
     return newSub as T;
   }
 
@@ -4699,7 +5137,7 @@ export async function handleSupabaseRequest<T>(
     const parts = url.replace('/api/proyek/', '').split('/sub/');
     const proyekId = parts[0];
     const subId = parts[1];
-    const list = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const list = await loadAllProyekUnified();
     const proyek = list.find((p) => p.id === proyekId);
     if (!proyek) throw new Error('Proyek tidak ditemukan.');
     const sub = proyek.sub_pekerjaan.find((s) => s.id === subId);
@@ -4722,7 +5160,7 @@ export async function handleSupabaseRequest<T>(
     proyek.updated_at = now;
     proyek.dana_terpakai = proyek.sub_pekerjaan.reduce((s, x) => s + x.dana_terpakai, 0);
     proyek.progres_total_persen = calcProjectProgress(proyek);
-    await saveCloudDoc('proyek', list);
+    await saveProyekListSynced(list, proyek);
     return sub as T;
   }
 
@@ -4732,7 +5170,7 @@ export async function handleSupabaseRequest<T>(
     const qty = Math.max(1, Number(body.qty || 1));
     const harga = Math.max(0, Number(body.estimasi_harga_satuan || 0));
     if (!namaAlat) throw new Error('Nama item pengajuan wajib diisi.');
-    const list = await loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat);
+    const list = await loadAllPengajuanUnified();
     const now = new Date().toISOString();
     const kategoriInput = String(body.kategori || 'Beli Alat').trim();
     const kodePrefix = /armada baru|pembelian armada/i.test(kategoriInput)
@@ -4760,6 +5198,7 @@ export async function handleSupabaseRequest<T>(
     };
     list.unshift(item);
     await saveCloudDoc('pengajuan_alat', list);
+    await syncPengajuanToSupabaseTable(item);
 
     const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
     notifs.unshift({
@@ -4786,7 +5225,7 @@ export async function handleSupabaseRequest<T>(
 
   if (url.startsWith('/api/pengajuan-alat/') && method === 'PATCH') {
     const id = url.replace('/api/pengajuan-alat/', '');
-    const list = await loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat);
+    const list = await loadAllPengajuanUnified();
     const target = list.find((p) => p.id === id);
     if (!target) throw new Error('Pengajuan tidak ditemukan.');
     const now = new Date().toISOString();
@@ -4905,6 +5344,7 @@ export async function handleSupabaseRequest<T>(
     }
 
     await saveCloudDoc('pengajuan_alat', list);
+    await syncPengajuanToSupabaseTable(target);
 
     const auditAction: AuditAction =
       target.status === 'Ditolak'
@@ -5310,7 +5750,7 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Pilih proyek, sub-pekerjaan, dan isi catatan progres lapangan.');
     }
 
-    const proyekList = await loadCloudDoc<Proyek[]>('proyek', createInitialProyekList);
+    const proyekList = await loadAllProyekUnified();
     const proyek = proyekList.find((p) => p.id === proyekId);
     const sub = proyek?.sub_pekerjaan.find((s) => s.id === subId);
     const now = new Date().toISOString();
@@ -5344,7 +5784,7 @@ export async function handleSupabaseRequest<T>(
       sub.updated_by = currentUser.nama_lengkap;
       proyek.progres_total_persen = calcProjectProgress(proyek);
       proyek.updated_at = now;
-      await saveCloudDoc('proyek', proyekList);
+      await saveProyekListSynced(proyekList, proyek);
     }
 
     const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);

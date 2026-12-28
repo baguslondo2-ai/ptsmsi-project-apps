@@ -1,4 +1,4 @@
-const SHELL_CACHE_NAME = 'ptsmsi-shell-v4';
+const SHELL_CACHE_NAME = 'ptsmsi-shell-v5';
 const DEFAULT_ICON =
   'https://cdn.phototourl.com/anon/2026-12-18-4556a098-4f27-4119-be45-563abe2030f8.png';
 
@@ -64,6 +64,9 @@ self.addEventListener('message', (event) => {
     };
     event.waitUntil(self.registration.showNotification(title, options));
   }
+  if (data && data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 // Klik notifikasi OS membuka/memfokuskan jendela aplikasi PT SMSI
@@ -114,7 +117,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // NETWORK-ONLY STRICT untuk seluruh request ke *.supabase.co & API Supabase (anti-cache data lama di PWA)
+  // NETWORK-ONLY STRICT untuk seluruh request ke *.supabase.co & API Supabase (anti-cache data lama di PWA HP)
   if (isSupabaseApiRequest(url) || isBypassedRequest(url)) {
     event.respondWith(
       fetch(request, { cache: 'no-store' }).catch(() => {
@@ -136,7 +139,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.method !== 'GET') return;
 
-  // Strategi Network-First (no-store) hanya untuk app shell (HTML/JS/CSS) agar UI tetap cepat & selalu segar
+  // Strategi Network-First (no-store) hanya untuk app shell (HTML/JS/CSS)
   if (url.origin === self.location.origin) {
     event.respondWith(
       (async () => {

@@ -94,14 +94,14 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
   }, [proyekList]);
 
   const initialStage = useMemo(() => {
-    if (role === 'direktur_keuangan') return 'dirkeu';
-    if (role === 'direktur_utama') return 'dirut';
-    if (role === 'kepala_mandor' || role === 'mandor') return 'lapangan';
+    if (role === 'direktur_keuangan') return counts.menungguDirkeu > 0 ? 'dirkeu' : 'semua';
+    if (role === 'direktur_utama') return counts.menungguDirut > 0 ? 'dirut' : 'semua';
+    if (role === 'kepala_mandor' || role === 'mandor') return counts.lapangan > 0 ? 'lapangan' : 'semua';
     if (role === 'direktur_teknik') {
       return counts.perluRevisi > 0 ? 'revisi' : 'semua';
     }
     return 'semua';
-  }, [role, counts.perluRevisi]);
+  }, [role, counts.menungguDirkeu, counts.menungguDirut, counts.lapangan, counts.perluRevisi]);
 
   const [stageTab, setStageTab] = useState<'semua' | 'dirkeu' | 'dirut' | 'revisi' | 'lapangan'>(
     initialStage

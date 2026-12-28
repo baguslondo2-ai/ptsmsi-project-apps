@@ -22,40 +22,50 @@ export const REALTIME_SYNC_TABLES = [
   'kategori_pengeluaran',
   // 2. Proyek & Sub-Pekerjaan
   'proyek',
+  'operasional_lapangan',
+  'sub_pekerjaan',
+  'proyek_sub_pekerjaan',
   // 5. Pengajuan & 6. Gudang & Fasilitas
+  'pengajuan',
   'pengajuan_alat',
   'gudang_alat',
+  'material_jaringan',
   'material',
   'material_transaksi',
   'inventaris_fasilitas',
   // 7. Tim & Absensi
-  'karyawan',
   'absensi',
   'absensi_karyawan',
+  'tim_lapangan',
+  'karyawan',
   // 8. Armada & Perawatan
   'armada',
+  'log_pemakaian_armada',
   'servis_armada',
   'perawatan_armada',
-  'log_pemakaian_armada',
   // 9. Gaji, Makan & BBM
+  'gaji_karyawan',
   'payroll',
+  'klaim_makan_bbm',
   'makan_bbm',
   // 10. Piutang & Tempo
   'piutang',
   // 11. Kelola Pengguna & RBAC + Cloud Module Store
   'rbac_settings',
   // 12. Pengaturan Absensi & Geofencing + WA Teknisi
+  'lokasi_perusahaan',
   'pengaturan_sistem',
   'pengaturan_absensi',
-  // Notifikasi & Audit
+  // Notifikasi & Audit Trail
   'notifikasi',
+  'audit_trail',
   'audit_logs',
 ] as const;
 
 interface UseSupabaseRealtimeSyncParams {
   token: string | null;
   user: UserProfile | null;
-  fetchData: (activeToken: string) => Promise<void>;
+  syncAllModules: (activeToken: string) => Promise<void>;
   lastSyncAtRef: MutableRefObject<number>;
   setUser: Dispatch<SetStateAction<UserProfile | null>>;
   setToken: Dispatch<SetStateAction<string | null>>;
@@ -66,14 +76,14 @@ interface UseSupabaseRealtimeSyncParams {
 
 /**
  * Centralized Global Real-Time Sync Engine:
- * - Subscribe ke seluruh perubahan postgres_changes (INSERT/UPDATE/DELETE) untuk 12 modul
- * - Auto-refetch instan saat window focus, visibilitychange (buka PWA/tab), online, & manual sync
+ * - Subscribe channel 'global-smsi-sync' ke seluruh perubahan postgres_changes (INSERT/UPDATE/DELETE) untuk 12 modul
+ * - Auto-refetch instan via syncAllModules() saat window focus, visibilitychange (buka PWA/tab), online, & manual sync
  * - Sinkronisasi live status akun & role dari tabel public.profiles
  */
 export function useSupabaseRealtimeSync({
   token,
   user,
-  fetchData,
+  syncAllModules,
   lastSyncAtRef,
   setUser,
   setToken,
@@ -81,18 +91,17 @@ export function useSupabaseRealtimeSync({
   setIsDataReady,
   setSplitPhase,
 }: UseSupabaseRealtimeSyncParams): void {
-  // Initial fetch & Auto-refetch on focus / visibilitychange / online / manual sync
   useEffect(() => {
     if (!token || !user) return;
 
     const triggerFocusSync = () => {
       if (document.visibilityState === 'hidden') return;
       if (Date.now() - lastSyncAtRef.current < 400) return;
-      void fetchData(token);
+      void syncAllModules(token);
     };
 
     const triggerImmediateSync = () => {
-      void fetchData(token);
+      void syncAllModules(token);
     };
 
     window.addEventListener('focus', triggerFocusSync);
@@ -106,9 +115,8 @@ export function useSupabaseRealtimeSync({
       window.removeEventListener('online', triggerImmediateSync);
       window.removeEventListener('ptsmsi-sync-request', triggerImmediateSync);
     };
-  }, [token, user, fetchData, lastSyncAtRef]);
+  }, [token, user, syncAllModules, lastSyncAtRef]);
 
-  // Global Supabase Realtime subscription (postgres_changes INSERT/UPDATE/DELETE)
   useEffect(() => {
     const client = supabase;
     if (!isSupabaseConfigured || !client || !token || !user) return;
@@ -117,11 +125,11 @@ export function useSupabaseRealtimeSync({
     const triggerRefresh = () => {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
-        void fetchData(token);
+        void syncAllModules(token);
       }, 150);
     };
 
-    let channel = client.channel('ptsmsi-cloud-sync-all-modules');
+    let channel = client.channel('global-smsi-sync');
     for (const tableName of REALTIME_SYNC_TABLES) {
       channel = channel.on(
         'postgres_changes',
@@ -228,5 +236,5 @@ export function useSupabaseRealtimeSync({
       client.removeChannel(channel);
       client.removeChannel(profilesChannel);
     };
-  }, [token, user, fetchData, setUser, setToken, setData, setIsDataReady, setSplitPhase]);
+  }, [token, user, syncAllModules, setUser, setToken, setData, setIsDataReady, setSplitPhase]);
 }
