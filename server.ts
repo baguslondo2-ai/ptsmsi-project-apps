@@ -1254,7 +1254,7 @@ async function startServer() {
   });
 
   // --- MODUL 4: UANG MAKAN & BBM KARYAWAN ---
-  app.post('/api/makan-bbm', requireModuleAccess('payroll', ['direktur_utama', 'direktur_keuangan', 'kepala_mandor', 'mandor', 'driver', 'admin_kantor']), (req: AuthedRequest, res) => {
+  app.post('/api/makan-bbm', requireAuth(), (req: AuthedRequest, res) => {
     const { tanggal, karyawan_id, jenis, nominal, lokasi_proyek, keterangan, foto_nota_url, rekening_id } = req.body as {
       tanggal?: string;
       karyawan_id?: string;
@@ -1266,7 +1266,20 @@ async function startServer() {
       rekening_id?: string;
     };
     const db = loadDatabase();
-    const kar = db.karyawan.find((k) => k.id === karyawan_id);
+    const role = req.currentUser!.role;
+    const isFieldSelfOnly = role === 'karyawan_lapangan' || role === 'laden';
+    const ownKaryawan =
+      db.karyawan.find((k) => k.id === req.currentUser!.karyawan_id) ||
+      db.karyawan.find(
+        (k) => k.nama.trim().toLowerCase() === req.currentUser!.nama_lengkap.trim().toLowerCase()
+      );
+    const kar = isFieldSelfOnly
+      ? ownKaryawan || db.karyawan.find((k) => k.id === karyawan_id)
+      : db.karyawan.find((k) => k.id === karyawan_id) || ownKaryawan;
+    if (isFieldSelfOnly && ownKaryawan && karyawan_id && karyawan_id !== ownKaryawan.id) {
+      res.status(403).json({ error: 'Anda hanya dapat mengajukan klaim Makan & BBM untuk akun sendiri.' });
+      return;
+    }
     if (!kar || !jenis || !Number(nominal) || Number(nominal) <= 0 || !lokasi_proyek) {
       res.status(400).json({ error: 'Karyawan, jenis, lokasi proyek, dan nominal wajib diisi.' });
       return;
@@ -1275,8 +1288,9 @@ async function startServer() {
     const id = `mb-${crypto.randomUUID().slice(0, 8)}`;
     const nowIso = new Date().toISOString();
     let statusBayar: 'Dicatat' | 'Dibayar' = 'Dicatat';
+    const canAutoPay = !isFieldSelfOnly && Boolean(rekening_id);
 
-    if (rekening_id) {
+    if (canAutoPay && rekening_id) {
       try {
         recordCashFlow(db, {
           tanggal: cleanDate,
@@ -1324,7 +1338,7 @@ async function startServer() {
       lokasi_proyek: String(lokasi_proyek).trim(),
       keterangan: String(keterangan || '').trim(),
       foto_nota_url: foto_nota_url ? String(foto_nota_url) : undefined,
-      rekening_id: rekening_id || undefined,
+      rekening_id: canAutoPay ? rekening_id || undefined : undefined,
       status_bayar: statusBayar,
       created_by: req.currentUser!.id,
       created_by_name: req.currentUser!.nama_lengkap,
@@ -2604,8 +2618,15 @@ async function startServer() {
     const items: AlatDibawaItem[] = rawItems
       .map((raw, idx) => {
         const obj = (raw || {}) as Record<string, unknown>;
+        const sourceType = (
+          obj.source_type === 'inventaris' || obj.source_type === 'material'
+            ? obj.source_type
+            : undefined
+        ) as 'inventaris' | 'material' | undefined;
         return {
           id: `alt-item-${Date.now().toString(36)}-${idx}`,
+          source_type: sourceType,
+          source_id: obj.source_id ? String(obj.source_id) : undefined,
           nama_alat: String(obj.nama_alat || '').trim(),
           qty: Math.max(1, Number(obj.qty || 1)),
           satuan: String(obj.satuan || 'Unit').trim() || 'Unit',
@@ -2621,8 +2642,51 @@ async function startServer() {
     }
     const db = loadDatabase();
     if (!Array.isArray(db.alat_dibawa)) db.alat_dibawa = [];
+    if (!Array.isArray(db.inventaris_fasilitas)) db.inventaris_fasilitas = [];
     const { tanggal, jam } = getWibNow();
     const now = new Date().toISOString();
+
+    for (const item of items) {
+      const invTarget =
+        item.source_type !== 'material'
+          ? db.inventaris_fasilitas.find(
+              (f) =>
+                (item.source_id && f.id === item.source_id) ||
+                f.nama_item.trim().toLowerCase() === item.nama_alat.trim().toLowerCase()
+            )
+          : undefined;
+      if (invTarget) {
+        if (item.source_id && invTarget.jumlah < item.qty) {
+          res.status(400).json({
+            error: `Stok "${invTarget.nama_item}" tersisa ${invTarget.jumlah} unit, tidak cukup untuk ${item.qty} unit.`,
+          });
+          return;
+        }
+        item.source_type = 'inventaris';
+        item.source_id = invTarget.id;
+        invTarget.jumlah = Math.max(0, Number(invTarget.jumlah || 0) - item.qty);
+        invTarget.updated_at = now;
+        continue;
+      }
+      const matTarget = db.material.find(
+        (m) =>
+          (item.source_id && m.id === item.source_id) ||
+          m.nama_material.trim().toLowerCase() === item.nama_alat.trim().toLowerCase()
+      );
+      if (matTarget) {
+        if (item.source_id && matTarget.stok_saat_ini < item.qty) {
+          res.status(400).json({
+            error: `Stok "${matTarget.nama_material}" tersisa ${matTarget.stok_saat_ini} ${matTarget.satuan}.`,
+          });
+          return;
+        }
+        item.source_type = 'material';
+        item.source_id = matTarget.id;
+        matTarget.stok_saat_ini = Math.max(0, Number(matTarget.stok_saat_ini || 0) - item.qty);
+        matTarget.updated_at = now;
+      }
+    }
+
     const entry: AlatDibawaLog = {
       id: `alt-${crypto.randomUUID().slice(0, 8)}`,
       tanggal: String(body.tanggal || tanggal),
@@ -2636,6 +2700,8 @@ async function startServer() {
       items,
       status: 'Menunggu Konfirmasi',
       catatan: String(body.catatan || '').trim(),
+      stock_deducted: true,
+      stock_restored: false,
       created_at: now,
       updated_at: now,
     };
@@ -2647,6 +2713,7 @@ async function startServer() {
   app.patch('/api/alat-dibawa/:id', requireAuth(), (req: AuthedRequest, res) => {
     const db = loadDatabase();
     if (!Array.isArray(db.alat_dibawa)) db.alat_dibawa = [];
+    if (!Array.isArray(db.inventaris_fasilitas)) db.inventaris_fasilitas = [];
     const target = db.alat_dibawa.find((a) => a.id === req.params.id);
     if (!target) {
       res.status(404).json({ error: 'Catatan alat dibawa tidak ditemukan.' });
@@ -2654,17 +2721,6 @@ async function startServer() {
     }
     const body = (req.body || {}) as Record<string, unknown>;
     const now = new Date().toISOString();
-    if (['Menunggu Konfirmasi', 'Keluar di Lapangan', 'Dikembalikan'].includes(String(body.status))) {
-      const nextStatus = body.status as AlatDibawaStatus;
-      target.status = nextStatus;
-      if (nextStatus === 'Keluar di Lapangan') {
-        target.dikonfirmasi_oleh = `${req.currentUser!.nama_lengkap} (${ROLE_LABELS[req.currentUser!.role]})`;
-        target.dikonfirmasi_at = now;
-      } else if (nextStatus === 'Dikembalikan') {
-        target.dikembalikan_oleh = `${req.currentUser!.nama_lengkap} (${ROLE_LABELS[req.currentUser!.role]})`;
-        target.dikembalikan_at = now;
-      }
-    }
     if (Array.isArray(body.items)) {
       const incoming = body.items as Array<Record<string, unknown>>;
       target.items = target.items.map((item) => {
@@ -2678,6 +2734,46 @@ async function startServer() {
           catatan_kondisi: found.catatan_kondisi !== undefined ? String(found.catatan_kondisi).trim() : item.catatan_kondisi,
         };
       });
+    }
+    if (['Menunggu Konfirmasi', 'Keluar di Lapangan', 'Dikembalikan'].includes(String(body.status))) {
+      const nextStatus = body.status as AlatDibawaStatus;
+      const prevStatus = target.status;
+      target.status = nextStatus;
+      if (nextStatus === 'Keluar di Lapangan') {
+        target.dikonfirmasi_oleh = `${req.currentUser!.nama_lengkap} (${ROLE_LABELS[req.currentUser!.role]})`;
+        target.dikonfirmasi_at = now;
+      } else if (nextStatus === 'Dikembalikan') {
+        target.dikembalikan_oleh = `${req.currentUser!.nama_lengkap} (${ROLE_LABELS[req.currentUser!.role]})`;
+        target.dikembalikan_at = now;
+        if (prevStatus !== 'Dikembalikan' && target.stock_deducted && !target.stock_restored) {
+          for (const item of target.items) {
+            if (item.kondisi_akhir === 'Hilang') continue;
+            const invTarget =
+              item.source_type !== 'material'
+                ? db.inventaris_fasilitas.find(
+                    (f) =>
+                      (item.source_id && f.id === item.source_id) ||
+                      f.nama_item.trim().toLowerCase() === item.nama_alat.trim().toLowerCase()
+                  )
+                : undefined;
+            if (invTarget) {
+              invTarget.jumlah = Math.max(0, Number(invTarget.jumlah || 0) + item.qty);
+              invTarget.updated_at = now;
+              continue;
+            }
+            const matTarget = db.material.find(
+              (m) =>
+                (item.source_id && m.id === item.source_id) ||
+                m.nama_material.trim().toLowerCase() === item.nama_alat.trim().toLowerCase()
+            );
+            if (matTarget) {
+              matTarget.stok_saat_ini = Math.max(0, Number(matTarget.stok_saat_ini || 0) + item.qty);
+              matTarget.updated_at = now;
+            }
+          }
+          target.stock_restored = true;
+        }
+      }
     }
     target.updated_at = now;
     saveDatabase(db);

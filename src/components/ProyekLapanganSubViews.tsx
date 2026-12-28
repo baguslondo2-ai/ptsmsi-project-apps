@@ -5,6 +5,7 @@ import {
   ClipboardList,
   Clock,
   Loader2,
+  Minus,
   Plus,
   Send,
   Wrench,
@@ -32,14 +33,16 @@ const CATATAN_PRESETS = [
   'Pekerjaan fisik mencapai target 100% siap serah terima',
 ];
 
-const ALAT_PROYEK_PRESETS = [
-  'Hydraulic Crimper 240mm²',
-  'Chain Hoist & Takel 2 Ton',
-  'Tangga Fiberglass 9 Meter',
-  'Tali Tambang & Harness K3',
-  'Megger Insulation Tester',
-  'Bor Listrik & Kunci Torsi',
-];
+interface StockToolOption {
+  key: string;
+  source_type: 'inventaris' | 'material';
+  source_id: string;
+  nama: string;
+  kategori: string;
+  satuan: string;
+  stokTersedia: number;
+  lokasi: string;
+}
 
 interface ProyekLapanganSubViewsProps {
   mode: 'PROGRES' | 'ALAT';
@@ -91,21 +94,62 @@ export const ProyekLapanganSubViews: React.FC<ProyekLapanganSubViewsProps> = ({
   const [fotoUrl, setFotoUrl] = useState<string | undefined>(undefined);
   const [saving, setSaving] = useState(false);
 
-  // State Input Alat Dibawa 1-Klik
+  // State Input Alat Dibawa 1-Tap (100% dari stok live Gudang & Fasilitas)
   const [showAlatForm, setShowAlatForm] = useState(
     user.role === 'laden' || user.peran_hari_ini === 'laden'
   );
   const [alatProyekId, setAlatProyekId] = useState(proyekList[0]?.id || '');
   const [alatArmadaIdx, setAlatArmadaIdx] = useState(0);
-  const [selectedTools, setSelectedTools] = useState<string[]>([ALAT_PROYEK_PRESETS[0]]);
-  const [alatQty, setAlatQty] = useState(1);
+  const [toolQtyMap, setToolQtyMap] = useState<Record<string, number>>({});
   const [alatKondisi, setAlatKondisi] = useState<AlatDibawaKondisi>('Baik');
   const [savingAlat, setSavingAlat] = useState(false);
 
-  const toolOptions = useMemo(() => {
-    const invNames = (data.inventaris_fasilitas || []).slice(0, 6).map((i) => i.nama_item);
-    return Array.from(new Set([...invNames, ...ALAT_PROYEK_PRESETS]));
-  }, [data.inventaris_fasilitas]);
+  const warehouseToolCatalog = useMemo<StockToolOption[]>(() => {
+    const invOptions: StockToolOption[] = (data.inventaris_fasilitas || [])
+      .filter((i) => Number(i.jumlah || 0) > 0 && i.kondisi !== 'Rusak')
+      .map((i) => ({
+        key: `inventaris:${i.id}`,
+        source_type: 'inventaris' as const,
+        source_id: i.id,
+        nama: i.nama_item,
+        kategori: i.kategori,
+        satuan: 'Unit',
+        stokTersedia: Number(i.jumlah || 0),
+        lokasi: i.lokasi || 'Gudang Utama',
+      }));
+    const matOptions: StockToolOption[] = (data.material || [])
+      .filter((m) => Number(m.stok_saat_ini || 0) > 0)
+      .map((m) => ({
+        key: `material:${m.id}`,
+        source_type: 'material' as const,
+        source_id: m.id,
+        nama: m.nama_material,
+        kategori: 'Material Jaringan',
+        satuan: m.satuan || 'Unit',
+        stokTersedia: Number(m.stok_saat_ini || 0),
+        lokasi: m.lokasi_gudang || 'Gudang Utama',
+      }));
+    return [...invOptions, ...matOptions];
+  }, [data.inventaris_fasilitas, data.material]);
+
+  const selectedStockEntries = useMemo(() => {
+    return warehouseToolCatalog
+      .map((opt) => ({ opt, qty: Math.min(opt.stokTersedia, toolQtyMap[opt.key] || 0) }))
+      .filter((row) => row.qty > 0);
+  }, [warehouseToolCatalog, toolQtyMap]);
+
+  const adjustToolQty = (opt: StockToolOption, delta: number) => {
+    setToolQtyMap((prev) => {
+      const current = prev[opt.key] || 0;
+      const next = Math.max(0, Math.min(opt.stokTersedia, current + delta));
+      if (next <= 0) {
+        const copy = { ...prev };
+        delete copy[opt.key];
+        return copy;
+      }
+      return { ...prev, [opt.key]: next };
+    });
+  };
 
   const handleProyekChange = (pid: string) => {
     setSelectedProyekId(pid);
@@ -151,20 +195,10 @@ export const ProyekLapanganSubViews: React.FC<ProyekLapanganSubViewsProps> = ({
     }
   };
 
-  const toggleTool = (name: string) => {
-    setSelectedTools((prev) =>
-      prev.includes(name)
-        ? prev.length > 1
-          ? prev.filter((x) => x !== name)
-          : prev
-        : [...prev, name]
-    );
-  };
-
   const handleSubmitAlat = async () => {
     const proyek = proyekList.find((p) => p.id === alatProyekId) || proyekList[0];
-    if (!proyek || selectedTools.length === 0) {
-      onNotify('Pilih proyek tujuan dan minimal 1 alat proyek.', 'error');
+    if (!proyek || selectedStockEntries.length === 0) {
+      onNotify('Pilih proyek tujuan dan tentukan minimal 1 alat dari stok gudang.', 'error');
       return;
     }
     const arm = data.armada[alatArmadaIdx] || data.armada[0];
@@ -184,17 +218,20 @@ export const ProyekLapanganSubViews: React.FC<ProyekLapanganSubViewsProps> = ({
           armada_nama: arm ? `${arm.nama_unit} (${arm.plat_nomor})` : '-',
           mandor_nama: mandorAktif,
           catatan: `Dibawa ke ${proyek.nama_proyek} oleh ${user.nama_lengkap}`,
-          items: selectedTools.map((namaAlat) => ({
-            nama_alat: namaAlat,
-            qty: alatQty,
-            satuan: 'Unit',
+          items: selectedStockEntries.map(({ opt, qty }) => ({
+            source_type: opt.source_type,
+            source_id: opt.source_id,
+            nama_alat: opt.nama,
+            qty,
+            satuan: opt.satuan,
             kondisi_awal: alatKondisi,
           })),
         },
       });
+      setToolQtyMap({});
       setShowAlatForm(false);
       await onRefresh();
-      onNotify('Log alat dibawa ke lapangan terkirim real-time ke Gudang & Manajemen!');
+      onNotify('Log alat dibawa terkirim & stok gudang otomatis berkurang real-time!');
     } catch (err) {
       onNotify((err as Error).message, 'error');
     } finally {
@@ -260,30 +297,77 @@ export const ProyekLapanganSubViews: React.FC<ProyekLapanganSubViewsProps> = ({
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <span className="text-[11px] font-bold text-[#94A3B8] block">
-                  2. Pilih Alat yang Dibawa (Bisa Multi-Pilih)
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {toolOptions.map((tool) => {
-                    const isPicked = selectedTools.includes(tool);
-                    return (
-                      <button
-                        key={tool}
-                        type="button"
-                        onClick={() => toggleTool(tool)}
-                        className={`px-3 py-1.5 !rounded-full text-[11px] font-extrabold cursor-pointer ${
-                          isPicked ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
-                        }`}
-                      >
-                        {tool}
-                      </button>
-                    );
-                  })}
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#94A3B8] block">
+                    2. Pilih Alat / Material dari Stok Gudang Live (1-Tap Stepper +/-)
+                  </span>
+                  <span className="text-[11px] font-mono-num font-extrabold dark-metallic-number">
+                    {selectedStockEntries.length} Item Dipilih
+                  </span>
                 </div>
+
+                {warehouseToolCatalog.length === 0 ? (
+                  <div className="neu-inset rounded-2xl p-4 text-center text-xs text-[#94A3B8]">
+                    Belum ada alat/material berstok aktif di Gudang &amp; Fasilitas. Minta Kepala Gudang atau Staf Gudang menambahkan stok terlebih dahulu.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[320px] overflow-y-auto pr-1">
+                    {warehouseToolCatalog.map((opt) => {
+                      const pickedQty = toolQtyMap[opt.key] || 0;
+                      const isSelected = pickedQty > 0;
+                      return (
+                        <div
+                          key={opt.key}
+                          className={`dark-metallic-card p-3 flex items-center justify-between gap-2.5 ${
+                            isSelected ? 'ring-1 ring-white/60' : ''
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-extrabold text-[#F8FAFC] break-words">
+                              {opt.nama}
+                            </p>
+                            <p className="text-[10px] text-[#94A3B8]">
+                              {opt.kategori} ·{' '}
+                              <span className="font-mono-num font-bold text-emerald-400">
+                                Stok {opt.stokTersedia} {opt.satuan}
+                              </span>
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={pickedQty <= 0}
+                              onClick={() => adjustToolQty(opt, -1)}
+                              aria-label={`Kurangi ${opt.nama}`}
+                              className="btn-neu w-8 h-8 !rounded-full flex items-center justify-center cursor-pointer disabled:opacity-40"
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="min-w-[26px] text-center font-mono-num text-xs font-extrabold dark-metallic-number">
+                              {pickedQty}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={pickedQty >= opt.stokTersedia}
+                              onClick={() => adjustToolQty(opt, 1)}
+                              aria-label={`Tambah ${opt.nama}`}
+                              className={`w-8 h-8 !rounded-full flex items-center justify-center cursor-pointer disabled:opacity-40 ${
+                                isSelected ? 'btn-silver-neu-3d' : 'btn-neu text-[#F8FAFC]'
+                              }`}
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="space-y-1.5">
                   <span className="text-[11px] font-bold text-[#94A3B8] block">
                     3. Armada Pembawa
@@ -306,27 +390,7 @@ export const ProyekLapanganSubViews: React.FC<ProyekLapanganSubViewsProps> = ({
 
                 <div className="space-y-1.5">
                   <span className="text-[11px] font-bold text-[#94A3B8] block">
-                    4. Jumlah Unit per Alat
-                  </span>
-                  <div className="flex items-center gap-2">
-                    {[1, 2, 3, 4, 5].map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        onClick={() => setAlatQty(q)}
-                        className={`w-8 h-8 !rounded-full text-xs font-extrabold font-mono-num cursor-pointer ${
-                          alatQty === q ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
-                        }`}
-                      >
-                        {q}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <span className="text-[11px] font-bold text-[#94A3B8] block">
-                    5. Kondisi Awal
+                    4. Kondisi Awal Saat Diambil
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {(['Baik', 'Perlu Dicek', 'Rusak'] as const).map((k) => (
@@ -346,15 +410,20 @@ export const ProyekLapanganSubViews: React.FC<ProyekLapanganSubViewsProps> = ({
               </div>
             </div>
 
-            <div className="relative z-10 flex justify-end pt-2 border-t border-slate-400/20">
+            <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-400/20">
+              <span className="text-[11px] text-[#94A3B8]">
+                Stok Gudang &amp; Fasilitas otomatis terpotong real-time saat dikirim
+              </span>
               <button
                 type="button"
-                disabled={savingAlat}
+                disabled={savingAlat || selectedStockEntries.length === 0}
                 onClick={handleSubmitAlat}
                 className="btn-silver-neu-3d min-h-[38px] px-5 py-2 !rounded-full flex items-center gap-2 text-xs font-extrabold cursor-pointer disabled:opacity-60"
               >
                 {savingAlat ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                <span>Kirim Daftar Alat Dibawa</span>
+                <span>
+                  Kirim Daftar Alat ({selectedStockEntries.reduce((s, r) => s + r.qty, 0)} Unit)
+                </span>
               </button>
             </div>
           </section>

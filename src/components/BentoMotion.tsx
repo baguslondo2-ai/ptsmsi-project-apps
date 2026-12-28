@@ -9,6 +9,7 @@ export function useBentoReveal(): boolean {
 interface BentoContainerProps {
   children: React.ReactNode;
   className?: string;
+  id?: string;
 }
 
 /**
@@ -18,13 +19,15 @@ interface BentoContainerProps {
 export const BentoContainer: React.FC<BentoContainerProps> = ({
   children,
   className = 'space-y-6',
+  id,
 }) => {
-  return <div className={className}>{children}</div>;
+  return <div id={id} className={className}>{children}</div>;
 };
 
 interface BentoFrameGroupProps {
   children: React.ReactNode;
   className?: string;
+  id?: string;
 }
 
 /**
@@ -33,14 +36,16 @@ interface BentoFrameGroupProps {
 export const BentoFrameGroup: React.FC<BentoFrameGroupProps> = ({
   children,
   className = 'silver-frame-3d',
+  id,
 }) => {
-  return <div className={className}>{children}</div>;
+  return <div id={id} className={className}>{children}</div>;
 };
 
 interface BentoCardProps {
   children: React.ReactNode;
   className?: string;
   hoverLift?: boolean;
+  id?: string;
 }
 
 /**
@@ -50,6 +55,7 @@ interface BentoCardProps {
 export const BentoCard: React.FC<BentoCardProps> = ({
   children,
   className,
+  id,
 }) => {
-  return <div className={className}>{children}</div>;
+  return <div id={id} className={className}>{children}</div>;
 };

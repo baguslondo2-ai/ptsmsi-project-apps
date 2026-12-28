@@ -122,6 +122,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
   onNotify,
 }) => {
   const isAdminApp = user.role === 'admin_aplikasi';
+  const isAdminKantor = user.role === 'admin_kantor';
   const isDirtek = user.role === 'direktur_teknik';
   const isDirkeu = user.role === 'direktur_keuangan';
 
@@ -258,6 +259,13 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
         modeText: 'Akses Penuh Super Admin & Manajemen Data',
       };
     }
+    if (isAdminKantor) {
+      return {
+        title: 'Rekap & Verifikasi Semua Divisi · Admin Kantor',
+        subtitle: `Periode ${NAMA_BULAN[bulan - 1]} ${tahun} · Rekap Proyek, Pengeluaran, Pengajuan, Gudang, Tim & Armada Real-Time`,
+        modeText: 'Rekap Multi-Divisi & Export Laporan Resmi',
+      };
+    }
     if (isDirtek) {
       return {
         title: 'Dashboard Teknis & Lapangan · Direktur Teknik',
@@ -277,7 +285,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
       subtitle: `Periode ${NAMA_BULAN[bulan - 1]} ${tahun} · ${data.rekening.length} rekening aktif · ${arusKasCount} mutasi bulan ini · Real-time Supabase`,
       modeText: 'Mode Baca Eksekutif & Validasi Final Proyek',
     };
-  }, [isAdminApp, isDirtek, isDirkeu, bulan, tahun, data.rekening.length, data.armada, proyekSummary.count, arusKasCount]);
+  }, [isAdminApp, isAdminKantor, isDirtek, isDirkeu, bulan, tahun, data.rekening.length, data.armada, proyekSummary.count, arusKasCount]);
 
   const opsTabs = useMemo<
     Array<{
@@ -405,19 +413,44 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
     }> = [
       {
         id: 'approval',
-        label: isAdminApp ? 'Approval & Input Proyek' : 'Persetujuan Final Proyek Dirut',
-        shortLabel: isAdminApp ? 'Proyek & ACC' : 'Approval Dirut',
+        label: isAdminApp
+          ? 'Approval & Input Proyek'
+          : isAdminKantor
+            ? 'Rekap Pipeline & Status Proyek'
+            : 'Persetujuan Final Proyek Dirut',
+        shortLabel: isAdminApp ? 'Proyek & ACC' : isAdminKantor ? 'Pipeline Proyek' : 'Approval Dirut',
         icon: CheckCircle2,
-        badge: isAdminApp
-          ? proyekSummary.waitingDirkeuCount + proyekSummary.waitingDirutCount
-          : proyekSummary.waitingDirutCount,
+        badge:
+          isAdminApp || isAdminKantor
+            ? proyekSummary.waitingDirkeuCount + proyekSummary.waitingDirutCount
+            : proyekSummary.waitingDirutCount,
         badgeTone:
-          (isAdminApp
+          (isAdminApp || isAdminKantor
             ? proyekSummary.waitingDirkeuCount + proyekSummary.waitingDirutCount
             : proyekSummary.waitingDirutCount) > 0
             ? 'amber'
             : 'neutral',
       },
+      ...(isAdminKantor
+        ? [
+            {
+              id: 'rekening' as OpsTab,
+              label: 'Rekap Saldo 3 Rekening Kas',
+              shortLabel: 'Arus Kas',
+              icon: Wallet,
+              badge: data.rekening.length,
+              badgeTone: 'neutral' as const,
+            },
+            {
+              id: 'pengajuan_teknis' as OpsTab,
+              label: 'Rekap Pengajuan Alat & Servis',
+              shortLabel: 'Pengajuan',
+              icon: PackagePlus,
+              badge: pendingPengajuanAlat.length + pendingPengeluaran.length,
+              badgeTone: (pendingPengajuanAlat.length + pendingPengeluaran.length > 0 ? 'amber' : 'neutral') as 'amber' | 'neutral',
+            },
+          ]
+        : []),
       ...(isAdminApp
         ? [
             {
@@ -477,6 +510,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
     isDirtek,
     isDirkeu,
     isAdminApp,
+    isAdminKantor,
     proyekSummary.waitingDirkeuCount,
     proyekSummary.waitingDirutCount,
     proyekSummary.revisiCount,
@@ -528,8 +562,28 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
         { id: 'driver_armada', label: 'Biaya Servis H-7', icon: Wrench },
       ];
     }
+    if (isAdminKantor) {
+      return [
+        { id: 'proyek', label: 'Proyek', icon: Briefcase },
+        { id: 'pengeluaran', label: 'Pengeluaran', icon: FileText },
+        {
+          id: 'gudang_pengajuan',
+          label: 'Pengajuan',
+          icon: PackagePlus,
+          badge: pendingPengajuanAlat.length,
+        },
+        { id: 'material', label: 'Gudang', icon: Building2 },
+        { id: 'rotasi_mandor', label: 'Tim & Absensi', icon: Users },
+        {
+          id: 'driver_armada',
+          label: 'Armada',
+          icon: Truck,
+          badge: fleetAlerts.length,
+        },
+      ];
+    }
     return [];
-  }, [isAdminApp, isDirtek, isDirkeu, data.pending_user_count]);
+  }, [isAdminApp, isAdminKantor, isDirtek, isDirkeu, data.pending_user_count, pendingPengajuanAlat.length, fleetAlerts.length]);
 
   return (
     <div className="space-y-4">
@@ -666,7 +720,13 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
         {roleQuickNavPills.length > 0 && (
           <div className="pt-2.5 border-t border-slate-400/15 flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#94A3B8] mr-1">
-              {isAdminApp ? 'Akses Penuh Admin:' : isDirtek ? 'Fokus Teknis:' : 'Fokus Keuangan:'}
+              {isAdminApp
+                ? 'Akses Penuh Admin:'
+                : isAdminKantor
+                  ? 'Rekap Multi-Divisi:'
+                  : isDirtek
+                    ? 'Fokus Teknis:'
+                    : 'Fokus Keuangan:'}
             </span>
             {roleQuickNavPills.map((pill, idx) => {
               const IconComp = pill.icon;
@@ -1237,14 +1297,18 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
                   ? 'Tindak Lanjut Teknis & Pengajuan Proyek Terpadu'
                   : isDirkeu
                     ? 'Tindak Lanjut Keuangan, ACC & Arus Kas Terpadu'
-                    : 'Tindak Lanjut & Monitoring Operasional Terpadu'}
+                    : isAdminKantor
+                      ? 'Rekapitulasi & Verifikasi Operasional Semua Divisi'
+                      : 'Tindak Lanjut & Monitoring Operasional Terpadu'}
               </h2>
               <p className="text-[11px] text-[#94A3B8]">
                 {isDirtek
                   ? 'Ajukan proyek baru & estimasi biaya ke Dirkeu, pantau progres lapangan, armada CAD, dan pengajuan teknis.'
                   : isDirkeu
                     ? 'Validasi proyek Tahap 2A, pantau 3 rekening kas, ACC pembelian alat/servis, gaji/BBM, serta peringatan servis H-7.'
-                    : 'Pilih tab di bawah untuk meninjau persetujuan, armada, laporan lapangan, audit & kinerja tanpa scroll panjang.'}
+                    : isAdminKantor
+                      ? 'Pantau rekap proyek, pengeluaran, pengajuan divisi, gudang, tim & absensi, serta armada sebelum ekspor laporan PDF/Excel.'
+                      : 'Pilih tab di bawah untuk meninjau persetujuan, armada, laporan lapangan, audit & kinerja tanpa scroll panjang.'}
               </p>
             </div>
           </div>

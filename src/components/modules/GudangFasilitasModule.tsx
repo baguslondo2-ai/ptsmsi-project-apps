@@ -1027,83 +1027,152 @@ export const GudangFasilitasModule: React.FC<GudangFasilitasModuleProps> = ({
                   </p>
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
-                        <th className="py-3 px-3">Kode</th>
-                        <th className="py-3 px-3">Nama Material</th>
-                        <th className="py-3 px-3">Lokasi Gudang</th>
-                        <th className="py-3 px-3 text-right">Stok Saat Ini</th>
-                        <th className="py-3 px-3 text-right">Min. Stok</th>
-                        <th className="py-3 px-3 text-right">Harga Satuan</th>
-                        {canTransaksiMaterial && (
-                          <th className="py-3 px-3 text-right">Aksi Cepat</th>
-                        )}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-400/15 text-xs">
-                      {filteredMaterials.map((m) => {
-                        const isLow = m.stok_saat_ini <= m.stok_minimum;
-                        return (
-                          <tr key={m.id} className="hover:bg-white/[0.04] transition-colors">
-                            <td className="py-3 px-3 font-mono-num font-bold text-[#F8FAFC] whitespace-nowrap">
-                              {m.kode_material}
-                            </td>
-                            <td className="py-3 px-3 font-semibold text-[#F8FAFC]">
-                              {m.nama_material}
-                            </td>
-                            <td className="py-3 px-3 text-[#94A3B8]">{m.lokasi_gudang}</td>
-                            <td
-                              className={`py-3 px-3 text-right font-mono-num font-extrabold whitespace-nowrap ${
+                <>
+                  {/* Kartu 1 Kolom Mobile untuk Stok Material */}
+                  <div className="md:hidden grid grid-cols-1 gap-3">
+                    {filteredMaterials.map((m) => {
+                      const isLow = m.stok_saat_ini <= m.stok_minimum;
+                      return (
+                        <div key={`mob-${m.id}`} className="dark-metallic-card p-3.5 space-y-2.5 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <span className="text-[10px] font-mono-num font-extrabold text-sky-400">
+                                {m.kode_material}
+                              </span>
+                              <p className="font-extrabold text-[#F8FAFC] break-words">
+                                {m.nama_material}
+                              </p>
+                              <p className="text-[11px] text-[#94A3B8]">{m.lokasi_gudang}</p>
+                            </div>
+                            <span
+                              className={`text-xs font-mono-num font-extrabold shrink-0 ${
                                 isLow ? 'text-rose-400' : 'text-emerald-400'
                               }`}
                             >
                               {m.stok_saat_ini.toLocaleString('id-ID')} {m.satuan}
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono-num text-[#94A3B8] whitespace-nowrap">
-                              {m.stok_minimum.toLocaleString('id-ID')} {m.satuan}
-                            </td>
-                            <td className="py-3 px-3 text-right font-mono-num font-bold dark-metallic-number whitespace-nowrap">
+                            </span>
+                          </div>
+                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-400/15 text-[11px]">
+                            <span className="text-[#94A3B8]">
+                              Min: {m.stok_minimum.toLocaleString('id-ID')} {m.satuan}
+                            </span>
+                            <span className="font-mono-num font-bold dark-metallic-number">
                               {formatRupiah(m.harga_satuan_terakhir)}
-                            </td>
-                            {canTransaksiMaterial && (
-                              <td className="py-3 px-3 text-right whitespace-nowrap">
-                                <div className="inline-flex items-center gap-1.5">
-                                  {!isSupervisorOnly && (
-                                    <button
-                                      type="button"
-                                      onClick={() => openQuickTransaksi(m.id, 'PEMBELIAN')}
-                                      className="btn-silver-neu-3d px-2.5 py-1 !rounded-full text-[11px] font-extrabold cursor-pointer"
-                                    >
-                                      + Beli
-                                    </button>
-                                  )}
-                                  <button
-                                    type="button"
-                                    onClick={() => openQuickTransaksi(m.id, 'PEMAKAIAN')}
-                                    className="btn-neu px-2.5 py-1 !rounded-full text-[11px] font-bold text-[#F8FAFC] cursor-pointer"
-                                  >
-                                    - Pakai
-                                  </button>
-                                  {!isSupervisorOnly && (
-                                    <button
-                                      type="button"
-                                      onClick={() => openQuickTransaksi(m.id, 'PENJUALAN_SISA')}
-                                      className="btn-neu px-2.5 py-1 !rounded-full text-[11px] font-bold text-[#CBD5E1] cursor-pointer"
-                                    >
-                                      Jual Sisa
-                                    </button>
-                                  )}
-                                </div>
+                            </span>
+                          </div>
+                          {canTransaksiMaterial && (
+                            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                              {!isSupervisorOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() => openQuickTransaksi(m.id, 'PEMBELIAN')}
+                                  className="btn-silver-neu-3d px-3 py-1.5 !rounded-full text-[11px] font-extrabold cursor-pointer"
+                                >
+                                  + Beli
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => openQuickTransaksi(m.id, 'PEMAKAIAN')}
+                                className="btn-neu px-3 py-1.5 !rounded-full text-[11px] font-bold text-[#F8FAFC] cursor-pointer"
+                              >
+                                - Pakai
+                              </button>
+                              {!isSupervisorOnly && (
+                                <button
+                                  type="button"
+                                  onClick={() => openQuickTransaksi(m.id, 'PENJUALAN_SISA')}
+                                  className="btn-neu px-3 py-1.5 !rounded-full text-[11px] font-bold text-[#CBD5E1] cursor-pointer"
+                                >
+                                  Jual Sisa
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Tabel Desktop untuk Stok Material */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
+                          <th className="py-3 px-3">Kode</th>
+                          <th className="py-3 px-3">Nama Material</th>
+                          <th className="py-3 px-3">Lokasi Gudang</th>
+                          <th className="py-3 px-3 text-right">Stok Saat Ini</th>
+                          <th className="py-3 px-3 text-right">Min. Stok</th>
+                          <th className="py-3 px-3 text-right">Harga Satuan</th>
+                          {canTransaksiMaterial && (
+                            <th className="py-3 px-3 text-right">Aksi Cepat</th>
+                          )}
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-400/15 text-xs">
+                        {filteredMaterials.map((m) => {
+                          const isLow = m.stok_saat_ini <= m.stok_minimum;
+                          return (
+                            <tr key={m.id} className="hover:bg-white/[0.04] transition-colors">
+                              <td className="py-3 px-3 font-mono-num font-bold text-[#F8FAFC] whitespace-nowrap">
+                                {m.kode_material}
                               </td>
-                            )}
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
+                              <td className="py-3 px-3 font-semibold text-[#F8FAFC]">
+                                {m.nama_material}
+                              </td>
+                              <td className="py-3 px-3 text-[#94A3B8]">{m.lokasi_gudang}</td>
+                              <td
+                                className={`py-3 px-3 text-right font-mono-num font-extrabold whitespace-nowrap ${
+                                  isLow ? 'text-rose-400' : 'text-emerald-400'
+                                }`}
+                              >
+                                {m.stok_saat_ini.toLocaleString('id-ID')} {m.satuan}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono-num text-[#94A3B8] whitespace-nowrap">
+                                {m.stok_minimum.toLocaleString('id-ID')} {m.satuan}
+                              </td>
+                              <td className="py-3 px-3 text-right font-mono-num font-bold dark-metallic-number whitespace-nowrap">
+                                {formatRupiah(m.harga_satuan_terakhir)}
+                              </td>
+                              {canTransaksiMaterial && (
+                                <td className="py-3 px-3 text-right whitespace-nowrap">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    {!isSupervisorOnly && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openQuickTransaksi(m.id, 'PEMBELIAN')}
+                                        className="btn-silver-neu-3d px-2.5 py-1 !rounded-full text-[11px] font-extrabold cursor-pointer"
+                                      >
+                                        + Beli
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => openQuickTransaksi(m.id, 'PEMAKAIAN')}
+                                      className="btn-neu px-2.5 py-1 !rounded-full text-[11px] font-bold text-[#F8FAFC] cursor-pointer"
+                                    >
+                                      - Pakai
+                                    </button>
+                                    {!isSupervisorOnly && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openQuickTransaksi(m.id, 'PENJUALAN_SISA')}
+                                        className="btn-neu px-2.5 py-1 !rounded-full text-[11px] font-bold text-[#CBD5E1] cursor-pointer"
+                                      >
+                                        Jual Sisa
+                                      </button>
+                                    )}
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>
@@ -1136,27 +1205,15 @@ export const GudangFasilitasModule: React.FC<GudangFasilitasModuleProps> = ({
                   Belum ada riwayat transaksi keluar-masuk material.
                 </div>
               ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
-                        <th className="py-3 px-3">Tanggal</th>
-                        <th className="py-3 px-3">Jenis</th>
-                        <th className="py-3 px-3">Material</th>
-                        <th className="py-3 px-3">Proyek / Pihak</th>
-                        <th className="py-3 px-3 text-right">Qty</th>
-                        <th className="py-3 px-3 text-right">Total Nilai</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-400/15 text-xs">
-                      {filteredTransaksi.map((trx) => (
-                        <tr key={trx.id} className="hover:bg-white/[0.04] transition-colors">
-                          <td className="py-3 px-3 font-mono-num text-[#94A3B8] whitespace-nowrap">
-                            {formatTanggal(trx.tanggal)}
-                          </td>
-                          <td className="py-3 px-3 font-bold whitespace-nowrap">
+                <>
+                  {/* Kartu 1 Kolom Mobile untuk Riwayat Pergerakan Material */}
+                  <div className="md:hidden grid grid-cols-1 gap-2.5">
+                    {filteredTransaksi.map((trx) => (
+                      <div key={`mob-${trx.id}`} className="dark-metallic-card p-3.5 space-y-2 text-xs">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
                             <span
-                              className={`inline-flex items-center gap-1 ${
+                              className={`inline-flex items-center gap-1 text-[11px] font-extrabold ${
                                 trx.tipe === 'PEMBELIAN'
                                   ? 'text-sky-300'
                                   : trx.tipe === 'PENJUALAN_SISA'
@@ -1171,25 +1228,86 @@ export const GudangFasilitasModule: React.FC<GudangFasilitasModuleProps> = ({
                               )}
                               {trx.tipe.replace('_', ' ')}
                             </span>
-                          </td>
-                          <td className="py-3 px-3 font-semibold text-[#F8FAFC]">
-                            {trx.nama_material}
-                          </td>
-                          <td className="py-3 px-3 text-[#94A3B8]">
-                            {trx.proyek_jaringan || '-'}
-                            {trx.pembeli_supplier ? ` · ${trx.pembeli_supplier}` : ''}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono-num font-bold text-[#F8FAFC] whitespace-nowrap">
+                            <p className="font-extrabold text-[#F8FAFC] break-words">
+                              {trx.nama_material}
+                            </p>
+                          </div>
+                          <span className="font-mono-num text-[11px] text-[#94A3B8] shrink-0">
+                            {formatTanggal(trx.tanggal)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#94A3B8] break-words">
+                          {trx.proyek_jaringan || '-'}
+                          {trx.pembeli_supplier ? ` · ${trx.pembeli_supplier}` : ''}
+                        </p>
+                        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-400/15">
+                          <span className="font-mono-num font-bold text-[#F8FAFC]">
                             {trx.tipe === 'PEMBELIAN' ? '+' : '-'} {trx.qty} {trx.satuan || ''}
-                          </td>
-                          <td className="py-3 px-3 text-right font-mono-num font-bold dark-metallic-number whitespace-nowrap">
+                          </span>
+                          <span className="font-mono-num font-bold dark-metallic-number">
                             {formatRupiah(trx.total_nilai)}
-                          </td>
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Tabel Desktop untuk Riwayat Pergerakan Material */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
+                          <th className="py-3 px-3">Tanggal</th>
+                          <th className="py-3 px-3">Jenis</th>
+                          <th className="py-3 px-3">Material</th>
+                          <th className="py-3 px-3">Proyek / Pihak</th>
+                          <th className="py-3 px-3 text-right">Qty</th>
+                          <th className="py-3 px-3 text-right">Total Nilai</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-400/15 text-xs">
+                        {filteredTransaksi.map((trx) => (
+                          <tr key={trx.id} className="hover:bg-white/[0.04] transition-colors">
+                            <td className="py-3 px-3 font-mono-num text-[#94A3B8] whitespace-nowrap">
+                              {formatTanggal(trx.tanggal)}
+                            </td>
+                            <td className="py-3 px-3 font-bold whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center gap-1 ${
+                                  trx.tipe === 'PEMBELIAN'
+                                    ? 'text-sky-300'
+                                    : trx.tipe === 'PENJUALAN_SISA'
+                                      ? 'text-emerald-400'
+                                      : 'text-rose-400'
+                                }`}
+                              >
+                                {trx.tipe === 'PEMBELIAN' ? (
+                                  <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" />
+                                ) : (
+                                  <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+                                )}
+                                {trx.tipe.replace('_', ' ')}
+                              </span>
+                            </td>
+                            <td className="py-3 px-3 font-semibold text-[#F8FAFC]">
+                              {trx.nama_material}
+                            </td>
+                            <td className="py-3 px-3 text-[#94A3B8]">
+                              {trx.proyek_jaringan || '-'}
+                              {trx.pembeli_supplier ? ` · ${trx.pembeli_supplier}` : ''}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono-num font-bold text-[#F8FAFC] whitespace-nowrap">
+                              {trx.tipe === 'PEMBELIAN' ? '+' : '-'} {trx.qty} {trx.satuan || ''}
+                            </td>
+                            <td className="py-3 px-3 text-right font-mono-num font-bold dark-metallic-number whitespace-nowrap">
+                              {formatRupiah(trx.total_nilai)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
               )}
             </div>
           </div>

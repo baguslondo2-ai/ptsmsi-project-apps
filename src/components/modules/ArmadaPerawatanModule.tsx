@@ -4,10 +4,13 @@ import {
   BellRing,
   CheckCircle2,
   ClipboardList,
+  Edit3,
   Eye,
   History,
   Loader2,
+  Plus,
   ShieldAlert,
+  Trash2,
   Truck,
   Wrench,
   X,
@@ -115,6 +118,100 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
   const isFieldOnly =
     user.role === 'kepala_mandor' || user.role === 'mandor' || user.role === 'driver';
   const canUseRekening = !readOnlyExec && !isFieldOnly;
+  const canManageFleet = user.role === 'admin_aplikasi' || user.role === 'direktur_teknik';
+
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [editingUnit, setEditingUnit] = useState<any | null>(null);
+  const [formKode, setFormKode] = useState('');
+  const [formNama, setFormNama] = useState('');
+  const [formJenis, setFormJenis] = useState<string>('Truk');
+  const [formPlat, setFormPlat] = useState('');
+  const [formPemegang, setFormPemegang] = useState('');
+  const [formKondisi, setFormKondisi] = useState<'Baik' | 'Perlu Servis' | 'Dalam Perbaikan'>('Baik');
+
+  const openAddModal = () => {
+    setEditingUnit(null);
+    setFormKode('TRK-' + Math.floor(10 + Math.random() * 90));
+    setFormNama('Truk Operasional Baru');
+    setFormJenis('Truk');
+    setFormPlat('B ' + Math.floor(1000 + Math.random() * 9000) + ' XYZ');
+    setFormPemegang(user.nama_lengkap);
+    setFormKondisi('Baik');
+    setShowAddModal(true);
+  };
+
+  const openEditModal = (unit: any) => {
+    setEditingUnit(unit);
+    setFormKode(unit.kode_unit);
+    setFormNama(unit.nama_unit);
+    setFormJenis(unit.kategori_armada || unit.jenis || 'Truk');
+    setFormPlat(unit.plat_nomor || '');
+    setFormPemegang(unit.pemegang || '');
+    setFormKondisi(unit.kondisi || 'Baik');
+    setShowAddModal(true);
+  };
+
+  const handleSaveArmada = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManageFleet) return;
+    setSaving(true);
+    try {
+      if (editingUnit) {
+        await apiFetch(`/api/armada/${editingUnit.id}`, {
+          method: 'PATCH',
+          token,
+          body: {
+            kode_unit: formKode,
+            nama_unit: formNama,
+            jenis: formJenis,
+            plat_nomor: formPlat,
+            pemegang: formPemegang,
+            kondisi: formKondisi,
+          },
+        });
+        onNotify(`Unit armada ${formKode} berhasil diperbarui.`);
+      } else {
+        await apiFetch('/api/armada', {
+          method: 'POST',
+          token,
+          body: {
+            kode_unit: formKode,
+            nama_unit: formNama,
+            jenis: formJenis,
+            plat_nomor: formPlat,
+            pemegang: formPemegang,
+            kondisi: formKondisi,
+          },
+        });
+        onNotify(`Unit armada baru ${formKode} berhasil ditambahkan.`);
+      }
+      setShowAddModal(false);
+      setEditingUnit(null);
+      await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDeleteArmada = async (unitId: string, kode: string) => {
+    if (!canManageFleet) return;
+    if (!window.confirm(`Yakin ingin menghapus unit armada ${kode}?`)) return;
+    setSaving(true);
+    try {
+      await apiFetch(`/api/armada/${unitId}`, {
+        method: 'DELETE',
+        token,
+      });
+      onNotify(`Unit armada ${kode} berhasil dihapus.`);
+      await onRefresh();
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const todayWib = useMemo(() => getTodayWibDateStr(), []);
   const currentMonthPrefix = todayWib.slice(0, 7);
@@ -579,19 +676,31 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
               })}
             </div>
 
-            {/* Tombol Notifikasi HP/Laptop */}
-            <button
-              type="button"
-              onClick={handleRequestPush}
-              className="btn-silver-neu-3d min-h-[38px] px-4 py-2 !rounded-full flex items-center gap-2 text-xs font-extrabold cursor-pointer shrink-0 self-start xl:self-auto"
-            >
-              <BellRing className="w-4 h-4 shrink-0" />
-              <span>
-                {notifPerm === 'granted'
-                  ? 'Notifikasi HP/Laptop Aktif'
-                  : 'Aktifkan Notifikasi HP/Laptop'}
-              </span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {canManageFleet && (
+                <button
+                  type="button"
+                  onClick={openAddModal}
+                  className="btn-silver-neu-3d min-h-[38px] px-4 py-2 !rounded-full flex items-center gap-2 text-xs font-extrabold cursor-pointer shrink-0"
+                >
+                  <Plus className="w-4 h-4 shrink-0" />
+                  <span>Tambah Armada Baru</span>
+                </button>
+              )}
+              {/* Tombol Notifikasi HP/Laptop */}
+              <button
+                type="button"
+                onClick={handleRequestPush}
+                className="btn-silver-neu-3d min-h-[38px] px-4 py-2 !rounded-full flex items-center gap-2 text-xs font-extrabold cursor-pointer shrink-0"
+              >
+                <BellRing className="w-4 h-4 shrink-0" />
+                <span>
+                  {notifPerm === 'granted'
+                    ? 'Notifikasi HP/Laptop Aktif'
+                    : 'Aktifkan Notifikasi HP/Laptop'}
+                </span>
+              </button>
+            </div>
           </div>
 
           {/* Filter Kategori + 12 Kartu Selector Armada 1-Klik */}
@@ -695,6 +804,41 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
                           {formatRupiah(unitStats.total)}
                         </span>
                       </div>
+
+                      {canManageFleet && (
+                        <div
+                          className={`relative z-10 flex items-center justify-end gap-1.5 pt-1.5 border-t ${
+                            isSelected ? 'border-slate-900/15' : 'border-slate-400/15'
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditModal(h.unit);
+                            }}
+                            className={`px-2.5 py-1 !rounded-full text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
+                              isSelected ? 'btn-neu text-slate-900 bg-white/40' : 'btn-silver-neu-3d text-slate-900'
+                            }`}
+                          >
+                            <Edit3 className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleDeleteArmada(h.unit.id, h.unit.kode_unit);
+                            }}
+                            className={`px-2.5 py-1 !rounded-full text-[10px] font-extrabold inline-flex items-center gap-1 cursor-pointer ${
+                              isSelected ? 'btn-neu text-rose-800 bg-rose-500/20' : 'btn-neu text-rose-300 bg-rose-500/15'
+                            }`}
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Hapus</span>
+                          </button>
+                        </div>
+                      )}
                     </button>
                   );
                 })}
@@ -847,6 +991,130 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
                 alt="Nota Bengkel"
                 className="relative z-10 w-full max-h-[70vh] object-contain rounded-xl"
               />
+            </div>
+          </div>
+        </div>
+      )}
+      {showAddModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setShowAddModal(false)}
+        >
+          <div className="silver-frame-3d max-w-lg w-full" onClick={(e) => e.stopPropagation()}>
+            <div className="dark-metallic-card p-5 w-full space-y-4">
+              <div className="relative z-10 flex items-center justify-between pb-2 border-b border-slate-400/20">
+                <div>
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">
+                    {editingUnit ? 'Edit Unit Armada' : 'Tambah Unit Armada Baru'}
+                  </p>
+                  <h3 className="text-base font-extrabold text-[#F8FAFC]">
+                    {editingUnit ? editingUnit.kode_unit : 'Registrasi Armada SMSI'}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddModal(false)}
+                  className="btn-neu p-2 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveArmada} className="relative z-10 space-y-3">
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#94A3B8]">Kode Unit (e.g. TRK-05 / CRN-02)</label>
+                  <input
+                    type="text"
+                    required
+                    value={formKode}
+                    onChange={(e) => setFormKode(e.target.value)}
+                    className="w-full bg-slate-900/60 border border-slate-400/30 rounded-xl px-3 py-2 text-xs text-white font-mono"
+                    placeholder="TRK-05"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[11px] font-bold text-[#94A3B8]">Nama Unit / Kendaraan</label>
+                  <input
+                    type="text"
+                    required
+                    value={formNama}
+                    onChange={(e) => setFormNama(e.target.value)}
+                    className="w-full bg-slate-900/60 border border-slate-400/30 rounded-xl px-3 py-2 text-xs text-white"
+                    placeholder="Truk Crane Hino Dutro"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-[#94A3B8]">Kategori / Jenis</label>
+                    <select
+                      value={formJenis}
+                      onChange={(e) => setFormJenis(e.target.value)}
+                      className="w-full bg-slate-900/60 border border-slate-400/30 rounded-xl px-3 py-2 text-xs text-white"
+                    >
+                      <option value="Truk">Truk</option>
+                      <option value="Pick Up">Pick Up</option>
+                      <option value="LCGC">LCGC</option>
+                      <option value="Innova B">Innova B</option>
+                      <option value="Innova G">Innova G</option>
+                      <option value="Yaris">Yaris</option>
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-[#94A3B8]">Plat Nomor</label>
+                    <input
+                      type="text"
+                      required
+                      value={formPlat}
+                      onChange={(e) => setFormPlat(e.target.value)}
+                      className="w-full bg-slate-900/60 border border-slate-400/30 rounded-xl px-3 py-2 text-xs text-white font-mono"
+                      placeholder="B 1234 ABC"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-[#94A3B8]">Pemegang / Driver</label>
+                    <input
+                      type="text"
+                      required
+                      value={formPemegang}
+                      onChange={(e) => setFormPemegang(e.target.value)}
+                      className="w-full bg-slate-900/60 border border-slate-400/30 rounded-xl px-3 py-2 text-xs text-white"
+                      placeholder="Nama Driver"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[11px] font-bold text-[#94A3B8]">Kondisi Awal</label>
+                    <select
+                      value={formKondisi}
+                      onChange={(e) => setFormKondisi(e.target.value as any)}
+                      className="w-full bg-slate-900/60 border border-slate-400/30 rounded-xl px-3 py-2 text-xs text-white"
+                    >
+                      <option value="Baik">Baik</option>
+                      <option value="Perlu Servis">Perlu Servis</option>
+                      <option value="Dalam Perbaikan">Dalam Perbaikan</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-400/20">
+                  <button
+                    type="button"
+                    onClick={() => setShowAddModal(false)}
+                    className="btn-neu px-4 py-2 !rounded-full text-xs font-bold cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="btn-silver-neu-3d px-5 py-2 !rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{saving ? 'Menyimpan...' : editingUnit ? 'Simpan Perubahan' : 'Tambah Armada'}</span>
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>

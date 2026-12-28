@@ -2264,19 +2264,50 @@ export async function handleSupabaseRequest<T>(
 
   // 9. MODUL 4: MAKAN & BBM
   if (url === '/api/makan-bbm' && method === 'POST') {
-    const karyawanId = String(body.karyawan_id || '');
+    const isFieldSelfOnly =
+      currentUser.role === 'karyawan_lapangan' || currentUser.role === 'laden';
+    const requestedKaryawanId = String(body.karyawan_id || '').trim();
+    let karyawanId = requestedKaryawanId;
     const jenis = body.jenis as MakanBbm['jenis'];
     const nominal = Number(body.nominal || 0);
     const lokasiProyek = String(body.lokasi_proyek || '').trim();
-    const rekeningId = body.rekening_id ? String(body.rekening_id) : '';
+    const rekeningId = !isFieldSelfOnly && body.rekening_id ? String(body.rekening_id) : '';
     const cleanDate = String(body.tanggal || new Date().toISOString().slice(0, 10));
 
-    const { data: kar, error: karErr } = await sb
-      .from('karyawan')
-      .select('*')
-      .eq('id', karyawanId)
-      .single();
-    if (karErr || !kar || !jenis || nominal <= 0 || !lokasiProyek) {
+    let kar: Record<string, unknown> | null = null;
+    if (isFieldSelfOnly) {
+      if (currentUser.karyawan_id) {
+        const { data: ownRow } = await sb
+          .from('karyawan')
+          .select('*')
+          .eq('id', currentUser.karyawan_id)
+          .maybeSingle();
+        if (ownRow) kar = ownRow as Record<string, unknown>;
+      }
+      if (!kar) {
+        const { data: allKar } = await sb.from('karyawan').select('*');
+        const matched = (allKar || []).find(
+          (k) =>
+            String(k.nama || '').trim().toLowerCase() ===
+            currentUser.nama_lengkap.trim().toLowerCase()
+        );
+        if (matched) kar = matched as Record<string, unknown>;
+      }
+      if (kar && requestedKaryawanId && requestedKaryawanId !== String(kar.id)) {
+        throw new Error('Anda hanya dapat mengajukan klaim Makan & BBM untuk akun sendiri.');
+      }
+      if (kar) karyawanId = String(kar.id);
+    }
+
+    if (!kar && karyawanId) {
+      const { data: karRow } = await sb
+        .from('karyawan')
+        .select('*')
+        .eq('id', karyawanId)
+        .maybeSingle();
+      if (karRow) kar = karRow as Record<string, unknown>;
+    }
+    if (!kar || !jenis || nominal <= 0 || !lokasiProyek) {
       throw new Error('Karyawan, jenis, lokasi proyek, dan nominal wajib diisi.');
     }
 
@@ -2290,7 +2321,7 @@ export async function handleSupabaseRequest<T>(
         tipe: 'KELUAR',
         kategori: 'Makan & BBM',
         nominal,
-        keterangan: `${jenis} - ${kar.nama} (${lokasiProyek})`,
+        keterangan: `${jenis} - ${String(kar.nama)} (${lokasiProyek})`,
         referensi_modul: 'Makan & BBM',
         referensi_id: id,
         user: currentUser,
@@ -2299,12 +2330,12 @@ export async function handleSupabaseRequest<T>(
         id: newUuid(),
         tanggal: cleanDate,
         kategori: 'Makan & BBM',
-        uraian: `${jenis} - ${kar.nama}`,
+        uraian: `${jenis} - ${String(kar.nama)}`,
         lokasi_proyek: lokasiProyek,
         nominal,
         status: 'Dibayar',
         rekening_id: rekeningId,
-        catatan_approval: `Auto-sinkron klaim ${jenis} (${kar.nama})`,
+        catatan_approval: `Auto-sinkron klaim ${jenis} (${String(kar.nama)})`,
         created_by: toNullableUuid(currentUser.id),
         approved_by: toNullableUuid(currentUser.id),
         approved_at: nowIso,
@@ -2317,7 +2348,7 @@ export async function handleSupabaseRequest<T>(
     const saved = await safeInsertRow(['makan_bbm'], {
       id,
       tanggal: cleanDate,
-      karyawan_id: kar.id,
+      karyawan_id: String(kar.id),
       jenis,
       nominal,
       lokasi_proyek: lokasiProyek,
@@ -2334,7 +2365,7 @@ export async function handleSupabaseRequest<T>(
       'CREATE',
       'Makan & BBM',
       id,
-      `Input ${jenis} untuk ${kar.nama} sebesar Rp ${nominal.toLocaleString('id-ID')}`
+      `Input ${jenis} untuk ${String(kar.nama)} sebesar Rp ${nominal.toLocaleString('id-ID')}`
     );
 
     return {
@@ -2600,6 +2631,47 @@ export async function handleSupabaseRequest<T>(
       ...saved,
       nama_unit: String(saved.nama_unit || saved.nama_kendaraan || nama),
     } as T;
+  }
+
+  if (url.startsWith('/api/armada/') && method === 'PATCH') {
+    const armadaId = url.replace('/api/armada/', '');
+    const updates: Record<string, unknown> = {};
+    if (body.kode_unit !== undefined) updates.kode_unit = String(body.kode_unit).trim().toUpperCase();
+    if (body.nama_unit !== undefined) {
+      updates.nama_unit = String(body.nama_unit).trim();
+      updates.nama_kendaraan = String(body.nama_unit).trim();
+    }
+    if (body.jenis !== undefined) updates.jenis = body.jenis;
+    if (body.plat_nomor !== undefined) updates.plat_nomor = String(body.plat_nomor).trim();
+    if (body.pemegang !== undefined) updates.pemegang = String(body.pemegang).trim();
+    if (body.kondisi !== undefined) updates.kondisi = body.kondisi;
+    if (body.foto_url !== undefined) updates.foto_url = body.foto_url ? String(body.foto_url).trim() : null;
+
+    const updated = await safeUpdateRow(['armada'], 'id', armadaId, updates);
+    await insertAuditLog(
+      currentUser,
+      'UPDATE',
+      'Master Armada',
+      armadaId,
+      `Perbarui armada ${updates.kode_unit || armadaId}`
+    );
+    return updated as T;
+  }
+
+  if (url.startsWith('/api/armada/') && method === 'DELETE') {
+    const armadaId = url.replace('/api/armada/', '');
+    const { error } = await sb.from('armada').delete().eq('id', armadaId);
+    if (error) {
+      throw new Error(`Gagal menghapus armada: ${error.message}`);
+    }
+    await insertAuditLog(
+      currentUser,
+      'DELETE',
+      'Master Armada',
+      armadaId,
+      `Hapus armada ${armadaId}`
+    );
+    return { deletedId: armadaId } as T;
   }
 
   if (url === '/api/servis-armada' && method === 'POST') {
@@ -4899,11 +4971,18 @@ export async function handleSupabaseRequest<T>(
         const namaAlat = String(obj.nama_alat || '').trim();
         const qty = Math.max(1, Number(obj.qty || 1));
         const satuan = String(obj.satuan || 'Unit').trim() || 'Unit';
+        const sourceType = (
+          obj.source_type === 'inventaris' || obj.source_type === 'material'
+            ? obj.source_type
+            : undefined
+        ) as 'inventaris' | 'material' | undefined;
         const kondisiAwal = (['Baik', 'Perlu Dicek', 'Rusak', 'Hilang'].includes(String(obj.kondisi_awal))
           ? obj.kondisi_awal
           : 'Baik') as AlatDibawaKondisi;
         return {
           id: `alt-item-${Date.now().toString(36)}-${idx}`,
+          source_type: sourceType,
+          source_id: obj.source_id ? String(obj.source_id) : undefined,
           nama_alat: namaAlat,
           qty,
           satuan,
@@ -4918,6 +4997,108 @@ export async function handleSupabaseRequest<T>(
 
     const now = new Date().toISOString();
     const { tanggal, jam } = getWibNow();
+
+    // Sinkronisasi pengurangan stok real-time dari inventaris/gudang_alat & material
+    const invList = await loadCloudDoc<InventarisFasilitas[]>(
+      'inventaris_fasilitas',
+      createInitialInventarisFasilitas
+    );
+    let invChanged = false;
+    const gudangRows = await safeSelectOptionalTable('gudang_alat');
+    const matTables = ['material', 'material_stok', 'material_jaringan'];
+    let foundMatTable = 'material';
+    let matRows: Array<Record<string, unknown>> = [];
+    for (const candidate of matTables) {
+      const rows = await safeSelectOptionalTable(candidate);
+      if (rows.length > 0) {
+        matRows = rows;
+        foundMatTable = candidate;
+        break;
+      }
+    }
+
+    for (const item of items) {
+      const invDoc =
+        item.source_type !== 'material'
+          ? invList.find(
+              (f) =>
+                (item.source_id && f.id === item.source_id) ||
+                f.nama_item.trim().toLowerCase() === item.nama_alat.trim().toLowerCase()
+            )
+          : undefined;
+      const gudangRow =
+        item.source_type !== 'material'
+          ? gudangRows.find(
+              (g) =>
+                (item.source_id && String(g.id || '') === item.source_id) ||
+                String(g.nama_item || g.nama_alat || g.nama || '')
+                  .trim()
+                  .toLowerCase() === item.nama_alat.trim().toLowerCase()
+            )
+          : undefined;
+
+      if (invDoc || gudangRow) {
+        const currentQty = Number(invDoc?.jumlah ?? gudangRow?.jumlah ?? gudangRow?.qty ?? 0);
+        if (item.source_id && currentQty < item.qty) {
+          throw new Error(
+            `Stok "${item.nama_alat}" tersisa ${currentQty} unit, tidak mencukupi untuk ${item.qty} unit.`
+          );
+        }
+        const nextQty = Math.max(0, currentQty - item.qty);
+        item.source_type = 'inventaris';
+        item.source_id = invDoc?.id || String(gudangRow?.id || item.source_id || '');
+        if (invDoc) {
+          invDoc.jumlah = nextQty;
+          invDoc.updated_at = now;
+          invChanged = true;
+        }
+        if (gudangRow?.id) {
+          try {
+            await safeUpdateRow(['gudang_alat'], 'id', String(gudangRow.id), {
+              jumlah: nextQty,
+              updated_at: now,
+            });
+          } catch {
+            // Abaikan jika tabel gudang_alat hanya read-only atau kolom berbeda
+          }
+        }
+        continue;
+      }
+
+      const matRow = matRows.find(
+        (m) =>
+          (item.source_id && String(m.id || '') === item.source_id) ||
+          String(m.nama_material || '')
+            .trim()
+            .toLowerCase() === item.nama_alat.trim().toLowerCase()
+      );
+      if (matRow?.id) {
+        const currentStock = Number(matRow.stok_saat_ini ?? matRow.stok_tersedia ?? 0);
+        if (item.source_id && currentStock < item.qty) {
+          throw new Error(
+            `Stok "${String(matRow.nama_material || item.nama_alat)}" tersisa ${currentStock} ${String(matRow.satuan || item.satuan)}.`
+          );
+        }
+        const nextStock = Math.max(0, currentStock - item.qty);
+        item.source_type = 'material';
+        item.source_id = String(matRow.id);
+        await safeUpdateRow(
+          [foundMatTable, 'material', 'material_stok', 'material_jaringan'],
+          'id',
+          String(matRow.id),
+          {
+            stok_saat_ini: nextStock,
+            stok_tersedia: nextStock,
+            updated_at: now,
+          }
+        );
+      }
+    }
+
+    if (invChanged) {
+      await saveCloudDoc('inventaris_fasilitas', invList);
+    }
+
     const entry: AlatDibawaLog = {
       id: `alt-${newUuid().slice(0, 8)}`,
       tanggal: String(body.tanggal || tanggal),
@@ -4931,6 +5112,8 @@ export async function handleSupabaseRequest<T>(
       items,
       status: 'Menunggu Konfirmasi',
       catatan: String(body.catatan || '').trim(),
+      stock_deducted: true,
+      stock_restored: false,
       created_at: now,
       updated_at: now,
     };
@@ -4963,18 +5146,6 @@ export async function handleSupabaseRequest<T>(
     if (!target) throw new Error('Catatan alat dibawa tidak ditemukan.');
     const now = new Date().toISOString();
 
-    if (['Menunggu Konfirmasi', 'Keluar di Lapangan', 'Dikembalikan'].includes(String(body.status))) {
-      const nextStatus = body.status as AlatDibawaStatus;
-      target.status = nextStatus;
-      if (nextStatus === 'Keluar di Lapangan') {
-        target.dikonfirmasi_oleh = `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`;
-        target.dikonfirmasi_at = now;
-      } else if (nextStatus === 'Dikembalikan') {
-        target.dikembalikan_oleh = `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`;
-        target.dikembalikan_at = now;
-      }
-    }
-
     if (Array.isArray(body.items)) {
       const incoming = body.items as Array<Record<string, unknown>>;
       target.items = target.items.map((item) => {
@@ -4988,6 +5159,107 @@ export async function handleSupabaseRequest<T>(
           catatan_kondisi: found.catatan_kondisi !== undefined ? String(found.catatan_kondisi).trim() : item.catatan_kondisi,
         };
       });
+    }
+
+    if (['Menunggu Konfirmasi', 'Keluar di Lapangan', 'Dikembalikan'].includes(String(body.status))) {
+      const nextStatus = body.status as AlatDibawaStatus;
+      const prevStatus = target.status;
+      target.status = nextStatus;
+      if (nextStatus === 'Keluar di Lapangan') {
+        target.dikonfirmasi_oleh = `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`;
+        target.dikonfirmasi_at = now;
+      } else if (nextStatus === 'Dikembalikan') {
+        target.dikembalikan_oleh = `${currentUser.nama_lengkap} (${ROLE_LABELS[currentUser.role]})`;
+        target.dikembalikan_at = now;
+        if (prevStatus !== 'Dikembalikan' && target.stock_deducted && !target.stock_restored) {
+          const invList = await loadCloudDoc<InventarisFasilitas[]>(
+            'inventaris_fasilitas',
+            createInitialInventarisFasilitas
+          );
+          let invChanged = false;
+          const gudangRows = await safeSelectOptionalTable('gudang_alat');
+          const matTables = ['material', 'material_stok', 'material_jaringan'];
+          let foundMatTable = 'material';
+          let matRows: Array<Record<string, unknown>> = [];
+          for (const candidate of matTables) {
+            const rows = await safeSelectOptionalTable(candidate);
+            if (rows.length > 0) {
+              matRows = rows;
+              foundMatTable = candidate;
+              break;
+            }
+          }
+
+          for (const item of target.items) {
+            if (item.kondisi_akhir === 'Hilang') continue;
+            const invDoc =
+              item.source_type !== 'material'
+                ? invList.find(
+                    (f) =>
+                      (item.source_id && f.id === item.source_id) ||
+                      f.nama_item.trim().toLowerCase() === item.nama_alat.trim().toLowerCase()
+                  )
+                : undefined;
+            const gudangRow =
+              item.source_type !== 'material'
+                ? gudangRows.find(
+                    (g) =>
+                      (item.source_id && String(g.id || '') === item.source_id) ||
+                      String(g.nama_item || g.nama_alat || g.nama || '')
+                        .trim()
+                        .toLowerCase() === item.nama_alat.trim().toLowerCase()
+                  )
+                : undefined;
+
+            if (invDoc || gudangRow) {
+              const currentQty = Number(invDoc?.jumlah ?? gudangRow?.jumlah ?? gudangRow?.qty ?? 0);
+              const nextQty = Math.max(0, currentQty + item.qty);
+              if (invDoc) {
+                invDoc.jumlah = nextQty;
+                invDoc.updated_at = now;
+                invChanged = true;
+              }
+              if (gudangRow?.id) {
+                try {
+                  await safeUpdateRow(['gudang_alat'], 'id', String(gudangRow.id), {
+                    jumlah: nextQty,
+                    updated_at: now,
+                  });
+                } catch {
+                  // Abaikan jika tabel gudang_alat tidak mendukung update
+                }
+              }
+              continue;
+            }
+
+            const matRow = matRows.find(
+              (m) =>
+                (item.source_id && String(m.id || '') === item.source_id) ||
+                String(m.nama_material || '')
+                  .trim()
+                  .toLowerCase() === item.nama_alat.trim().toLowerCase()
+            );
+            if (matRow?.id) {
+              const currentStock = Number(matRow.stok_saat_ini ?? matRow.stok_tersedia ?? 0);
+              const nextStock = Math.max(0, currentStock + item.qty);
+              await safeUpdateRow(
+                [foundMatTable, 'material', 'material_stok', 'material_jaringan'],
+                'id',
+                String(matRow.id),
+                {
+                  stok_saat_ini: nextStock,
+                  stok_tersedia: nextStock,
+                  updated_at: now,
+                }
+              );
+            }
+          }
+          if (invChanged) {
+            await saveCloudDoc('inventaris_fasilitas', invList);
+          }
+          target.stock_restored = true;
+        }
+      }
     }
 
     if (body.catatan !== undefined) target.catatan = String(body.catatan).trim();

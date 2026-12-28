@@ -290,6 +290,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   if (
     user.role === 'direktur_utama' ||
     user.role === 'admin_aplikasi' ||
+    user.role === 'admin_kantor' ||
     user.role === 'direktur_teknik' ||
     user.role === 'direktur_keuangan'
   ) {

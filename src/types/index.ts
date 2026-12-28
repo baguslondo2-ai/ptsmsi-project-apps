@@ -792,6 +792,8 @@ export type AlatDibawaStatus = 'Menunggu Konfirmasi' | 'Keluar di Lapangan' | 'D
 
 export interface AlatDibawaItem {
   id: string;
+  source_type?: 'inventaris' | 'material';
+  source_id?: string;
   nama_alat: string;
   qty: number;
   satuan: string;
@@ -813,6 +815,8 @@ export interface AlatDibawaLog {
   items: AlatDibawaItem[];
   status: AlatDibawaStatus;
   catatan: string;
+  stock_deducted?: boolean;
+  stock_restored?: boolean;
   dikonfirmasi_oleh?: string;
   dikonfirmasi_at?: string;
   dikembalikan_oleh?: string;

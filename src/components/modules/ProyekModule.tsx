@@ -392,7 +392,7 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
       {/* Form Buat Proyek Baru */}
       {showAddProyek && canCreateProject && (
         <div className="silver-frame-3d">
-          <form onSubmit={handleCreateProyek} className="neu-surface p-5 space-y-4">
+          <form onSubmit={handleCreateProyek} className="dark-metallic-card neu-surface p-5 space-y-4">
             <h3 className="text-sm font-extrabold text-[#F8FAFC]">
               Formulir Proyek Baru (Skala Rp Miliar)
             </h3>
@@ -502,7 +502,7 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
       <div className="space-y-4">
         {proyekList.length === 0 ? (
           <div className="silver-frame-3d">
-            <div className="neu-surface p-8 text-center text-sm text-[#94A3B8]">
+            <div className="dark-metallic-card neu-surface p-8 text-center text-sm text-[#94A3B8]">
               Belum ada data proyek. Direktur Utama atau Admin Kantor dapat menambahkan proyek baru.
             </div>
           </div>
@@ -514,7 +514,7 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
 
             return (
               <div key={proyek.id} className="silver-frame-3d">
-                <div className="neu-surface p-5 space-y-4">
+                <div className="dark-metallic-card neu-surface p-5 space-y-4">
                   <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -557,7 +557,7 @@ export const ProyekModule: React.FC<ProyekModuleProps> = ({
                     <div className="flex items-center gap-3 shrink-0">
                       <div className="text-right">
                         <p className="text-[11px] text-[#94A3B8] font-semibold">Nilai Kontrak</p>
-                        <p className="text-lg font-extrabold text-[#F8FAFC]">
+                        <p className="text-lg font-extrabold dark-metallic-number">
                           {formatMiliar(proyek.nilai_kontrak)}
                         </p>
                       </div>

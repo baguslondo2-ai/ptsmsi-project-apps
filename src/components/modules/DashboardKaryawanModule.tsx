@@ -12,8 +12,11 @@ import {
   LogIn,
   LogOut,
   MapPin,
+  Minus,
   Navigation,
+  Plus,
   RefreshCw,
+  Send,
   Truck,
   UserCheck,
   Users,
@@ -28,6 +31,7 @@ import {
   type AppDataset,
   type DailyFieldRole,
   type KinerjaKaryawan,
+  type MakanBbm,
   type ModuleId,
   type PenugasanHarianEntry,
   type UserProfile,
@@ -50,6 +54,7 @@ import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { FeatureHeader } from '../FeatureHeader';
 import { GeofenceGoogleMap } from '../GeofenceGoogleMap';
 import { DonutRing3DChart } from '../DonutRing3DChart';
+import { ReceiptUpload } from '../ReceiptUpload';
 import { StatusLabel } from '../StatusLabel';
 import { ToastContainer, useToast } from '../ToastNotification';
 
@@ -111,6 +116,13 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [historyTab, setHistoryTab] = useState<'GAJI' | 'MAKAN_BBM'>('GAJI');
+  const [showClaimPanel, setShowClaimPanel] = useState(false);
+  const [claimJenis, setClaimJenis] = useState<MakanBbm['jenis']>('Uang Makan');
+  const [claimNominal, setClaimNominal] = useState<number>(50000);
+  const [claimLokasi, setClaimLokasi] = useState<string>('');
+  const [claimKetPreset, setClaimKetPreset] = useState<string>('Makan siang tim lapangan');
+  const [claimNotaUrl, setClaimNotaUrl] = useState<string | undefined>(undefined);
+  const [submittingClaim, setSubmittingClaim] = useState(false);
   const { toasts, showToast, dismiss } = useToast();
 
   const resolvedDaily = useMemo(
@@ -209,6 +221,55 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
     );
     return byName || data.karyawan[0] || null;
   }, [data.karyawan, user]);
+
+  const activeClaimLocations = useMemo(() => {
+    const projectLocs = (data.proyek || [])
+      .filter((p) => p.status !== 'Ditolak' && p.status !== 'Selesai')
+      .map((p) => p.lokasi || p.nama_proyek)
+      .filter(Boolean);
+    return Array.from(new Set([...projectLocs, 'Operasional Harian PT SMSI'])).slice(0, 6);
+  }, [data.proyek]);
+
+  const handleSubmitMakanBbmClaim = async () => {
+    if (!myKaryawan) {
+      const msg = 'Data master karyawan akun Anda belum terhubung.';
+      setError(msg);
+      showToast('error', msg, 'Gagal Kirim Klaim');
+      return;
+    }
+    const targetLokasi = claimLokasi || activeClaimLocations[0] || 'Operasional Harian PT SMSI';
+    setSubmittingClaim(true);
+    setError(null);
+    setFeedback(null);
+    try {
+      await apiFetch('/api/makan-bbm', {
+        method: 'POST',
+        token,
+        body: {
+          tanggal: clock.dateStr,
+          karyawan_id: myKaryawan.id,
+          jenis: claimJenis,
+          nominal: claimNominal,
+          lokasi_proyek: targetLokasi,
+          keterangan: claimKetPreset,
+          foto_nota_url: claimNotaUrl,
+        },
+      });
+      setClaimNotaUrl(undefined);
+      setShowClaimPanel(false);
+      setHistoryTab('MAKAN_BBM');
+      await onRefresh();
+      const msg = `Klaim ${claimJenis} (${formatRupiah(claimNominal)}) terkirim real-time ke Keuangan!`;
+      setFeedback(msg);
+      showToast('success', msg, 'Klaim Terkirim');
+    } catch (err) {
+      const msg = (err as Error).message || 'Gagal mengirim klaim Makan & BBM.';
+      setError(msg);
+      showToast('error', msg, 'Gagal Kirim Klaim');
+    } finally {
+      setSubmittingClaim(false);
+    }
+  };
 
   const settings = data.pengaturan_absensi || {
     jam_masuk: '08:00',
@@ -598,7 +659,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
       {/* Banner Dinamis: Peran Tugas Hari Ini & Akses Cepat Fitur Aktif */}
       {isFieldWorker && (
         <BentoCard className="silver-frame-3d">
-          <div className="neu-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="dark-metallic-card neu-surface p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="flex items-start gap-3.5 min-w-0">
               <div
                 className={`w-11 h-11 rounded-2xl border flex items-center justify-center shrink-0 ${DAILY_ROLE_BADGE_STYLES[activeDailyRole]}`}
@@ -688,7 +749,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
 
       {/* 1. Kartu Profil & Foto Karyawan */}
       <BentoCard className="silver-frame-3d">
-        <div className="neu-surface p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div className="dark-metallic-card neu-surface p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="flex items-center gap-4 sm:gap-5">
           <div className="relative shrink-0">
             <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl neu-inset overflow-hidden flex items-center justify-center bg-[#0A0B0F] border border-slate-400/25">
@@ -760,25 +821,25 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
       </BentoCard>
 
       {error && (
-        <div className="neu-surface p-4 border border-[#EF4444]/35 bg-[#EF4444]/10 text-xs font-semibold text-[#EF4444] flex items-start gap-2.5">
+        <div className="dark-metallic-card neu-surface p-4 border border-[#EF4444]/35 bg-[#EF4444]/10 text-xs font-semibold text-[#EF4444] flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
       )}
 
       {feedback && (
-        <div className="neu-surface p-4 border border-[#22C55E]/35 bg-[#22C55E]/10 text-xs font-semibold text-[#22C55E] flex items-start gap-2.5">
+        <div className="dark-metallic-card neu-surface p-4 border border-[#22C55E]/35 bg-[#22C55E]/10 text-xs font-semibold text-[#22C55E] flex items-start gap-2.5">
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{feedback}</span>
         </div>
       )}
 
       {/* Grid Utama: Absensi GPS (Kiri/Atas) & Kinerja Pribadi (Kanan/Bawah) */}
-      <BentoFrameGroup className="silver-frame-3d">
+      <BentoFrameGroup id="karyawan-absen" className="silver-frame-3d scroll-mt-6">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-stretch">
           {/* 2. Tombol Absensi Berbasis GPS Geofencing (1-Klik) */}
           <BentoCard className="h-full">
-            <div className="neu-surface h-full p-5 sm:p-6 space-y-5 flex flex-col justify-between">
+            <div className="dark-metallic-card neu-surface h-full p-5 sm:p-6 space-y-5 flex flex-col justify-between">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="text-base sm:text-lg font-bold text-[#F8FAFC] flex items-center gap-2">
@@ -907,7 +968,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {DAILY_FIELD_ROLES.map((rOpt) => {
                   const isSelected = selectedDailyRole === rOpt;
                   return (
@@ -915,10 +976,8 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                       key={rOpt}
                       type="button"
                       onClick={() => setSelectedDailyRole(rOpt)}
-                      className={`min-h-[38px] px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold cursor-pointer text-center ${
-                        isSelected
-                          ? DAILY_ROLE_BADGE_STYLES[rOpt]
-                          : 'bg-transparent border-slate-500/25 text-[#94A3B8] hover:text-[#F8FAFC]'
+                      className={`min-h-[38px] px-2.5 py-1.5 !rounded-xl text-[11px] font-extrabold cursor-pointer text-center ${
+                        isSelected ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
                       }`}
                     >
                       {DAILY_FIELD_ROLE_LABELS[rOpt]}
@@ -1017,7 +1076,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
 
           {/* 3. Ringkasan Kinerja Pribadi & Indikator Penilaian */}
           <BentoCard className="h-full">
-            <div className="neu-surface h-full p-5 sm:p-6 space-y-5">
+            <div className="dark-metallic-card neu-surface h-full p-5 sm:p-6 space-y-5">
           <div className="flex items-start justify-between gap-3">
             <div>
               <h3 className="text-base sm:text-lg font-bold text-[#F8FAFC] flex items-center gap-2">
@@ -1198,7 +1257,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
 
       {/* Peta Live Geofencing Lokasi Kantor & Posisi GPS Karyawan */}
       <BentoCard className="silver-frame-3d">
-        <div className="neu-surface p-5 sm:p-6 space-y-3">
+        <div className="dark-metallic-card neu-surface p-5 sm:p-6 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <MapPin className="w-5 h-5 text-[#CBD5E1] shrink-0" />
@@ -1247,141 +1306,360 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
         </div>
       </BentoCard>
 
-      {/* 4. Riwayat Penerimaan Gaji & Uang Makan / BBM + Log Absensi Terakhir */}
-      <BentoFrameGroup className="silver-frame-3d">
+      {/* 4. Klaim Cepat Makan & BBM + Riwayat Slip Gaji + Log Absensi */}
+      <BentoFrameGroup id="karyawan-makan-bbm" className="silver-frame-3d scroll-mt-6">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
-          <BentoCard className="h-full lg:col-span-2">
-            <div className="neu-surface h-full p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-base font-bold text-[#F8FAFC]">
-                  Riwayat Penerimaan Gaji &amp; Uang Makan / BBM
-                </h3>
-                <p className="text-xs text-[#94A3B8]">
-                  Rincian penghasilan dan uang operasional lapangan khusus milik Anda
-                </p>
+          <BentoCard id="karyawan-slip-gaji" className="h-full lg:col-span-2 scroll-mt-6">
+            <div className="dark-metallic-card neu-surface h-full p-4 sm:p-5 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold text-[#F8FAFC]">
+                    Slip Gaji Bulanan &amp; Klaim Makan / BBM
+                  </h3>
+                  <p className="text-xs text-[#94A3B8]">
+                    Ajukan klaim uang makan/BBM beserta foto nota &amp; pantau slip gaji resmi Anda
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowClaimPanel((v) => !v)}
+                    className="btn-silver-neu-3d px-3.5 py-1.5 text-xs font-extrabold !rounded-full flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Fuel className="w-3.5 h-3.5 shrink-0" />
+                    <span>{showClaimPanel ? 'Tutup Form Klaim' : '+ Klaim Makan / BBM'}</span>
+                  </button>
+                  <div className="neu-inset p-1 flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setHistoryTab('GAJI')}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer ${
+                        historyTab === 'GAJI' ? 'btn-silver-neu-3d' : 'text-[#94A3B8]'
+                      }`}
+                    >
+                      <Wallet className="w-3.5 h-3.5 shrink-0" />
+                      <span>Slip Gaji ({myPayroll.length})</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHistoryTab('MAKAN_BBM')}
+                      className={`px-3 py-1.5 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer ${
+                        historyTab === 'MAKAN_BBM' ? 'btn-silver-neu-3d' : 'text-[#94A3B8]'
+                      }`}
+                    >
+                      <Fuel className="w-3.5 h-3.5 shrink-0" />
+                      <span>Makan/BBM ({myMakanBbm.length})</span>
+                    </button>
+                  </div>
+                </div>
               </div>
-              <div className="neu-inset p-1 flex items-center gap-1 self-start">
-                <button
-                  type="button"
-                  onClick={() => setHistoryTab('GAJI')}
-                  className={`px-3.5 py-1.5 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer ${
-                    historyTab === 'GAJI' ? 'btn-silver-neu-3d' : 'text-[#94A3B8]'
-                  }`}
-                >
-                  <Wallet className="w-3.5 h-3.5 shrink-0" />
-                  <span>Gaji Bulanan ({myPayroll.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHistoryTab('MAKAN_BBM')}
-                  className={`px-3.5 py-1.5 text-xs font-bold rounded-xl flex items-center gap-1.5 cursor-pointer ${
-                    historyTab === 'MAKAN_BBM' ? 'btn-silver-neu-3d' : 'text-[#94A3B8]'
-                  }`}
-                >
-                  <Fuel className="w-3.5 h-3.5 shrink-0" />
-                  <span>Makan &amp; BBM ({myMakanBbm.length})</span>
-                </button>
-              </div>
-            </div>
 
-            {historyTab === 'GAJI' ? (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
-                      <th className="py-3.5 pr-4">Periode</th>
-                      <th className="py-3.5 px-4 text-right">Gaji Pokok</th>
-                      <th className="py-3.5 px-4 text-right">Lembur + Tunj.</th>
-                      <th className="py-3.5 px-4 text-right">Potongan</th>
-                      <th className="py-3.5 px-4 text-right">Total Diterima</th>
-                      <th className="py-3.5 pl-4 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-400/15 text-xs">
+              {showClaimPanel && (
+                <div className="dark-metallic-card neu-inset rounded-2xl p-4 space-y-3.5 border border-slate-400/25">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-extrabold text-[#F8FAFC] flex items-center gap-1.5">
+                      <Fuel className="w-4 h-4 text-sky-400 shrink-0" />
+                      <span>Klaim Cepat Uang Makan &amp; BBM (1-Klik + Nota)</span>
+                    </p>
+                    <span className="text-base font-mono-num font-extrabold dark-metallic-number">
+                      {formatRupiah(claimNominal)}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-bold text-[#94A3B8] block">
+                      1. Pilih Paket / Jenis Klaim
+                    </span>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {(
+                        [
+                          { jenis: 'Uang Makan' as const, defaultNom: 50000, ket: 'Makan harian tim lapangan' },
+                          { jenis: 'BBM' as const, defaultNom: 50000, ket: 'BBM operasional kendaraan lapangan' },
+                          { jenis: 'Uang Makan & BBM' as const, defaultNom: 150000, ket: 'Paket makan & BBM tugas lapangan' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.jenis}
+                          type="button"
+                          onClick={() => {
+                            setClaimJenis(opt.jenis);
+                            setClaimNominal(opt.defaultNom);
+                            setClaimKetPreset(opt.ket);
+                          }}
+                          className={`min-h-[38px] px-3 py-1.5 !rounded-xl text-xs font-extrabold cursor-pointer ${
+                            claimJenis === opt.jenis ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                          }`}
+                        >
+                          {opt.jenis}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-bold text-[#94A3B8] block">
+                      2. Nominal Cepat &amp; Stepper (± Rp 25 rb)
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[35000, 50000, 100000, 150000, 250000].map((nom) => (
+                        <button
+                          key={nom}
+                          type="button"
+                          onClick={() => setClaimNominal(nom)}
+                          className={`min-h-[34px] px-3 py-1 !rounded-full text-[11px] font-extrabold font-mono-num cursor-pointer ${
+                            claimNominal === nom ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                          }`}
+                        >
+                          {formatRupiah(nom)}
+                        </button>
+                      ))}
+                      <div className="flex items-center gap-1 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => setClaimNominal((v) => Math.max(10000, v - 25000))}
+                          className="btn-neu w-8 h-8 !rounded-full flex items-center justify-center cursor-pointer"
+                          aria-label="Kurangi nominal 25 ribu"
+                        >
+                          <Minus className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setClaimNominal((v) => v + 25000)}
+                          className="btn-neu w-8 h-8 !rounded-full flex items-center justify-center cursor-pointer"
+                          aria-label="Tambah nominal 25 ribu"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <span className="text-[11px] font-bold text-[#94A3B8] block">
+                      3. Lokasi Proyek / Tugas
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {activeClaimLocations.map((loc) => {
+                        const isPicked = (claimLokasi || activeClaimLocations[0]) === loc;
+                        return (
+                          <button
+                            key={loc}
+                            type="button"
+                            onClick={() => setClaimLokasi(loc)}
+                            className={`px-3 py-1.5 !rounded-full text-[11px] font-bold cursor-pointer ${
+                              isPicked ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                            }`}
+                          >
+                            {loc}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <ReceiptUpload
+                    token={token}
+                    value={claimNotaUrl}
+                    onChange={setClaimNotaUrl}
+                    label="4. Foto Bukti Nota / Struk BBM atau Makan (Opsional)"
+                  />
+
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      disabled={submittingClaim}
+                      onClick={handleSubmitMakanBbmClaim}
+                      className="btn-silver-neu-3d min-h-[40px] px-5 py-2 !rounded-full text-xs font-extrabold flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                    >
+                      {submittingClaim ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Send className="w-4 h-4" />
+                      )}
+                      <span>
+                        {submittingClaim ? 'Mengirim Klaim...' : `Kirim Klaim (${formatRupiah(claimNominal)})`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {historyTab === 'GAJI' ? (
+                <>
+                  {/* Kartu 1 Kolom Mobile untuk Slip Gaji Bulanan */}
+                  <div className="md:hidden grid grid-cols-1 gap-3">
                     {myPayroll.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="py-8 text-center text-[#94A3B8]">
-                          Belum ada riwayat slip gaji untuk akun Anda.
-                        </td>
-                      </tr>
+                      <p className="py-8 text-center text-xs text-[#94A3B8]">
+                        Belum ada riwayat slip gaji untuk akun Anda.
+                      </p>
                     ) : (
                       myPayroll.map((p) => (
-                        <tr key={p.id}>
-                          <td className="py-3.5 pr-4 font-bold text-[#F8FAFC] whitespace-nowrap">
-                            {NAMA_BULAN[p.bulan - 1]} {p.tahun}
-                          </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">
-                            {formatRupiah(p.gaji_pokok)}
-                          </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-[#22C55E]">
-                            +{formatRupiah(p.lembur + p.tunjangan)}
-                          </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-[#EF4444]">
-                            -{formatRupiah(p.potongan)}
-                          </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">
-                            {formatRupiah(p.total_bersih)}
-                          </td>
-                          <td className="py-3.5 pl-4 text-right whitespace-nowrap">
+                        <div key={`mob-${p.id}`} className="dark-metallic-card p-3.5 space-y-2 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-extrabold text-[#F8FAFC]">
+                              {NAMA_BULAN[p.bulan - 1]} {p.tahun}
+                            </span>
                             <StatusLabel status={p.status === 'Dibayar' ? 'Dibayar' : 'Diproses'} />
-                          </td>
-                        </tr>
+                          </div>
+                          <p className="text-xl font-bold font-mono-num dark-metallic-number tracking-tight">
+                            {formatRupiah(p.total_bersih)}
+                          </p>
+                          <div className="space-y-1 pt-2 border-t border-slate-400/15 text-[11px]">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[#94A3B8]">Gaji Pokok</span>
+                              <span className="font-mono-num font-bold text-[#F8FAFC]">
+                                {formatRupiah(p.gaji_pokok)}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[#94A3B8]">Lembur + Tunjangan</span>
+                              <span className="font-mono-num font-bold text-[#22C55E]">
+                                +{formatRupiah(p.lembur + p.tunjangan)}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[#94A3B8]">Potongan</span>
+                              <span className="font-mono-num font-bold text-[#EF4444]">
+                                -{formatRupiah(p.potongan)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
                       ))
                     )}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
-                      <th className="py-3.5 pr-4">Tanggal</th>
-                      <th className="py-3.5 px-4">Jenis &amp; Proyek</th>
-                      <th className="py-3.5 px-4 text-right">Nominal</th>
-                      <th className="py-3.5 pl-4 text-right">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-400/15 text-xs">
+                  </div>
+
+                  {/* Tabel Desktop Slip Gaji Bulanan */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
+                          <th className="py-3.5 pr-4">Periode</th>
+                          <th className="py-3.5 px-4 text-right">Gaji Pokok</th>
+                          <th className="py-3.5 px-4 text-right">Lembur + Tunj.</th>
+                          <th className="py-3.5 px-4 text-right">Potongan</th>
+                          <th className="py-3.5 px-4 text-right">Total Diterima</th>
+                          <th className="py-3.5 pl-4 text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-400/15 text-xs">
+                        {myPayroll.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="py-8 text-center text-[#94A3B8]">
+                              Belum ada riwayat slip gaji untuk akun Anda.
+                            </td>
+                          </tr>
+                        ) : (
+                          myPayroll.map((p) => (
+                            <tr key={p.id}>
+                              <td className="py-3.5 pr-4 font-bold text-[#F8FAFC] whitespace-nowrap">
+                                {NAMA_BULAN[p.bulan - 1]} {p.tahun}
+                              </td>
+                              <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">
+                                {formatRupiah(p.gaji_pokok)}
+                              </td>
+                              <td className="py-3.5 px-4 text-right font-mono-num font-bold text-[#22C55E]">
+                                +{formatRupiah(p.lembur + p.tunjangan)}
+                              </td>
+                              <td className="py-3.5 px-4 text-right font-mono-num font-bold text-[#EF4444]">
+                                -{formatRupiah(p.potongan)}
+                              </td>
+                              <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">
+                                {formatRupiah(p.total_bersih)}
+                              </td>
+                              <td className="py-3.5 pl-4 text-right whitespace-nowrap">
+                                <StatusLabel status={p.status === 'Dibayar' ? 'Dibayar' : 'Diproses'} />
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : (
+                <>
+                  {/* Kartu 1 Kolom Mobile untuk Riwayat Makan & BBM */}
+                  <div className="md:hidden grid grid-cols-1 gap-3">
                     {myMakanBbm.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="py-8 text-center text-[#94A3B8]">
-                          Belum ada catatan uang makan &amp; BBM untuk Anda.
-                        </td>
-                      </tr>
+                      <p className="py-8 text-center text-xs text-[#94A3B8]">
+                        Belum ada catatan uang makan &amp; BBM untuk Anda.
+                      </p>
                     ) : (
                       myMakanBbm.map((m) => (
-                        <tr key={m.id}>
-                          <td className="py-3.5 pr-4 font-mono-num text-[#94A3B8] whitespace-nowrap">
-                            {formatTanggal(m.tanggal)}
-                          </td>
-                          <td className="py-3.5 px-4">
-                            <p className="font-bold text-[#F8FAFC]">{m.jenis}</p>
-                            <p className="text-[11px] text-[#94A3B8]">
-                              {m.lokasi_proyek}
-                              {m.keterangan ? ` · ${m.keterangan}` : ''}
-                            </p>
-                          </td>
-                          <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">
-                            {formatRupiah(m.nominal)}
-                          </td>
-                          <td className="py-3.5 pl-4 text-right whitespace-nowrap">
+                        <div key={`mob-${m.id}`} className="dark-metallic-card p-3.5 space-y-2 text-xs">
+                          <div className="flex items-start justify-between gap-2">
+                            <div>
+                              <p className="font-extrabold text-[#F8FAFC]">{m.jenis}</p>
+                              <p className="text-[11px] font-mono-num text-[#94A3B8]">
+                                {formatTanggal(m.tanggal)}
+                              </p>
+                            </div>
                             <StatusLabel status={m.status_bayar === 'Dibayar' ? 'Dibayar' : 'Diproses'} />
-                          </td>
-                        </tr>
+                          </div>
+                          <p className="text-lg font-bold font-mono-num dark-metallic-number">
+                            {formatRupiah(m.nominal)}
+                          </p>
+                          <p className="text-[11px] text-[#94A3B8] break-words">
+                            {m.lokasi_proyek}
+                            {m.keterangan ? ` · ${m.keterangan}` : ''}
+                          </p>
+                        </div>
                       ))
                     )}
-                  </tbody>
-                </table>
-              </div>
-            )}
+                  </div>
+
+                  {/* Tabel Desktop Makan & BBM */}
+                  <div className="hidden md:block overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                      <thead>
+                        <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
+                          <th className="py-3.5 pr-4">Tanggal</th>
+                          <th className="py-3.5 px-4">Jenis &amp; Proyek</th>
+                          <th className="py-3.5 px-4 text-right">Nominal</th>
+                          <th className="py-3.5 pl-4 text-right">Status</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-400/15 text-xs">
+                        {myMakanBbm.length === 0 ? (
+                          <tr>
+                            <td colSpan={4} className="py-8 text-center text-[#94A3B8]">
+                              Belum ada catatan uang makan &amp; BBM untuk Anda.
+                            </td>
+                          </tr>
+                        ) : (
+                          myMakanBbm.map((m) => (
+                            <tr key={m.id}>
+                              <td className="py-3.5 pr-4 font-mono-num text-[#94A3B8] whitespace-nowrap">
+                                {formatTanggal(m.tanggal)}
+                              </td>
+                              <td className="py-3.5 px-4">
+                                <p className="font-bold text-[#F8FAFC]">{m.jenis}</p>
+                                <p className="text-[11px] text-[#94A3B8]">
+                                  {m.lokasi_proyek}
+                                  {m.keterangan ? ` · ${m.keterangan}` : ''}
+                                </p>
+                              </td>
+                              <td className="py-3.5 px-4 text-right font-mono-num font-bold text-rupiah-metallic">
+                                {formatRupiah(m.nominal)}
+                              </td>
+                              <td className="py-3.5 pl-4 text-right whitespace-nowrap">
+                                <StatusLabel status={m.status_bayar === 'Dibayar' ? 'Dibayar' : 'Diproses'} />
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </div>
           </BentoCard>
 
           {/* Riwayat Absensi Terbaru */}
           <BentoCard className="h-full">
-            <div className="neu-surface h-full p-5 space-y-4">
+            <div className="dark-metallic-card neu-surface h-full p-5 space-y-4">
             <div>
               <h3 className="text-base font-bold text-[#F8FAFC]">Riwayat Absensi Terakhir</h3>
               <p className="text-xs text-[#94A3B8]">Log kehadiran GPS Anda</p>
