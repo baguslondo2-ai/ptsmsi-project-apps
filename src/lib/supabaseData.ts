@@ -382,7 +382,8 @@ function rememberActiveUser(u: UserProfile, token?: string): void {
   if (token) sessionUserCache.set(token, u);
   if (typeof window !== 'undefined') {
     try {
-      window.sessionStorage.setItem('pt_smsi_active_profile', JSON.stringify(u));
+      // Hapus cache profil lama di sessionStorage agar profil selalu bersumber dari Supabase
+      window.sessionStorage.removeItem('pt_smsi_active_profile');
     } catch {
       // Ignore sessionStorage errors
     }
@@ -576,16 +577,9 @@ async function resolveCurrentUser(token?: string): Promise<UserProfile> {
 
   if (typeof window !== 'undefined') {
     try {
-      const raw = window.sessionStorage.getItem('pt_smsi_active_profile');
-      if (raw) {
-        const parsed = JSON.parse(raw) as UserProfile;
-        if (!lookupId || parsed.id === lookupId) {
-          rememberActiveUser(parsed, token);
-          return parsed;
-        }
-      }
+      window.sessionStorage.removeItem('pt_smsi_active_profile');
     } catch {
-      // Ignore parse errors
+      // Ignore sessionStorage errors
     }
   }
 

@@ -13,18 +13,17 @@ interface MediaOverridesMap {
   material: Record<string, string>;
 }
 
-function readMediaOverrides(): MediaOverridesMap {
-  if (typeof window === 'undefined') return { armada: {}, material: {} };
+const memoryMediaOverrides: MediaOverridesMap = {
+  armada: {},
+  material: {},
+};
+
+// Bersihkan sisa cache lama jika pernah tersimpan di browser
+if (typeof window !== 'undefined') {
   try {
-    const raw = window.localStorage.getItem(MEDIA_OVERRIDES_STORAGE_KEY);
-    if (!raw) return { armada: {}, material: {} };
-    const parsed = JSON.parse(raw) as Partial<MediaOverridesMap>;
-    return {
-      armada: parsed.armada && typeof parsed.armada === 'object' ? parsed.armada : {},
-      material: parsed.material && typeof parsed.material === 'object' ? parsed.material : {},
-    };
+    window.localStorage.removeItem(MEDIA_OVERRIDES_STORAGE_KEY);
   } catch {
-    return { armada: {}, material: {} };
+    // Abaikan jika browser membatasi akses storage
   }
 }
 
@@ -33,14 +32,8 @@ export function saveLocalPhotoOverride(
   code: string,
   url?: string
 ): void {
-  if (typeof window === 'undefined' || !url || !code.trim()) return;
-  try {
-    const current = readMediaOverrides();
-    current[kind][code.trim().toUpperCase()] = url;
-    window.localStorage.setItem(MEDIA_OVERRIDES_STORAGE_KEY, JSON.stringify(current));
-  } catch {
-    // Abaikan jika storage penuh
-  }
+  if (!url || !code.trim()) return;
+  memoryMediaOverrides[kind][code.trim().toUpperCase()] = url;
 }
 
 export function getLocalPhotoOverride(
@@ -48,8 +41,7 @@ export function getLocalPhotoOverride(
   code: string
 ): string | undefined {
   if (!code.trim()) return undefined;
-  const current = readMediaOverrides();
-  return current[kind][code.trim().toUpperCase()];
+  return memoryMediaOverrides[kind][code.trim().toUpperCase()];
 }
 
 function isUsableImageUrl(url?: string): url is string {

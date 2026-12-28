@@ -49,7 +49,7 @@ function createSeedUsers(): UserProfile[] {
   const demoPass = 'Smsi2026!';
   const defs: Record<UserRole, { email: string; nama: string; jabatan: string; karyawan_id?: string }> = {
     admin_aplikasi: { email: 'superadmin@smsi.co.id', nama: 'Super Admin PT SMSI', jabatan: 'Admin Aplikasi (Super Admin)' },
-    direktur_utama: { email: 'dirut@smsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur Utama (Executive Report View)' },
+    direktur_utama: { email: 'dirut@smsi.co.id', nama: 'Direktur Utama', jabatan: 'Direktur Utama (Executive Report View)' },
     direktur_teknik: { email: 'dirtek@smsi.co.id', nama: 'Ir. Bagus Pratama', jabatan: 'Direktur Teknik' },
     direktur_keuangan: { email: 'dirkeu@smsi.co.id', nama: 'Rina Maharani', jabatan: 'Direktur Keuangan' },
     admin_kantor: { email: 'admin@smsi.co.id', nama: 'Dewi Lestari', jabatan: 'Admin Kantor (Rekap Laporan)' },
@@ -434,23 +434,15 @@ export async function handleLocalFallback<T>(
     } as T;
   }
 
-  // 6. Dataset Operasional Fallback (hanya saat Supabase belum dikonfigurasi / mode offline lokal)
+  // 6. Dataset Operasional Fallback (hanya saat Supabase belum dikonfigurasi; tanpa cache localStorage)
   if (url === '/api/data' && method === 'GET') {
     if (isSupabaseConfigured) {
       throw new Error('Mode lokal dinonaktifkan saat Supabase Cloud aktif.');
     }
     try {
-      const cachedRaw = window.localStorage.getItem(OPERATIONAL_DATA_STORAGE_KEY);
-      if (cachedRaw) {
-        const cached = JSON.parse(cachedRaw) as AppDataset;
-        return {
-          ...cached,
-          role_permissions: rbac,
-          pending_user_count: users.filter((u) => u.status_akun === 'Pending').length,
-        } as T;
-      }
+      window.localStorage.removeItem(OPERATIONAL_DATA_STORAGE_KEY);
     } catch {
-      // Ignore parse error and fall back to seed
+      // Abaikan error storage
     }
     const seeded = createFallbackOperationalData(users, rbac);
     return seeded as T;

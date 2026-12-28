@@ -1,5 +1,4 @@
-const CACHE_NAME = 'ptsmsi-network-first-v3';
-const SUPABASE_CACHE_NAME = 'ptsmsi-supabase-networkfirst-v3';
+const SHELL_CACHE_NAME = 'ptsmsi-shell-v4';
 const DEFAULT_ICON =
   'https://cdn.phototourl.com/anon/2026-12-18-4556a098-4f27-4119-be45-563abe2030f8.png';
 
@@ -10,9 +9,13 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const validCaches = new Set([CACHE_NAME, SUPABASE_CACHE_NAME]);
+      // Hapus seluruh cache versi lama termasuk cache API Supabase lama
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => !validCaches.has(k)).map((k) => caches.delete(k)));
+      await Promise.all(
+        keys
+          .filter((k) => k !== SHELL_CACHE_NAME)
+          .map((k) => caches.delete(k))
+      );
       await self.clients.claim();
     })()
   );
@@ -86,12 +89,15 @@ self.addEventListener('notificationclick', (event) => {
 
 function isSupabaseApiRequest(url) {
   const host = url.hostname.toLowerCase();
-  if (host.includes('supabase.co') || host.includes('supabase.in')) return true;
+  if (host.endsWith('.supabase.co') || host === 'supabase.co' || host.endsWith('.supabase.in')) {
+    return true;
+  }
   return (
     url.pathname.startsWith('/rest/v1') ||
     url.pathname.startsWith('/auth/v1') ||
     url.pathname.startsWith('/storage/v1') ||
-    url.pathname.startsWith('/functions/v1')
+    url.pathname.startsWith('/functions/v1') ||
+    url.pathname.startsWith('/realtime/v1')
   );
 }
 
@@ -105,27 +111,16 @@ function isBypassedRequest(url) {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  if (request.method !== 'GET') return;
-
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Strategi NetworkFirst eksplisit untuk seluruh request API Supabase (cache: 'no-store')
-  if (isSupabaseApiRequest(url)) {
+  // NETWORK-ONLY STRICT untuk seluruh request ke *.supabase.co & API Supabase (anti-cache data lama di PWA)
+  if (isSupabaseApiRequest(url) || isBypassedRequest(url)) {
     event.respondWith(
-      (async () => {
-        try {
-          const freshResponse = await fetch(request, { cache: 'no-store' });
-          if (freshResponse && freshResponse.ok) {
-            const cache = await caches.open(SUPABASE_CACHE_NAME);
-            cache.put(request, freshResponse.clone()).catch(() => {});
-          }
-          return freshResponse;
-        } catch {
-          const cached = await caches.match(request, { cacheName: SUPABASE_CACHE_NAME });
-          if (cached) return cached;
+      fetch(request, { cache: 'no-store' }).catch(() => {
+        if (request.method === 'GET' && (isSupabaseApiRequest(url) || url.pathname.startsWith('/api/'))) {
           return new Response(
-            JSON.stringify({ error: 'Offline: gagal terhubung ke Supabase.' }),
+            JSON.stringify({ error: 'Offline: tidak dapat terhubung ke server Supabase.' }),
             {
               status: 503,
               statusText: 'Service Unavailable',
@@ -133,18 +128,15 @@ self.addEventListener('fetch', (event) => {
             }
           );
         }
-      })()
+        return new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
+      })
     );
     return;
   }
 
-  // Jangan simpan endpoint /api/* atau dev modules ke cache
-  if (isBypassedRequest(url)) {
-    event.respondWith(fetch(request, { cache: 'no-store' }));
-    return;
-  }
+  if (request.method !== 'GET') return;
 
-  // Strategi Network-First (no-store) untuk seluruh HTML, JS, CSS, dan aset aplikasi
+  // Strategi Network-First (no-store) hanya untuk app shell (HTML/JS/CSS) agar UI tetap cepat & selalu segar
   if (url.origin === self.location.origin) {
     event.respondWith(
       (async () => {
@@ -157,15 +149,15 @@ self.addEventListener('fetch', (event) => {
           const networkResponse = await fetch(request, { cache: 'no-store' });
 
           if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
-            const cache = await caches.open(CACHE_NAME);
+            const cache = await caches.open(SHELL_CACHE_NAME);
             cache.put(request, networkResponse.clone()).catch(() => {});
           }
           return networkResponse;
         } catch {
-          const cached = await caches.match(request);
+          const cached = await caches.match(request, { cacheName: SHELL_CACHE_NAME });
           if (cached) return cached;
           if (isDocument) {
-            const fallbackDoc = await caches.match('/index.html');
+            const fallbackDoc = await caches.match('/index.html', { cacheName: SHELL_CACHE_NAME });
             if (fallbackDoc) return fallbackDoc;
           }
           return new Response('Koneksi terputus.', {

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BellRing,
@@ -36,6 +36,13 @@ import {
   requestOsNotificationPermission,
   showOsNotification,
 } from '../../utils/pushNotifications';
+import {
+  buildServisWaUrl,
+  fetchWaTeknisiNumber,
+  normalizeWaNumber,
+  openExternalWaLink,
+  saveWaTeknisiNumber,
+} from '../../utils/whatsappTeknisi';
 import { BentoCard, BentoContainer } from '../BentoMotion';
 import { DriverLiveGpsPanel } from '../DriverLiveGpsPanel';
 import { FeatureHeader } from '../FeatureHeader';
@@ -150,6 +157,7 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
       user?.jabatan
     );
   const roleNorm = String(user?.role || '').trim().toLowerCase();
+  const isAdminAplikasi = roleNorm === 'admin_aplikasi';
   const dailyNorm = String(effectiveDailyRole || user?.peran_hari_ini || '')
     .trim()
     .toLowerCase();
@@ -198,6 +206,36 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
     'Baik'
   );
   const [srvRekeningId, setSrvRekeningId] = useState<string>('');
+  const [srvKeluhan, setSrvKeluhan] = useState<string>('');
+  const [waSending, setWaSending] = useState(false);
+
+  // Pengaturan Nomor WA Teknisi Armada (HANYA admin_aplikasi)
+  const [waTeknisiInput, setWaTeknisiInput] = useState<string>('');
+  const [waTeknisiSaved, setWaTeknisiSaved] = useState<string>('');
+  const [waLoading, setWaLoading] = useState(false);
+  const [waSaving, setWaSaving] = useState(false);
+
+  useEffect(() => {
+    if (!isAdminAplikasi) return;
+    let activeMount = true;
+    setWaLoading(true);
+    fetchWaTeknisiNumber()
+      .then((num) => {
+        if (!activeMount) return;
+        setWaTeknisiSaved(num);
+        setWaTeknisiInput(num);
+      })
+      .catch(() => {
+        if (!activeMount) return;
+        setWaTeknisiSaved('');
+      })
+      .finally(() => {
+        if (activeMount) setWaLoading(false);
+      });
+    return () => {
+      activeMount = false;
+    };
+  }, [isAdminAplikasi]);
 
   // CRUD Modal state terpisah (tidak ikut ter-reset saat Supabase Realtime refresh data armada)
   const [isAddArmadaModalOpen, setIsAddArmadaModalOpen] = useState(false);
@@ -594,6 +632,66 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
     }
   };
 
+  const handleSaveWaTeknisi = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAdminAplikasi) {
+      onNotify(
+        'Akses ditolak. Hanya Admin Aplikasi yang dapat mengubah nomor WhatsApp teknisi.',
+        'error'
+      );
+      return;
+    }
+    setWaSaving(true);
+    try {
+      const saved = await saveWaTeknisiNumber(waTeknisiInput, user);
+      setWaTeknisiSaved(saved);
+      setWaTeknisiInput(saved);
+      onNotify(
+        `Nomor WhatsApp teknisi armada berhasil disimpan (${saved}) ke Supabase.`
+      );
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setWaSaving(false);
+    }
+  };
+
+  const handleSendServisToWa = async () => {
+    if (!active) return;
+    setWaSending(true);
+    try {
+      const nomorWa = await fetchWaTeknisiNumber();
+      if (!nomorWa) {
+        onNotify(
+          'Nomor WhatsApp teknisi belum diatur oleh Admin Aplikasi di Pengaturan Armada.',
+          'error'
+        );
+        return;
+      }
+      const estimasiLabel =
+        srvBiaya > 0
+          ? `${formatRupiah(srvBiaya)} (Vendor: ${srvBengkel}, Kondisi: ${srvKondisi})`
+          : `Belum ditentukan / perlu pengecekan (Vendor: ${srvBengkel}, Kondisi: ${srvKondisi})`;
+      const waUrl = buildServisWaUrl({
+        nomorWa,
+        namaUnit: active.unit.nama_unit,
+        platNomor: active.unit.plat_nomor || '-',
+        driverPelapor: user.nama_lengkap,
+        jenisServis: srvJenis,
+        estimasiBiayaLabel: estimasiLabel,
+        keluhanDetail: srvKeluhan.trim(),
+      });
+      openExternalWaLink(waUrl);
+      onNotify(
+        `Membuka WhatsApp Teknisi (${nomorWa}) dengan format laporan servis ${active.unit.kode_unit}.`
+      );
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setWaSending(false);
+    }
+  };
+
   const kpiCards = isDriver
     ? [
         {
@@ -857,29 +955,80 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
           </div>
         )}
 
-        <div className="relative z-10 flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-400/20">
+        {isDriver && (
+          <div className="relative z-10 space-y-1.5 pt-1">
+            <label className="text-[11px] font-bold text-[#94A3B8] block">
+              5. Rincian Keluhan / Gejala Kendaraan (Opsional untuk Pesan WA Teknisi)
+            </label>
+            <textarea
+              rows={2}
+              value={srvKeluhan}
+              onChange={(e) => setSrvKeluhan(e.target.value)}
+              placeholder="Contoh: Mesin terdengar kasar saat tanjakan, indikator oli menyala, atau selang crane merembes..."
+              className="w-full px-3.5 py-2.5 neu-inset rounded-xl text-xs text-[#F8FAFC] placeholder:text-[#94A3B8]/60 outline-none resize-none"
+            />
+          </div>
+        )}
+
+        <div
+          className={`relative z-10 pt-2 border-t border-slate-400/20 ${
+            isDriver
+              ? 'flex flex-col gap-2.5 items-stretch'
+              : 'flex flex-wrap items-center justify-end gap-2'
+          }`}
+        >
           <button
             type="button"
-            disabled={saving}
+            disabled={saving || waSending}
             onClick={handleQuickPengajuanServis}
-            className="btn-neu min-h-[38px] px-4 py-2 !rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            className={`btn-neu min-h-[40px] px-4 py-2 !rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${
+              isDriver ? 'w-full' : ''
+            }`}
           >
-            <Truck className="w-3.5 h-3.5" />
+            <Truck className="w-3.5 h-3.5 shrink-0" />
             <span>Ajukan ke Tab Pengajuan (ACC)</span>
           </button>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleQuickSaveServis}
-            className="btn-silver-neu-3d min-h-[38px] px-5 py-2 !rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-          >
-            {saving ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Wrench className="w-3.5 h-3.5" />
-            )}
-            <span>{saving ? 'Menyimpan...' : 'Simpan Catatan Servis Unit Ini'}</span>
-          </button>
+
+          {isDriver ? (
+            <button
+              type="button"
+              disabled={saving || waSending}
+              onClick={handleSendServisToWa}
+              className="btn-silver-neu-3d w-full min-h-[44px] px-5 py-2.5 !rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            >
+              {waSending ? (
+                <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              ) : (
+                <svg
+                  className="w-4 h-4 shrink-0 text-[#0F172A]"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2Zm5.82 14.22c-.25.7-1.45 1.33-2 1.42-.51.08-1.15.11-1.85-.11-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.27-5.06-4.47-.15-.2-1.21-1.6-1.21-3.06 0-1.46.77-2.18 1.04-2.48.27-.3.59-.37.79-.37h.57c.18 0 .42-.07.66.5.25.6.85 2.08.92 2.23.07.15.12.33.02.53-.1.2-.15.32-.3.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.3.76 1.26 1.64 2.04 1.13 1.01 2.08 1.32 2.38 1.47.3.15.47.12.64-.07.17-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.73.81 2.03.96.3.15.5.22.57.34.07.12.07.72-.18 1.42Z" />
+                </svg>
+              )}
+              <span>
+                {waSending
+                  ? 'Mengambil Nomor Teknisi...'
+                  : 'Kirim Laporan Servis ke WhatsApp Teknisi'}
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleQuickSaveServis}
+              className="btn-silver-neu-3d min-h-[38px] px-5 py-2 !rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              {saving ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Wrench className="w-3.5 h-3.5" />
+              )}
+              <span>{saving ? 'Menyimpan...' : 'Simpan Catatan Servis Unit Ini'}</span>
+            </button>
+          )}
         </div>
       </div>
     );
@@ -1215,6 +1364,68 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
             armada={data.armada || []}
             onSelectUnit={(unitId) => setSelectedId(unitId)}
           />
+        </BentoCard>
+      )}
+
+      {/* Pengaturan Nomor WhatsApp Teknisi Armada — KHUSUS ADMIN APLIKASI */}
+      {isAdminAplikasi && (activeSubView === 'MONITOR' || activeSubView === 'SERVIS') && (
+        <BentoCard>
+          <form
+            onSubmit={handleSaveWaTeknisi}
+            className="dark-metallic-card p-4 sm:p-5 space-y-3"
+          >
+            <div className="relative z-10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-400/35 flex items-center justify-center shrink-0">
+                  <svg
+                    className="w-5 h-5 text-emerald-300"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                  >
+                    <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2 22l5.25-1.38a9.9 9.9 0 0 0 4.79 1.22h.01c5.46 0 9.91-4.45 9.91-9.91S17.5 2 12.04 2Zm5.82 14.22c-.25.7-1.45 1.33-2 1.42-.51.08-1.15.11-1.85-.11-.43-.14-.98-.32-1.69-.63-2.97-1.28-4.91-4.27-5.06-4.47-.15-.2-1.21-1.6-1.21-3.06 0-1.46.77-2.18 1.04-2.48.27-.3.59-.37.79-.37h.57c.18 0 .42-.07.66.5.25.6.85 2.08.92 2.23.07.15.12.33.02.53-.1.2-.15.32-.3.49-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.3.76 1.26 1.64 2.04 1.13 1.01 2.08 1.32 2.38 1.47.3.15.47.12.64-.07.17-.2.74-.86.94-1.16.2-.3.4-.25.67-.15.27.1 1.73.81 2.03.96.3.15.5.22.57.34.07.12.07.72-.18 1.42Z" />
+                  </svg>
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm sm:text-base font-extrabold text-[#F8FAFC]">
+                    Pengaturan Nomor WhatsApp Teknisi Armada
+                  </h3>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    Khusus Admin Aplikasi · Tujuan otomatis saat Driver menekan tombol kirim laporan servis ke WhatsApp Teknisi.
+                  </p>
+                </div>
+              </div>
+              {waTeknisiSaved && (
+                <span className="text-[11px] font-bold font-mono-num text-emerald-300 shrink-0">
+                  Aktif: +{waTeknisiSaved}
+                </span>
+              )}
+            </div>
+
+            <div className="relative z-10 flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="tel"
+                inputMode="numeric"
+                value={waTeknisiInput}
+                onChange={(e) => setWaTeknisiInput(e.target.value)}
+                placeholder={waLoading ? 'Memuat nomor tersimpan...' : 'Contoh: 6281234567890'}
+                disabled={waLoading || waSaving}
+                className="flex-1 min-h-[42px] px-3.5 py-2 neu-inset rounded-xl text-sm font-mono-num text-[#F8FAFC] placeholder:text-[#94A3B8]/60 outline-none disabled:opacity-60"
+              />
+              <button
+                type="submit"
+                disabled={waLoading || waSaving || !normalizeWaNumber(waTeknisiInput)}
+                className="btn-silver-neu-3d min-h-[42px] px-5 py-2 !rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
+              >
+                {waSaving ? (
+                  <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                )}
+                <span>{waSaving ? 'Menyimpan...' : 'Simpan Nomor Teknisi'}</span>
+              </button>
+            </div>
+          </form>
         </BentoCard>
       )}
 

@@ -627,7 +627,7 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
                 Daftar Pengguna Sistem ({managedUsers.length})
               </h3>
               <p className="text-xs text-[#94A3B8]">
-                Seluruh akun operasional &amp; akun demo (termasuk Adib Setiawan) dapat diedit peran dan status aktifnya secara dinamis
+                Seluruh akun operasional &amp; akun demo (termasuk Direktur Utama) dapat diedit peran dan status aktifnya secara dinamis
               </p>
             </div>
           </div>

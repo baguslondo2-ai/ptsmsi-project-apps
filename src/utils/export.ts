@@ -169,7 +169,7 @@ export function exportLaporanBulananPdf(data: AppDataset, bulan: number, tahun: 
   });
 
   doc.setFontSize(9);
-  doc.text('Disahkan Oleh: Adib Setiawan (Direktur / Owner PT Sentosa Makmur Sejahtera Indonesia)', 14, 280);
+  doc.text('Disahkan Oleh: Direktur Utama (PT Sentosa Makmur Sejahtera Indonesia)', 14, 280);
 
   doc.save(`Laporan-Keuangan-PT-SMSI-${NAMA_BULAN[bulan - 1]}-${tahun}.pdf`);
 }

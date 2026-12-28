@@ -41,8 +41,8 @@ import { PengeluaranModule } from './components/modules/PengeluaranModule';
 import { PiutangModule } from './components/modules/PiutangModule';
 import { ProyekModule } from './components/modules/ProyekModule';
 import { TimAbsensiModule } from './components/modules/TimAbsensiModule';
+import { useSupabaseRealtimeSync } from './hooks/useSupabaseRealtimeSync';
 import { apiFetch } from './lib/api';
-import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { buildFleetAlerts } from './utils/fleetMaintenance';
 import { showOsNotification } from './utils/pushNotifications';
 import {
@@ -340,183 +340,23 @@ export default function App() {
   }, [splitPhase, isDataReady]);
 
   useEffect(() => {
-    const handleOnline = () => {
-      if (token && user) {
-        fetchData(token);
-      }
-    };
-    window.addEventListener('online', handleOnline);
-    return () => {
-      window.removeEventListener('online', handleOnline);
-    };
-  }, [token, user, fetchData]);
-
-  useEffect(() => {
     if (token && user) {
       fetchData(token);
     }
   }, [token, user, fetchData]);
 
-  // Auto-Sync saat pengguna membuka kembali tab/PWA di HP atau Laptop, serta tombol Sinkron header
-  useEffect(() => {
-    if (!token || !user) return;
-    const triggerFocusSync = () => {
-      if (document.visibilityState === 'hidden') return;
-      if (Date.now() - lastSyncAtRef.current < 1500) return;
-      fetchData(token);
-    };
-    const triggerManualSync = () => {
-      fetchData(token);
-    };
-    window.addEventListener('focus', triggerFocusSync);
-    document.addEventListener('visibilitychange', triggerFocusSync);
-    window.addEventListener('ptsmsi-sync-request', triggerManualSync);
-    return () => {
-      window.removeEventListener('focus', triggerFocusSync);
-      document.removeEventListener('visibilitychange', triggerFocusSync);
-      window.removeEventListener('ptsmsi-sync-request', triggerManualSync);
-    };
-  }, [token, user, fetchData]);
-
-  // Sinkronisasi Real-Time antar perangkat via Supabase Realtime
-  useEffect(() => {
-    const client = supabase;
-    if (!isSupabaseConfigured || !client || !token || !user) return;
-    let timer: number | undefined;
-    const triggerRefresh = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        fetchData(token);
-      }, 200);
-    };
-
-    const realtimeTables = [
-      'armada',
-      'proyek',
-      'absensi',
-      'absensi_karyawan',
-      'gudang_alat',
-      'servis_armada',
-      'perawatan_armada',
-      'rekening',
-      'arus_kas',
-      'pengeluaran',
-      'pemasukan',
-      'termin_proyek',
-      'material',
-      'material_transaksi',
-      'karyawan',
-      'makan_bbm',
-      'payroll',
-      'piutang',
-      'log_pemakaian_armada',
-      'notifikasi',
-      'audit_logs',
-      'rbac_settings',
-    ];
-
-    let channel = client.channel('ptsmsi-cloud-sync');
-    for (const tableName of realtimeTables) {
-      channel = channel.on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: tableName },
-        triggerRefresh
-      );
-    }
-    channel.subscribe();
-
-    const profilesChannel = client
-      .channel('profiles-sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, async (payload) => {
-        triggerRefresh();
-        if (payload.eventType === 'DELETE') {
-          const oldId = (payload.old as { id?: string } | null)?.id;
-          if (oldId && oldId === user.id) {
-            setSplitPhase('idle');
-            setIsDataReady(false);
-            setToken(null);
-            setUser(null);
-            setData(null);
-            return;
-          }
-        }
-        try {
-          const { data: liveProfile } = await client
-            .from('profiles')
-            .select('*')
-            .eq('id', user.id)
-            .maybeSingle();
-          if (liveProfile) {
-            const nextStatus = String(liveProfile.status_akun || 'Aktif').trim().toLowerCase();
-            if (nextStatus !== 'aktif') {
-              setSplitPhase('idle');
-              setIsDataReady(false);
-              setToken(null);
-              setUser(null);
-              setData(null);
-              return;
-            }
-            setUser((prev) => {
-              if (!prev) return prev;
-              const liveRole = normalizeRole(liveProfile.role || prev.role);
-              const keepAdminKantor =
-                prev.role === 'admin_kantor' &&
-                (liveRole === 'karyawan_lapangan' ||
-                  String(prev.email || '').toLowerCase() === 'admin@smsi.co.id');
-              const keepAdminAplikasi =
-                prev.role === 'admin_aplikasi' &&
-                (token.endsWith(':admin_aplikasi') ||
-                  String(prev.email || '').toLowerCase() === 'superadmin@smsi.co.id');
-              const keepDirtek =
-                prev.role === 'direktur_teknik' &&
-                (token.endsWith(':direktur_teknik') ||
-                  String(prev.email || '').toLowerCase() === 'dirtek@smsi.co.id');
-              const resolvedRole = keepAdminAplikasi
-                ? 'admin_aplikasi'
-                : keepDirtek
-                  ? 'direktur_teknik'
-                  : keepAdminKantor
-                    ? 'admin_kantor'
-                    : liveRole;
-              return {
-                ...prev,
-                email: String(liveProfile.email || prev.email),
-                nama_lengkap: String(liveProfile.nama_lengkap || prev.nama_lengkap),
-                role: resolvedRole,
-                jabatan: String(liveProfile.jabatan || prev.jabatan),
-                peran_hari_ini:
-                  resolvedRole === 'admin_kantor'
-                    ? 'admin_kantor'
-                    : normalizeDailyFieldRole(liveProfile.peran_hari_ini) || prev.peran_hari_ini,
-                armada_aktif_id:
-                  liveProfile.armada_aktif_id === null || liveProfile.armada_aktif_id === ''
-                    ? undefined
-                    : liveProfile.armada_aktif_id !== undefined
-                      ? String(liveProfile.armada_aktif_id)
-                      : prev.armada_aktif_id,
-                tanggal_armada_aktif:
-                  liveProfile.tanggal_armada_aktif === null ||
-                  liveProfile.tanggal_armada_aktif === ''
-                    ? undefined
-                    : liveProfile.tanggal_armada_aktif !== undefined
-                      ? String(liveProfile.tanggal_armada_aktif)
-                      : prev.tanggal_armada_aktif,
-                status_akun: 'Aktif',
-              };
-            });
-          }
-        } catch {
-          // Abaikan kesalahan refresh profil parsial
-        }
-      })
-      .subscribe();
-
-    return () => {
-      window.clearTimeout(timer);
-      client.removeChannel(channel);
-      client.removeChannel(profilesChannel);
-    };
-  }, [token, user, fetchData]);
+  // Centralized Global Real-Time Sync Engine (postgres_changes 12 modul + focus/visibilitychange/online)
+  useSupabaseRealtimeSync({
+    token,
+    user,
+    fetchData,
+    lastSyncAtRef,
+    setUser,
+    setToken,
+    setData,
+    setIsDataReady,
+    setSplitPhase,
+  });
 
   // Notifikasi Push OS otomatis untuk 3 Direktur saat ada peringatan H-7 Oli/Ban atau Crane Perlu Servis/Kritis
   useEffect(() => {

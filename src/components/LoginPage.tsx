@@ -76,7 +76,7 @@ const DEMO_ROLES: DemoRoleOption[] = [
   },
   {
     role: 'direktur_utama',
-    title: 'Adib Setiawan (Direktur Utama)',
+    title: 'Direktur Utama',
     subtitle: ROLE_DESCRIPTIONS.direktur_utama,
     icon: Crown,
   },

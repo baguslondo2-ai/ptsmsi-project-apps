@@ -1789,7 +1789,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
             <p>Mengetahui / Menyetujui,</p>
             <p className="font-semibold">Direktur / Owner PT Sentosa Makmur Sejahtera Indonesia</p>
             <div className="h-16" />
-            <p className="font-bold underline uppercase tracking-wide">Adib Setiawan</p>
+            <p className="font-bold underline uppercase tracking-wide">Direktur Utama</p>
           </div>
         </div>
       </div>

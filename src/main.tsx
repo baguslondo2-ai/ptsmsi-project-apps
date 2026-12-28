@@ -29,16 +29,34 @@ console.error = (...args: unknown[]) => {
   origConsoleError.apply(console, args);
 };
 
-// Daftarkan Service Worker Network-First dan perbarui otomatis saat aplikasi dibuka kembali
+// Bersihkan sisa cache API Supabase versi lama (bila ada) agar data PWA selalu 100% NetworkOnly
+if ('caches' in window) {
+  caches
+    .keys()
+    .then((keys) =>
+      Promise.all(
+        keys
+          .filter((k) => k.includes('supabase') || (k.startsWith('ptsmsi-') && k !== 'ptsmsi-shell-v4'))
+          .map((k) => caches.delete(k))
+      )
+    )
+    .catch(() => {});
+}
+
+// Daftarkan Service Worker (NetworkOnly untuk *.supabase.co) dan perbarui otomatis saat aplikasi dibuka kembali
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('/sw.js', { updateViaCache: 'none' })
       .then((registration) => {
         registration.update().catch(() => {});
-        window.addEventListener('focus', () => {
-          registration.update().catch(() => {});
-        });
+        const checkUpdate = () => {
+          if (document.visibilityState !== 'hidden') {
+            registration.update().catch(() => {});
+          }
+        };
+        window.addEventListener('focus', checkUpdate);
+        document.addEventListener('visibilitychange', checkUpdate);
       })
       .catch(() => {
         // Abaikan jika browser/iframe tidak mengizinkan Service Worker
