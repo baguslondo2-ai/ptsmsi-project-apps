@@ -121,21 +121,26 @@ export async function loadCloudDoc<T>(key: CloudDocKey, createDefault: () => T):
       .eq('id', rowId)
       .maybeSingle();
 
-    if (!error && data && data.permissions !== null && data.permissions !== undefined) {
-      const value =
-        typeof data.permissions === 'string'
-          ? (JSON.parse(data.permissions) as T)
-          : (data.permissions as T);
-      const { cleaned, changed } = sanitizeLegacyDummyDoc(key, value);
-      memoryCache.set(key, cleaned);
-      if (changed) void saveCloudDoc(key, cleaned);
-      return structuredClone(cleaned);
+    if (!error) {
+      if (data && data.permissions !== null && data.permissions !== undefined) {
+        const value =
+          typeof data.permissions === 'string'
+            ? (JSON.parse(data.permissions) as T)
+            : (data.permissions as T);
+        const { cleaned, changed } = sanitizeLegacyDummyDoc(key, value);
+        memoryCache.set(key, cleaned);
+        if (changed) void saveCloudDoc(key, cleaned);
+        return structuredClone(cleaned);
+      }
+      const emptyDefault = createDefault();
+      memoryCache.set(key, emptyDefault);
+      return structuredClone(emptyDefault);
     }
   } catch {
-    // Lanjut ke fallback audit_logs atau seed default
+    // Lanjut ke fallback audit_logs jika koneksi gagal
   }
 
-  // Fallback: baca snapshot terbaru dari audit_logs
+  // Fallback hanya saat query rbac_settings gagal: baca snapshot terbaru dari audit_logs
   try {
     const { data: logs } = await supabase
       .from('audit_logs')
@@ -146,26 +151,20 @@ export async function loadCloudDoc<T>(key: CloudDocKey, createDefault: () => T):
 
     if (logs && logs.length > 0 && logs[0]?.detail) {
       const parsed = JSON.parse(String(logs[0].detail)) as T;
-      const { cleaned, changed } = sanitizeLegacyDummyDoc(key, parsed);
+      const { cleaned } = sanitizeLegacyDummyDoc(key, parsed);
       memoryCache.set(key, cleaned);
-      if (changed) void saveCloudDoc(key, cleaned);
       return structuredClone(cleaned);
     }
   } catch {
-    // Gunakan default seed
+    // Gunakan default kosong
   }
 
   if (memoryCache.has(key)) {
-    const { cleaned, changed } = sanitizeLegacyDummyDoc(key, memoryCache.get(key) as T);
-    if (changed) memoryCache.set(key, cleaned);
+    const { cleaned } = sanitizeLegacyDummyDoc(key, memoryCache.get(key) as T);
     return structuredClone(cleaned);
   }
 
-  const seeded = createDefault();
-  memoryCache.set(key, seeded);
-  // Persist seed secara background tanpa memblokir load awal
-  void saveCloudDoc(key, seeded);
-  return structuredClone(seeded);
+  return structuredClone(createDefault());
 }
 
 export async function saveCloudDoc<T>(key: CloudDocKey, value: T): Promise<T> {

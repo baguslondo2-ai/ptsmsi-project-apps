@@ -54,6 +54,18 @@ function getOrCreateSupabaseSingleton(): SupabaseClient | null {
         persistSession: true,
         storageKey: 'pt-smsi-auth-singleton',
       },
+      global: {
+        fetch: (input, init) => {
+          const method = (
+            init?.method ||
+            (input instanceof Request ? input.method : 'GET')
+          ).toUpperCase();
+          if (method === 'GET' || method === 'HEAD') {
+            return fetch(input, { ...init, cache: 'no-store' });
+          }
+          return fetch(input, init);
+        },
+      },
       realtime: {
         params: {
           eventsPerSecond: 10,

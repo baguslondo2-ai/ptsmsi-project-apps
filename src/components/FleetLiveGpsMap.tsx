@@ -65,8 +65,59 @@ function hasValidCoords(u: Armada): u is Armada & { lat: number; lng: number } {
   );
 }
 
-const DEFAULT_CENTER: [number, number] = [-7.25, 110.42];
-const DEFAULT_ZOOM = 6;
+function buildMarkerPopupHtml(unit: Armada & { lat: number; lng: number }): string {
+  const statusLabel = unit.status_gps || 'Standby';
+  const badgeColor =
+    statusLabel === 'Dalam Perjalanan'
+      ? 'background:rgba(16,185,129,0.2);color:#6ee7b7;border:1px solid rgba(52,211,153,0.45);'
+      : statusLabel === 'Tiba di Lokasi'
+        ? 'background:rgba(245,158,11,0.2);color:#fcd34d;border:1px solid rgba(251,191,36,0.45);'
+        : 'background:rgba(56,189,248,0.18);color:#7dd3fc;border:1px solid rgba(56,189,248,0.4);';
+
+  const driverName = unit.driver_aktif || unit.pemegang || '-';
+  const speedStr = `${Number(unit.kecepatan_kmh ?? 0).toFixed(1)} km/j`;
+  const lastUpdateStr = formatWaktuUpdate(unit.last_gps_update);
+  const gmapsUrl = `https://www.google.com/maps?q=${encodeURIComponent(
+    `${unit.lat},${unit.lng}`
+  )}`;
+
+  return `
+    <div style="font-size:11px;line-height:1.45;color:#f8fafc;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid rgba(148,163,184,0.22);">
+        <div>
+          <div style="font-size:10px;font-weight:800;color:#38bdf8;letter-spacing:0.05em;">${escapeHtml(unit.kode_unit)}</div>
+          <div style="font-size:12px;font-weight:800;color:#f8fafc;">${escapeHtml(unit.nama_unit)}</div>
+        </div>
+        <span style="padding:2px 8px;border-radius:9999px;font-size:9px;font-weight:800;white-space:nowrap;${badgeColor}">${escapeHtml(statusLabel)}</span>
+      </div>
+      <div style="display:grid;gap:3px;font-size:11px;">
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <span style="color:#94a3b8;">Plat</span>
+          <strong style="color:#f8fafc;">${escapeHtml(unit.plat_nomor || '-')}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <span style="color:#94a3b8;">Driver</span>
+          <strong style="color:#f8fafc;text-align:right;">${escapeHtml(driverName)}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <span style="color:#94a3b8;">Kecepatan</span>
+          <strong style="color:#6ee7b7;">${escapeHtml(speedStr)}</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;gap:8px;">
+          <span style="color:#94a3b8;">Update</span>
+          <span style="color:#cbd5e1;font-weight:700;text-align:right;">${escapeHtml(lastUpdateStr)}</span>
+        </div>
+      </div>
+      <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" class="smsi-popup-gmaps-btn">
+        Buka di Google Maps
+      </a>
+    </div>
+  `;
+}
+
+// Koordinat default Pekalongan agar peta selalu tampil langsung walau koordinat unit masih null
+const DEFAULT_CENTER: [number, number] = [-6.8898, 109.6746];
+const DEFAULT_ZOOM = 13;
 
 export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
   armada,
@@ -76,27 +127,28 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
   const [filter, setFilter] = useState<GpsFilter>('SEMUA');
   const [selectedId, setSelectedId] = useState<string>('');
   const [realtimeActive, setRealtimeActive] = useState(false);
+  const [useOsmFallback, setUseOsmFallback] = useState(false);
 
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const markersRef = useRef<Map<string, L.Marker>>(new Map());
   const fittedOnceRef = useRef(false);
+  const onSelectUnitRef = useRef(onSelectUnit);
+  onSelectUnitRef.current = onSelectUnit;
 
-  // Dengarkan perubahan koordinat real-time dari Supabase (postgres_changes pada public.armada)
+  // Dengarkan perubahan koordinat real-time dari Supabase (public.armada & backup doc:armada_meta)
   useEffect(() => {
     const sb = supabase;
     if (!sb) return;
 
-    const channel = sb
-      .channel('fleet-live-gps-armada')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'armada' },
-        (payload) => {
-          const row = (payload.new || {}) as Record<string, unknown>;
+    const mergePatches = (rows: Array<Record<string, unknown>>) => {
+      setLiveMap((prev) => {
+        const next = new Map(prev);
+        for (const row of rows) {
           const rowId = String(row.id || '');
           const rowKode = String(row.kode_unit || '');
-          if (!rowId && !rowKode) return;
+          if (!rowId && !rowKode) continue;
 
           const latRaw =
             row.lat !== null && row.lat !== undefined && row.lat !== ''
@@ -129,12 +181,41 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
             last_gps_update: row.last_gps_update ? String(row.last_gps_update) : null,
           };
 
-          setLiveMap((prev) => {
-            const next = new Map(prev);
-            if (rowKode) next.set(rowKode, patch);
-            if (rowId) next.set(rowId, patch);
-            return next;
-          });
+          if (rowKode) next.set(rowKode, patch);
+          if (rowId) next.set(rowId, patch);
+        }
+        return next;
+      });
+    };
+
+    const channel = sb
+      .channel('fleet-live-gps-armada')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'armada' },
+        (payload) => {
+          const row = (payload.new || {}) as Record<string, unknown>;
+          mergePatches([row]);
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'rbac_settings', filter: 'id=eq.doc:armada_meta' },
+        (payload) => {
+          const row = (payload.new || {}) as { permissions?: unknown };
+          const raw =
+            typeof row.permissions === 'string'
+              ? (() => {
+                  try {
+                    return JSON.parse(row.permissions) as unknown;
+                  } catch {
+                    return null;
+                  }
+                })()
+              : row.permissions;
+          if (Array.isArray(raw)) {
+            mergePatches(raw as Array<Record<string, unknown>>);
+          }
         }
       )
       .subscribe((status) => {
@@ -200,42 +281,86 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
     [trackedUnits, visibleTrackedUnits, selectedId]
   );
 
-  // Inisialisasi Leaflet Map sekali (CartoDB Dark Matter - gratis & ringan tanpa API key)
+  // Inisialisasi Leaflet Map sekali dengan tinggi kontainer terkunci & invalidateSize otomatis
   useEffect(() => {
-    if (!mapContainerRef.current || mapRef.current) return;
+    const container = mapContainerRef.current;
+    if (!container || mapRef.current) return;
 
-    const map = L.map(mapContainerRef.current, {
+    const map = L.map(container, {
       center: DEFAULT_CENTER,
       zoom: DEFAULT_ZOOM,
       zoomControl: true,
       attributionControl: true,
     });
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO',
-      subdomains: 'abcd',
-      maxZoom: 19,
-    }).addTo(map);
+    let tileErrors = 0;
+    const cartoLayer = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+      {
+        attribution: '&copy; OpenStreetMap &copy; CARTO',
+        subdomains: 'abcd',
+        maxZoom: 19,
+      }
+    );
 
+    cartoLayer.on('tileerror', () => {
+      tileErrors += 1;
+      if (tileErrors >= 4 && tileLayerRef.current === cartoLayer) {
+        map.removeLayer(cartoLayer);
+        const osmFallback = L.tileLayer(
+          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19,
+          }
+        ).addTo(map);
+        tileLayerRef.current = osmFallback;
+        setUseOsmFallback(true);
+      }
+    });
+
+    cartoLayer.addTo(map);
+    tileLayerRef.current = cartoLayer;
     mapRef.current = map;
 
-    // Pastikan ukuran tile rapi setelah transisi layout mobile/desktop
-    const resizeTimer = window.setTimeout(() => {
-      map.invalidateSize();
-    }, 250);
+    const refreshSize = () => {
+      if (mapRef.current) {
+        mapRef.current.invalidateSize({ pan: false });
+      }
+    };
+
+    const rafId = window.requestAnimationFrame(refreshSize);
+    const t1 = window.setTimeout(refreshSize, 100);
+    const t2 = window.setTimeout(refreshSize, 350);
+    const t3 = window.setTimeout(refreshSize, 850);
+
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(() => {
+        refreshSize();
+      });
+      observer.observe(container);
+    }
 
     return () => {
-      window.clearTimeout(resizeTimer);
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      observer?.disconnect();
       markersRef.current.clear();
       map.remove();
       mapRef.current = null;
+      tileLayerRef.current = null;
     };
   }, []);
 
-  // Sinkronisasi marker armada secara real-time tanpa reload peta
+  // Sinkronisasi marker armada + popup interaktif secara real-time tanpa reload peta
   useEffect(() => {
     const map = mapRef.current;
     if (!map) return;
+
+    map.invalidateSize({ pan: false });
 
     const activeIds = new Set<string>();
 
@@ -264,22 +389,33 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
         iconAnchor: [0, 0],
       });
 
+      const popupHtml = buildMarkerPopupHtml(unit);
+
       const existing = markersRef.current.get(unit.id);
       if (existing) {
         existing.setLatLng([unit.lat, unit.lng]);
         existing.setIcon(icon);
         existing.setZIndexOffset(isSelected ? 1000 : isMoving ? 500 : 100);
+        const popup = existing.getPopup();
+        if (popup) {
+          popup.setContent(popupHtml);
+        } else {
+          existing.bindPopup(popupHtml, { maxWidth: 280 });
+        }
       } else {
         const marker = L.marker([unit.lat, unit.lng], {
           icon,
           zIndexOffset: isSelected ? 1000 : isMoving ? 500 : 100,
-        }).addTo(map);
+        })
+          .bindPopup(popupHtml, { maxWidth: 280 })
+          .addTo(map);
         marker.on('click', () => {
           setSelectedId(unit.id);
-          onSelectUnit?.(unit.id);
+          onSelectUnitRef.current?.(unit.id);
           map.flyTo([unit.lat, unit.lng], Math.max(map.getZoom(), 14), {
-            duration: 0.6,
+            duration: 0.55,
           });
+          marker.openPopup();
         });
         markersRef.current.set(unit.id, marker);
       }
@@ -293,7 +429,7 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
       }
     }
 
-    // Auto-fit sekali saat koordinat pertama masuk
+    // Auto-fit sekali saat koordinat pertama masuk; jika masih kosong tetap di Pekalongan
     if (!fittedOnceRef.current && visibleTrackedUnits.length > 0) {
       fittedOnceRef.current = true;
       if (visibleTrackedUnits.length === 1) {
@@ -306,7 +442,7 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
         map.fitBounds(bounds, { padding: [48, 48], maxZoom: 14 });
       }
     }
-  }, [visibleTrackedUnits, selectedUnit?.id, onSelectUnit]);
+  }, [visibleTrackedUnits, selectedUnit?.id]);
 
   const handleFocusUnit = (unit: Armada & { lat: number; lng: number }) => {
     setSelectedId(unit.id);
@@ -314,19 +450,25 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
     const map = mapRef.current;
     if (map) {
       map.flyTo([unit.lat, unit.lng], 15, { duration: 0.65 });
+      const marker = markersRef.current.get(unit.id);
+      if (marker) {
+        marker.openPopup();
+      }
     }
   };
 
   const handleFitAll = () => {
     const map = mapRef.current;
     if (!map) return;
+    map.invalidateSize({ pan: false });
     if (visibleTrackedUnits.length === 0) {
-      map.setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+      map.flyTo(DEFAULT_CENTER, DEFAULT_ZOOM, { duration: 0.5 });
       return;
     }
     if (visibleTrackedUnits.length === 1) {
       const u = visibleTrackedUnits[0];
       map.flyTo([u.lat, u.lng], 14, { duration: 0.5 });
+      markersRef.current.get(u.id)?.openPopup();
       return;
     }
     const bounds = L.latLngBounds(
@@ -341,7 +483,9 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
       <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-400/40 flex items-center justify-center shrink-0">
-            <Radio className={`w-5 h-5 text-emerald-300 ${movingCount > 0 ? 'animate-pulse' : ''}`} />
+            <Radio
+              className={`w-5 h-5 text-emerald-300 ${movingCount > 0 ? 'animate-pulse' : ''}`}
+            />
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -355,14 +499,14 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
                     : 'bg-sky-500/15 text-sky-300 border-sky-400/35'
                 }`}
               >
-                {realtimeActive ? 'Sinkron Real-Time' : 'Menghubungkan...'}
+                {realtimeActive ? 'Sinkron Real-Time' : 'Siap Pantau'}
               </span>
             </div>
             <h3 className="text-sm sm:text-base font-extrabold text-[#F8FAFC]">
               Peta Pemantauan Pergerakan Unit Lapangan
             </h3>
             <p className="text-[11px] text-[#94A3B8]">
-              Pin lokasi armada bergerak otomatis dari pemancar HP Driver tanpa refresh halaman.
+              Pin lokasi armada bergerak otomatis dari pemancar HP Driver · Pusat awal Pekalongan.
             </p>
           </div>
         </div>
@@ -436,26 +580,28 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
 
       {/* Peta Leaflet Gelap + Kartu Info Kendaraan Terpilih */}
       <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <div className="lg:col-span-2 relative rounded-2xl overflow-hidden border border-slate-400/25 bg-[#07080B] min-h-[340px] sm:min-h-[400px]">
+        <div
+          className="lg:col-span-2 border border-slate-400/25 bg-[#07080B]"
+          style={{
+            height: '380px',
+            width: '100%',
+            zIndex: 1,
+            borderRadius: '24px',
+            overflow: 'hidden',
+            position: 'relative',
+          }}
+        >
           <div
             ref={mapContainerRef}
-            className="smsi-leaflet-map w-full h-[340px] sm:h-[400px] z-0"
+            className={`smsi-leaflet-map ${useOsmFallback ? 'is-osm-fallback' : ''}`}
+            style={{ height: '380px', width: '100%', zIndex: 1 }}
           />
           {trackedUnits.length === 0 && (
-            <div className="pointer-events-none absolute inset-0 z-[500] flex items-center justify-center p-4 bg-black/35">
-              <div className="dark-metallic-card p-4 max-w-sm text-center space-y-1.5">
-                <MapPin className="w-6 h-6 text-sky-400 mx-auto" />
-                <p className="text-xs font-extrabold text-[#F8FAFC]">
-                  Belum Ada Sinyal GPS Armada Aktif
-                </p>
-                <p className="text-[11px] text-[#94A3B8]">
-                  Pin lokasi akan muncul dan bergerak otomatis setelah Driver menekan tombol{' '}
-                  <span className="text-[#F8FAFC] font-bold">
-                    &ldquo;Mulai Berangkat (Aktifkan Live GPS)&rdquo;
-                  </span>
-                  .
-                </p>
-              </div>
+            <div
+              className="pointer-events-none absolute top-3 right-3 z-[450] px-3 py-1.5 rounded-full bg-black/80 border border-slate-400/35 text-[10px] font-bold text-[#CBD5E1] flex items-center gap-1.5"
+            >
+              <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
+              <span>Pekalongan · Menunggu sinyal Live GPS Driver</span>
             </div>
           )}
         </div>
@@ -549,13 +695,16 @@ export const FleetLiveGpsMap: React.FC<FleetLiveGpsMapProps> = ({
             </>
           ) : (
             <div className="relative z-10 h-full flex flex-col items-center justify-center text-center gap-2 py-8">
-              <Truck className="w-8 h-8 text-slate-500" />
+              <Truck className="w-8 h-8 text-sky-400" />
               <p className="text-xs font-extrabold text-[#F8FAFC]">
-                Pilih Pin Armada di Peta
+                Pusat Peta: Pekalongan
               </p>
               <p className="text-[11px] text-[#94A3B8]">
-                Info detail kecepatan, driver, waktu update terakhir, dan tautan Google Maps
-                akan tampil di sini.
+                Pin armada akan muncul &amp; bergerak otomatis setelah Driver menekan tombol{' '}
+                <span className="text-[#F8FAFC] font-bold">
+                  &ldquo;Mulai Berangkat (Aktifkan Live GPS)&rdquo;
+                </span>
+                .
               </p>
             </div>
           )}

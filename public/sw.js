@@ -1,4 +1,5 @@
-const CACHE_NAME = 'ptsmsi-network-first-v2';
+const CACHE_NAME = 'ptsmsi-network-first-v3';
+const SUPABASE_CACHE_NAME = 'ptsmsi-supabase-networkfirst-v3';
 const DEFAULT_ICON =
   'https://cdn.phototourl.com/anon/2026-12-18-4556a098-4f27-4119-be45-563abe2030f8.png';
 
@@ -10,7 +11,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+      await Promise.all(
+        keys
+          .filter((k) => k !== CACHE_NAME && k !== SUPABASE_CACHE_NAME)
+          .map((k) => caches.delete(k))
+      );
       await self.clients.claim();
     })()
   );
@@ -82,14 +87,41 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
-function isBypassedRequest(url) {
+function isSupabaseApiRequest(url) {
   const host = url.hostname.toLowerCase();
   if (host.includes('supabase.co') || host.includes('supabase.in')) return true;
+  if (
+    url.pathname.startsWith('/rest/v1') ||
+    url.pathname.startsWith('/auth/v1') ||
+    url.pathname.startsWith('/storage/v1') ||
+    url.pathname.startsWith('/functions/v1')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isNetworkOnlyDevOrApi(url) {
+  const host = url.hostname.toLowerCase();
   if (host.includes('googleapis.com') && !host.includes('fonts.googleapis.com')) return true;
   if (url.pathname.startsWith('/api/')) return true;
-  if (url.pathname.startsWith('/rest/v1') || url.pathname.startsWith('/auth/v1')) return true;
   if (url.pathname.startsWith('/@') || url.pathname.startsWith('/node_modules/')) return true;
   return false;
+}
+
+async function networkFirstSupabase(request) {
+  const cache = await caches.open(SUPABASE_CACHE_NAME);
+  try {
+    const freshResponse = await fetch(request, { cache: 'no-store' });
+    if (freshResponse && freshResponse.ok) {
+      cache.put(request, freshResponse.clone()).catch(() => {});
+    }
+    return freshResponse;
+  } catch (err) {
+    const cached = await cache.match(request);
+    if (cached) return cached;
+    throw err;
+  }
 }
 
 self.addEventListener('fetch', (event) => {
@@ -99,13 +131,19 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
 
-  // Jangan pernah menyimpan respon Supabase atau endpoint /api/* ke cache statis
-  if (isBypassedRequest(url)) {
-    event.respondWith(fetch(request));
+  // Strategi NetworkFirst untuk seluruh permintaan GET API Supabase agar PWA selalu menyajikan data terbaru
+  if (isSupabaseApiRequest(url)) {
+    event.respondWith(networkFirstSupabase(request));
     return;
   }
 
-  // Strategi Network-First untuk seluruh HTML, JS, CSS, dan aset aplikasi
+  // Endpoint internal /api/* & Google API selalu langsung ke jaringan tanpa cache statis
+  if (isNetworkOnlyDevOrApi(url)) {
+    event.respondWith(fetch(request, { cache: 'no-store' }));
+    return;
+  }
+
+  // Strategi NetworkFirst untuk seluruh HTML, JS, CSS, dan aset aplikasi
   if (url.origin === self.location.origin) {
     event.respondWith(
       (async () => {
@@ -115,10 +153,7 @@ self.addEventListener('fetch', (event) => {
           (request.headers.get('accept') || '').includes('text/html');
 
         try {
-          const networkRequest = isDocument
-            ? new Request(request, { cache: 'no-store' })
-            : request;
-          const networkResponse = await fetch(networkRequest);
+          const networkResponse = await fetch(request, { cache: 'no-store' });
 
           if (networkResponse && networkResponse.ok && networkResponse.type === 'basic') {
             const cache = await caches.open(CACHE_NAME);

@@ -149,15 +149,35 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
       effectiveDailyRole || user?.peran_hari_ini,
       user?.jabatan
     );
+  const roleNorm = String(user?.role || '').trim().toLowerCase();
+  const dailyNorm = String(effectiveDailyRole || user?.peran_hari_ini || '')
+    .trim()
+    .toLowerCase();
+  const jabatanNorm = String(user?.jabatan || '').trim().toLowerCase();
   const canViewLiveGpsMap =
-    !isDriver && (user.role === 'direktur_utama' || user.role === 'direktur_teknik');
+    !isDriver &&
+    (canManageFleet ||
+      roleNorm === 'direktur_utama' ||
+      roleNorm === 'direktur_teknik' ||
+      roleNorm === 'admin_aplikasi' ||
+      dailyNorm === 'direktur_utama' ||
+      dailyNorm === 'direktur_teknik' ||
+      dailyNorm === 'admin_aplikasi' ||
+      /direktur[\s_-]*utama|direktur[\s_-]*teknik|admin[\s_-]*aplikasi/.test(jabatanNorm));
   const canViewUsageLog =
     !isDriver &&
     ['admin_aplikasi', 'admin_kantor', 'direktur_teknik', 'kepala_mandor'].includes(
       user.role
     );
 
-  const healthList = useMemo(() => evaluateFleetHealth(data.armada || []), [data.armada]);
+  const [localDeletedIds, setLocalDeletedIds] = useState<Set<string>>(() => new Set());
+  const healthList = useMemo(
+    () =>
+      evaluateFleetHealth(data.armada || []).filter(
+        (h) => !localDeletedIds.has(h.unit.id) && !localDeletedIds.has(h.unit.kode_unit)
+      ),
+    [data.armada, localDeletedIds]
+  );
   const [subView, setSubView] = useState<SubView>('MONITOR');
   const [categoryFilter, setCategoryFilter] = useState<CategoryFilter>('SEMUA');
   const [selectedId, setSelectedId] = useState<string>('');
@@ -247,11 +267,12 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
         kondisi: formKondisi,
       };
       if (editingUnit) {
-        await apiFetch(`/api/armada/${editingUnit.id}`, {
+        await apiFetch(`/api/armada/${encodeURIComponent(editingUnit.id)}`, {
           method: 'PATCH',
           token,
           body: payload,
         });
+        await onRefresh();
         onNotify(`Unit armada ${payload.kode_unit} berhasil diperbarui.`);
       } else {
         await apiFetch('/api/armada', {
@@ -259,11 +280,11 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
           token,
           body: payload,
         });
+        await onRefresh();
         onNotify(`Unit armada baru ${payload.kode_unit} berhasil ditambahkan.`);
       }
       setIsAddArmadaModalOpen(false);
       setEditingUnit(null);
-      await onRefresh();
     } catch (err) {
       onNotify((err as Error).message, 'error');
     } finally {
@@ -273,14 +294,24 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
 
   const handleConfirmDeleteArmada = async () => {
     if (!canManageFleet || !deleteTarget) return;
+    const target = deleteTarget;
     setSaving(true);
     try {
-      await apiFetch(`/api/armada/${deleteTarget.id}`, {
+      await apiFetch(`/api/armada/${encodeURIComponent(target.id)}`, {
         method: 'DELETE',
         token,
       });
-      onNotify(`Unit armada ${deleteTarget.kode_unit} berhasil dihapus.`);
+      setLocalDeletedIds((prev) => {
+        const next = new Set(prev);
+        next.add(target.id);
+        if (target.kode_unit) next.add(target.kode_unit);
+        return next;
+      });
+      if (selectedId === target.id || selectedId === target.kode_unit) {
+        setSelectedId('');
+      }
       setDeleteTarget(null);
+      onNotify(`Unit armada ${target.kode_unit} berhasil dihapus permanen.`);
       await onRefresh();
     } catch (err) {
       onNotify((err as Error).message, 'error');
@@ -1685,7 +1716,7 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
                       {deleteTarget.nama_unit} ({deleteTarget.kode_unit} ·{' '}
                       {deleteTarget.plat_nomor})
                     </strong>
-                    ? Tindakan ini menyembunyikan unit dari daftar armada operasional.
+                    ? Tindakan ini menghapus unit secara permanen dari database Supabase.
                   </p>
                 </div>
               </div>

@@ -20,7 +20,6 @@ import {
   createInitialProyekList,
   createInitialRotasiMandor,
 } from '../utils/divisionSeeds';
-import { buildFleetAlerts, createDefault12FleetUnits } from '../utils/fleetMaintenance';
 import { isSupabaseConfigured, supabase } from './supabase';
 
 export const USERS_DB_STORAGE_KEY = 'pt_smsi_users_db';
@@ -122,24 +121,17 @@ function parseSpaTokenUserId(token?: string): string | null {
 
 function createFallbackOperationalData(users: UserProfile[], rbac: Record<UserRole, ModuleId[]>): AppDataset {
   const now = new Date().toISOString();
-  const currentMonth = new Date().getMonth() + 1;
-  const currentYear = new Date().getFullYear();
 
   return {
     rekening: [],
     arus_kas: [],
-    kategori_pengeluaran: [
-      { id: 'kat-1', nama: 'Jaringan', deskripsi: 'Biaya penarikan jaringan SUTM/SUTR', is_default: true },
-      { id: 'kat-2', nama: 'Instalasi', deskripsi: 'Biaya instalasi gardu & panel', is_default: true },
-      { id: 'kat-3', nama: 'Material', deskripsi: 'Pengadaan material proyek', is_default: true },
-      { id: 'kat-4', nama: 'Makan & BBM', deskripsi: 'Uang makan dan BBM lapangan', is_default: true },
-    ],
+    kategori_pengeluaran: [],
     pengeluaran: [],
     karyawan: [],
     makan_bbm: [],
     material: [],
     material_transaksi: [],
-    armada: createDefault12FleetUnits(),
+    armada: [],
     servis_armada: [],
     payroll: [],
     piutang: [],
@@ -155,22 +147,7 @@ function createFallbackOperationalData(users: UserProfile[], rbac: Record<UserRo
       updated_at: now,
     },
     absensi: [],
-    kinerja_karyawan: [
-      {
-        karyawan_id: 'kar-01',
-        skor_produktivitas: 94,
-        skor_k3_nota: 96,
-        catatan_penilai: 'Kinerja sangat baik',
-        updated_at: now,
-      },
-      {
-        karyawan_id: 'kar-02',
-        skor_produktivitas: 91,
-        skor_k3_nota: 93,
-        catatan_penilai: 'Patuh SOP K3',
-        updated_at: now,
-      },
-    ],
+    kinerja_karyawan: [],
     role_permissions: rbac,
     pending_user_count: users.filter((u) => u.status_akun === 'Pending').length,
     proyek: createInitialProyekList(),
@@ -181,7 +158,7 @@ function createFallbackOperationalData(users: UserProfile[], rbac: Record<UserRo
     manifest_keberangkatan: createInitialManifestKeberangkatan(),
     alat_dibawa: createInitialAlatDibawa(),
     log_pemakaian_armada: [],
-    notifikasi: buildFleetAlerts(createDefault12FleetUnits()),
+    notifikasi: [],
   };
 }
 

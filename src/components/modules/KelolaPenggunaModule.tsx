@@ -290,17 +290,19 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
 
   const handleConfirmDeleteUser = async () => {
     if (!deletingUser) return;
+    const targetId = deletingUser.id;
+    const removedName = deletingUser.nama_lengkap;
     setError(null);
     setFeedback(null);
     setSubmitting(true);
     try {
-      await apiFetch(`/api/users/${deletingUser.id}`, {
+      await apiFetch(`/api/users/${targetId}`, {
         method: 'DELETE',
         token,
       });
-      const removedName = deletingUser.nama_lengkap;
+      setUsers((prev) => prev.filter((u) => u.id !== targetId));
       setDeletingUser(null);
-      setFeedback(`Akun ${removedName} berhasil dihapus dari sistem.`);
+      setFeedback(`Akun ${removedName} berhasil dihapus permanen dari Supabase.`);
       await fetchAll();
       await onUsersChanged();
     } catch (err) {

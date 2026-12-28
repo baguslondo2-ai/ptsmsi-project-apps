@@ -257,13 +257,6 @@ export default function App() {
       if (dataset.role_permissions) {
         setRolePermissions(normalizeRolePermissions(dataset.role_permissions));
       }
-      if (!isSupabaseConfigured) {
-        try {
-          localStorage.setItem('ptsmsi_operational_data', JSON.stringify(dataset));
-        } catch {
-          // Ignore storage quota errors
-        }
-      }
     } catch (err) {
       setDataError((err as Error).message);
     } finally {
@@ -397,15 +390,54 @@ export default function App() {
       }, 300);
     };
 
-    const channel = client
-      .channel('ptsmsi-cloud-sync')
-      .on('postgres_changes', { event: '*', schema: 'public' }, triggerRefresh)
-      .subscribe();
+    const realtimeTables = [
+      'armada',
+      'proyek',
+      'absensi',
+      'absensi_karyawan',
+      'gudang_alat',
+      'servis_armada',
+      'perawatan_armada',
+      'rekening',
+      'arus_kas',
+      'pengeluaran',
+      'material',
+      'material_transaksi',
+      'karyawan',
+      'makan_bbm',
+      'payroll',
+      'piutang',
+      'log_pemakaian_armada',
+      'notifikasi',
+      'audit_logs',
+      'rbac_settings',
+    ];
+
+    let channel = client.channel('ptsmsi-cloud-sync');
+    for (const tableName of realtimeTables) {
+      channel = channel.on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: tableName },
+        triggerRefresh
+      );
+    }
+    channel.subscribe();
 
     const profilesChannel = client
       .channel('profiles-sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, async () => {
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, async (payload) => {
         triggerRefresh();
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string } | null)?.id;
+          if (oldId && oldId === user.id) {
+            setSplitPhase('idle');
+            setIsDataReady(false);
+            setToken(null);
+            setUser(null);
+            setData(null);
+            return;
+          }
+        }
         try {
           const { data: liveProfile } = await client
             .from('profiles')
@@ -475,7 +507,6 @@ export default function App() {
           // Abaikan kesalahan refresh profil parsial
         }
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'rbac_settings' }, triggerRefresh)
       .subscribe();
 
     return () => {
