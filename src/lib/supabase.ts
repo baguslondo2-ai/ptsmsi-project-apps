@@ -31,25 +31,11 @@ function isValidAnonKey(value: string | undefined): value is string {
   return Boolean(value && !isPlaceholderValue(value) && !value.startsWith('sb_secret_'));
 }
 
-function isValidSupabaseUrl(value: string | undefined): value is string {
-  if (!isValidHttpUrl(value)) return false;
-  try {
-    const parsed = new URL(value);
-    const host = parsed.hostname.toLowerCase();
-    return host.endsWith('.supabase.co') || host.endsWith('.supabase.in');
-  } catch {
-    return false;
-  }
-}
-
 const envSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
 const envSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
 
-const SUPABASE_URL = isValidSupabaseUrl(envSupabaseUrl) ? envSupabaseUrl : FALLBACK_SUPABASE_URL;
-const SUPABASE_ANON_KEY =
-  isValidSupabaseUrl(envSupabaseUrl) && isValidAnonKey(envSupabaseAnonKey)
-    ? envSupabaseAnonKey
-    : FALLBACK_SUPABASE_ANON_KEY;
+const SUPABASE_URL = isValidHttpUrl(envSupabaseUrl) ? envSupabaseUrl : FALLBACK_SUPABASE_URL;
+const SUPABASE_ANON_KEY = isValidAnonKey(envSupabaseAnonKey) ? envSupabaseAnonKey : FALLBACK_SUPABASE_ANON_KEY;
 
 const globalForSupabase = globalThis as unknown as {
   __ptSmsiSupabaseSingleton?: SupabaseClient;

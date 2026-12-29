@@ -22,8 +22,6 @@ export const REALTIME_SYNC_TABLES = [
   'kategori_pengeluaran',
   // 2. Proyek & Sub-Pekerjaan
   'proyek',
-  'sub_pekerjaan',
-  'proyek_sub_pekerjaan',
   // 5. Pengajuan & 6. Gudang & Fasilitas
   'pengajuan_alat',
   'gudang_alat',
@@ -83,6 +81,7 @@ export function useSupabaseRealtimeSync({
   setIsDataReady,
   setSplitPhase,
 }: UseSupabaseRealtimeSyncParams): void {
+  // Initial fetch & Auto-refetch on focus / visibilitychange / online / manual sync
   useEffect(() => {
     if (!token || !user) return;
 
@@ -109,6 +108,7 @@ export function useSupabaseRealtimeSync({
     };
   }, [token, user, fetchData, lastSyncAtRef]);
 
+  // Global Supabase Realtime subscription (postgres_changes INSERT/UPDATE/DELETE)
   useEffect(() => {
     const client = supabase;
     if (!isSupabaseConfigured || !client || !token || !user) return;

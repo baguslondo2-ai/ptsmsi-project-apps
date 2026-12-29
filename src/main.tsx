@@ -29,47 +29,27 @@ console.error = (...args: unknown[]) => {
   origConsoleError.apply(console, args);
 };
 
-// Bersihkan seluruh cache API Supabase & versi SW lama agar PWA HP selalu memuat data & tampilan terbaru
+// Bersihkan sisa cache API Supabase versi lama (bila ada) agar data PWA selalu 100% NetworkOnly
 if ('caches' in window) {
   caches
     .keys()
     .then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k.includes('supabase') || (k.startsWith('ptsmsi-') && k !== 'ptsmsi-shell-v5'))
+          .filter((k) => k.includes('supabase') || (k.startsWith('ptsmsi-') && k !== 'ptsmsi-shell-v4'))
           .map((k) => caches.delete(k))
       )
     )
     .catch(() => {});
 }
 
-// Daftarkan Service Worker (NetworkOnly untuk *.supabase.co) + auto-reload jika ada versi SW baru
+// Daftarkan Service Worker (NetworkOnly untuk *.supabase.co) dan perbarui otomatis saat aplikasi dibuka kembali
 if ('serviceWorker' in navigator) {
-  let refreshing = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (refreshing) return;
-    // Hanya reload otomatis bila sebelumnya sudah ada controller aktif (bukan instalasi pertama)
-    if (navigator.serviceWorker.controller) {
-      refreshing = true;
-      window.location.reload();
-    }
-  });
-
   window.addEventListener('load', () => {
-    const hadController = Boolean(navigator.serviceWorker.controller);
     navigator.serviceWorker
       .register('/sw.js', { updateViaCache: 'none' })
       .then((registration) => {
         registration.update().catch(() => {});
-        registration.addEventListener('updatefound', () => {
-          const installing = registration.installing;
-          if (!installing) return;
-          installing.addEventListener('statechange', () => {
-            if (installing.state === 'installed' && hadController && registration.waiting) {
-              registration.waiting.postMessage({ type: 'SKIP_WAITING' });
-            }
-          });
-        });
         const checkUpdate = () => {
           if (document.visibilityState !== 'hidden') {
             registration.update().catch(() => {});

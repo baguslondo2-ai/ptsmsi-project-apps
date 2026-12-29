@@ -18,6 +18,7 @@ const memoryMediaOverrides: MediaOverridesMap = {
   material: {},
 };
 
+// Bersihkan sisa cache lama jika pernah tersimpan di browser
 if (typeof window !== 'undefined') {
   try {
     window.localStorage.removeItem(MEDIA_OVERRIDES_STORAGE_KEY);

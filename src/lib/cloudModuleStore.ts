@@ -161,6 +161,12 @@ export async function loadCloudDoc<T>(key: CloudDocKey, createDefault: () => T):
     queryFailed = true;
   }
 
+  if (queryFailed && memoryCache.has(key)) {
+    const { cleaned, changed } = sanitizeLegacyDummyDoc(key, memoryCache.get(key) as T);
+    if (changed) memoryCache.set(key, cleaned);
+    return structuredClone(cleaned);
+  }
+
   return structuredClone(createDefault());
 }
 
