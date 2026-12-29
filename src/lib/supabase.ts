@@ -17,11 +17,15 @@ function isPlaceholderValue(value: string | undefined): boolean {
   );
 }
 
-function isValidHttpUrl(value: string | undefined): value is string {
+function isValidSupabaseUrl(value: string | undefined): value is string {
   if (!value || isPlaceholderValue(value)) return false;
   try {
     const parsed = new URL(value);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    const host = parsed.hostname.toLowerCase();
+    return (
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
+      (host.endsWith('.supabase.co') || host.endsWith('.supabase.in'))
+    );
   } catch {
     return false;
   }
@@ -34,7 +38,7 @@ function isValidAnonKey(value: string | undefined): value is string {
 const envSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
 const envSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
 
-const SUPABASE_URL = isValidHttpUrl(envSupabaseUrl) ? envSupabaseUrl : FALLBACK_SUPABASE_URL;
+const SUPABASE_URL = isValidSupabaseUrl(envSupabaseUrl) ? envSupabaseUrl : FALLBACK_SUPABASE_URL;
 const SUPABASE_ANON_KEY = isValidAnonKey(envSupabaseAnonKey) ? envSupabaseAnonKey : FALLBACK_SUPABASE_ANON_KEY;
 
 const globalForSupabase = globalThis as unknown as {
@@ -45,7 +49,7 @@ function getOrCreateSupabaseSingleton(): SupabaseClient | null {
   if (globalForSupabase.__ptSmsiSupabaseSingleton) {
     return globalForSupabase.__ptSmsiSupabaseSingleton;
   }
-  if (!isValidHttpUrl(SUPABASE_URL) || !isValidAnonKey(SUPABASE_ANON_KEY)) {
+  if (!isValidSupabaseUrl(SUPABASE_URL) || !isValidAnonKey(SUPABASE_ANON_KEY)) {
     return null;
   }
   try {

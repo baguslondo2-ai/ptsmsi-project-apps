@@ -1,4 +1,4 @@
-const SHELL_CACHE_NAME = 'ptsmsi-shell-v4';
+const SHELL_CACHE_NAME = 'ptsmsi-shell-v5';
 const DEFAULT_ICON =
   'https://cdn.phototourl.com/anon/2026-12-18-4556a098-4f27-4119-be45-563abe2030f8.png';
 
@@ -50,9 +50,13 @@ self.addEventListener('push', (event) => {
   );
 });
 
-// Bridge dari aplikasi React ke Service Worker showNotification (bekerja di HP/Desktop PWA)
+// Bridge dari aplikasi React ke Service Worker showNotification & SKIP_WAITING (bekerja di HP/Desktop PWA)
 self.addEventListener('message', (event) => {
   const data = event.data;
+  if (data && data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
   if (data && data.type === 'SHOW_NOTIFICATION') {
     const title = data.title || 'Notifikasi PT SMSI';
     const options = {

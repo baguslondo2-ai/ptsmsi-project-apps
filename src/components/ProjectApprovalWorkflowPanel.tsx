@@ -94,18 +94,28 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
   }, [proyekList]);
 
   const initialStage = useMemo(() => {
-    if (role === 'direktur_keuangan') return 'dirkeu';
-    if (role === 'direktur_utama') return 'dirut';
-    if (role === 'kepala_mandor' || role === 'mandor') return 'lapangan';
-    if (role === 'direktur_teknik') {
-      return counts.perluRevisi > 0 ? 'revisi' : 'semua';
-    }
+    if (role === 'direktur_keuangan' && counts.menungguDirkeu > 0) return 'dirkeu';
+    if (role === 'direktur_utama' && counts.menungguDirut > 0) return 'dirut';
+    if ((role === 'kepala_mandor' || role === 'mandor') && counts.lapangan > 0) return 'lapangan';
+    if (role === 'direktur_teknik' && counts.perluRevisi > 0) return 'revisi';
     return 'semua';
-  }, [role, counts.perluRevisi]);
+  }, [role, counts.menungguDirkeu, counts.menungguDirut, counts.lapangan, counts.perluRevisi]);
 
   const [stageTab, setStageTab] = useState<'semua' | 'dirkeu' | 'dirut' | 'revisi' | 'lapangan'>(
     initialStage
   );
+  const userPickedTabRef = React.useRef(false);
+
+  const selectStage = (next: 'semua' | 'dirkeu' | 'dirut' | 'revisi' | 'lapangan') => {
+    userPickedTabRef.current = true;
+    setStageTab(next);
+  };
+
+  React.useEffect(() => {
+    if (!userPickedTabRef.current) {
+      setStageTab(initialStage);
+    }
+  }, [initialStage]);
 
   // Form Tahap 1 — Terima & Ajukan Proyek Baru
   const [namaProyek, setNamaProyek] = useState('');
@@ -474,7 +484,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
         <button
           type="button"
-          onClick={() => setStageTab('dirkeu')}
+          onClick={() => selectStage('dirkeu')}
           className={`neu-inset p-3 rounded-2xl text-left border cursor-pointer transition-colors ${
             stageTab === 'dirkeu'
               ? 'border-amber-400/60 bg-amber-500/10'
@@ -494,7 +504,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
 
         <button
           type="button"
-          onClick={() => setStageTab('dirut')}
+          onClick={() => selectStage('dirut')}
           className={`neu-inset p-3 rounded-2xl text-left border cursor-pointer transition-colors ${
             stageTab === 'dirut'
               ? 'border-sky-400/60 bg-sky-500/10'
@@ -514,7 +524,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
 
         <button
           type="button"
-          onClick={() => setStageTab('lapangan')}
+          onClick={() => selectStage('lapangan')}
           className={`neu-inset p-3 rounded-2xl text-left border cursor-pointer transition-colors ${
             stageTab === 'lapangan'
               ? 'border-emerald-400/60 bg-emerald-500/10'
@@ -534,7 +544,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
 
         <button
           type="button"
-          onClick={() => setStageTab(counts.perluRevisi > 0 && stageTab !== 'revisi' ? 'revisi' : 'semua')}
+          onClick={() => selectStage(counts.perluRevisi > 0 && stageTab !== 'revisi' ? 'revisi' : 'semua')}
           className={`neu-inset p-3 rounded-2xl text-left border cursor-pointer transition-colors ${
             stageTab === 'semua' || stageTab === 'revisi'
               ? 'border-slate-400/60 bg-slate-500/10'
@@ -806,7 +816,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
             <button
               key={tab}
               type="button"
-              onClick={() => setStageTab(tab)}
+              onClick={() => selectStage(tab)}
               className={`px-2.5 py-1 rounded-lg border font-bold cursor-pointer ${
                 stageTab === tab
                   ? 'btn-silver-neu-3d !py-1'

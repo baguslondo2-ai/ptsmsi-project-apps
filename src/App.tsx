@@ -41,7 +41,7 @@ import { PengeluaranModule } from './components/modules/PengeluaranModule';
 import { PiutangModule } from './components/modules/PiutangModule';
 import { ProyekModule } from './components/modules/ProyekModule';
 import { TimAbsensiModule } from './components/modules/TimAbsensiModule';
-import { useSupabaseRealtimeSync } from './hooks/useSupabaseRealtimeSync';
+import { GlobalSupabaseSyncProvider } from './context/DataContext';
 import { apiFetch } from './lib/api';
 import { buildFleetAlerts } from './utils/fleetMaintenance';
 import { showOsNotification } from './utils/pushNotifications';
@@ -345,18 +345,7 @@ export default function App() {
     }
   }, [token, user, fetchData]);
 
-  // Centralized Global Real-Time Sync Engine (postgres_changes 12 modul + focus/visibilitychange/online)
-  useSupabaseRealtimeSync({
-    token,
-    user,
-    fetchData,
-    lastSyncAtRef,
-    setUser,
-    setToken,
-    setData,
-    setIsDataReady,
-    setSplitPhase,
-  });
+  // Global Real-Time Sync aktif melalui GlobalSupabaseSyncProvider di bawah
 
   // Notifikasi Push OS otomatis untuk 3 Direktur saat ada peringatan H-7 Oli/Ban atau Crane Perlu Servis/Kritis
   useEffect(() => {
@@ -525,44 +514,56 @@ export default function App() {
             pointerEvents: 'auto',
           };
 
-  if (showDriverArmadaGate && data) {
-    return (
-      <NotificationProvider role={user.role} notifications={combinedNotifications}>
-        <BentoRevealContext.Provider value={true}>
-          {quotaBanner}
-          {toast && (
-            <div
-              role="status"
-              className={`fixed bottom-6 right-4 sm:right-6 z-[70] px-4 py-3 rounded-2xl border text-xs font-bold shadow-2xl max-w-sm ${
-                toast.type === 'error'
-                  ? 'bg-rose-950 border-rose-500/60 text-rose-200'
-                  : 'bg-emerald-950 border-emerald-500/60 text-emerald-200'
-              }`}
-            >
-              {toast.msg}
-            </div>
-          )}
-          <DriverArmadaGate
-            token={token}
-            user={user}
-            data={data}
-            todayWib={todayWib}
-            onSelected={async (updatedUser) => {
-              setUser(updatedUser);
-              setActiveModule('driver_armada');
-              await fetchData(token);
-            }}
-            onLogout={handleLogout}
-            onNotify={showToast}
-          />
-        </BentoRevealContext.Provider>
-      </NotificationProvider>
-    );
-  }
-
   return (
-    <NotificationProvider role={user.role} notifications={combinedNotifications}>
-    <BentoRevealContext.Provider value={true}>
+    <GlobalSupabaseSyncProvider
+      token={token}
+      user={user}
+      data={data}
+      loadingData={loadingData}
+      dataError={dataError}
+      fetchData={fetchData}
+      lastSyncAtRef={lastSyncAtRef}
+      setUser={setUser}
+      setToken={setToken}
+      setData={setData}
+      setIsDataReady={setIsDataReady}
+      setSplitPhase={setSplitPhase}
+      onToast={showToast}
+    >
+      {showDriverArmadaGate && data ? (
+        <NotificationProvider role={user.role} notifications={combinedNotifications}>
+          <BentoRevealContext.Provider value={true}>
+            {quotaBanner}
+            {toast && (
+              <div
+                role="status"
+                className={`fixed bottom-6 right-4 sm:right-6 z-[70] px-4 py-3 rounded-2xl border text-xs font-bold shadow-2xl max-w-sm ${
+                  toast.type === 'error'
+                    ? 'bg-rose-950 border-rose-500/60 text-rose-200'
+                    : 'bg-emerald-950 border-emerald-500/60 text-emerald-200'
+                }`}
+              >
+                {toast.msg}
+              </div>
+            )}
+            <DriverArmadaGate
+              token={token}
+              user={user}
+              data={data}
+              todayWib={todayWib}
+              onSelected={async (updatedUser) => {
+                setUser(updatedUser);
+                setActiveModule('driver_armada');
+                await fetchData(token);
+              }}
+              onLogout={handleLogout}
+              onNotify={showToast}
+            />
+          </BentoRevealContext.Provider>
+        </NotificationProvider>
+      ) : (
+        <NotificationProvider role={user.role} notifications={combinedNotifications}>
+        <BentoRevealContext.Provider value={true}>
       {quotaBanner}
       {toast && (
         <div
@@ -752,7 +753,9 @@ export default function App() {
         </main>
         </div>
       </div>
-    </BentoRevealContext.Provider>
-    </NotificationProvider>
+        </BentoRevealContext.Provider>
+        </NotificationProvider>
+      )}
+    </GlobalSupabaseSyncProvider>
   );
 }

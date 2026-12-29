@@ -1,4 +1,4 @@
-import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { SplitTransitionPhase } from '../components/PostLoginTransition';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import {
@@ -9,7 +9,7 @@ import {
 } from '../types';
 
 /**
- * Daftar lengkap seluruh tabel Supabase across 12 modul PT SMSI
+ * Daftar lengkap seluruh tabel & alias Supabase across 12 modul PT SMSI
  * untuk sinkronisasi real-time (INSERT, UPDATE, DELETE) Single Source of Truth.
  */
 export const REALTIME_SYNC_TABLES = [
@@ -22,14 +22,20 @@ export const REALTIME_SYNC_TABLES = [
   'kategori_pengeluaran',
   // 2. Proyek & Sub-Pekerjaan
   'proyek',
+  'operasional_lapangan',
+  'sub_pekerjaan',
+  'proyek_sub_pekerjaan',
   // 5. Pengajuan & 6. Gudang & Fasilitas
+  'pengajuan',
   'pengajuan_alat',
   'gudang_alat',
   'material',
+  'material_jaringan',
   'material_transaksi',
   'inventaris_fasilitas',
   // 7. Tim & Absensi
   'karyawan',
+  'tim_lapangan',
   'absensi',
   'absensi_karyawan',
   // 8. Armada & Perawatan
@@ -39,7 +45,9 @@ export const REALTIME_SYNC_TABLES = [
   'log_pemakaian_armada',
   // 9. Gaji, Makan & BBM
   'payroll',
+  'gaji_karyawan',
   'makan_bbm',
+  'klaim_makan_bbm',
   // 10. Piutang & Tempo
   'piutang',
   // 11. Kelola Pengguna & RBAC + Cloud Module Store
@@ -47,12 +55,14 @@ export const REALTIME_SYNC_TABLES = [
   // 12. Pengaturan Absensi & Geofencing + WA Teknisi
   'pengaturan_sistem',
   'pengaturan_absensi',
+  'lokasi_perusahaan',
   // Notifikasi & Audit
   'notifikasi',
   'audit_logs',
+  'audit_trail',
 ] as const;
 
-interface UseSupabaseRealtimeSyncParams {
+export interface UseSupabaseRealtimeSyncParams {
   token: string | null;
   user: UserProfile | null;
   fetchData: (activeToken: string) => Promise<void>;
@@ -62,12 +72,14 @@ interface UseSupabaseRealtimeSyncParams {
   setData: Dispatch<SetStateAction<AppDataset | null>>;
   setIsDataReady: Dispatch<SetStateAction<boolean>>;
   setSplitPhase: Dispatch<SetStateAction<SplitTransitionPhase>>;
+  onToast?: (msg: string, type?: 'success' | 'error') => void;
 }
 
 /**
  * Centralized Global Real-Time Sync Engine:
  * - Subscribe ke seluruh perubahan postgres_changes (INSERT/UPDATE/DELETE) untuk 12 modul
  * - Auto-refetch instan saat window focus, visibilitychange (buka PWA/tab), online, & manual sync
+ * - Menampilkan toast singkat otomatis saat pembaruan proyek real-time diterima dari perangkat lain
  * - Sinkronisasi live status akun & role dari tabel public.profiles
  */
 export function useSupabaseRealtimeSync({
@@ -80,8 +92,23 @@ export function useSupabaseRealtimeSync({
   setData,
   setIsDataReady,
   setSplitPhase,
+  onToast,
 }: UseSupabaseRealtimeSyncParams): void {
-  // Initial fetch & Auto-refetch on focus / visibilitychange / online / manual sync
+  const lastLocalProyekWriteRef = useRef<number>(0);
+  const lastRemoteProyekToastRef = useRef<number>(0);
+
+  // Catat timestamp penulisan proyek dari tab aktif agar tidak memicu toast duplikat lokal
+  useEffect(() => {
+    const markLocalProyekWrite = () => {
+      lastLocalProyekWriteRef.current = Date.now();
+    };
+    window.addEventListener('ptsmsi-local-proyek-write', markLocalProyekWrite);
+    return () => {
+      window.removeEventListener('ptsmsi-local-proyek-write', markLocalProyekWrite);
+    };
+  }, []);
+
+  // Auto-refetch on focus / visibilitychange / online / manual sync
   useEffect(() => {
     if (!token || !user) return;
 
@@ -114,19 +141,39 @@ export function useSupabaseRealtimeSync({
     if (!isSupabaseConfigured || !client || !token || !user) return;
 
     let timer: number | undefined;
-    const triggerRefresh = () => {
+    const triggerRefresh = (tableName: string, payload?: { new?: Record<string, unknown>; old?: Record<string, unknown> }) => {
+      const isProyekTable =
+        tableName === 'proyek' ||
+        tableName === 'sub_pekerjaan' ||
+        tableName === 'proyek_sub_pekerjaan' ||
+        (tableName === 'pengaturan_sistem' &&
+          (payload?.new?.kunci === 'doc:proyek' || payload?.old?.kunci === 'doc:proyek'));
+
       window.clearTimeout(timer);
       timer = window.setTimeout(() => {
         void fetchData(token);
+        if (isProyekTable && onToast) {
+          const now = Date.now();
+          const isOwnRecentWrite = now - lastLocalProyekWriteRef.current < 2200;
+          const isToastCoolingDown = now - lastRemoteProyekToastRef.current < 3000;
+          if (!isOwnRecentWrite && !isToastCoolingDown) {
+            lastRemoteProyekToastRef.current = now;
+            onToast('Data proyek diperbarui otomatis secara real-time.', 'success');
+          }
+        }
       }, 150);
     };
 
-    let channel = client.channel('ptsmsi-cloud-sync-all-modules');
+    let channel = client.channel('global-smsi-sync');
     for (const tableName of REALTIME_SYNC_TABLES) {
       channel = channel.on(
         'postgres_changes',
         { event: '*', schema: 'public', table: tableName },
-        triggerRefresh
+        (payload) =>
+          triggerRefresh(tableName, {
+            new: (payload.new as Record<string, unknown> | null) ?? undefined,
+            old: (payload.old as Record<string, unknown> | null) ?? undefined,
+          })
       );
     }
     channel.subscribe();
@@ -137,7 +184,7 @@ export function useSupabaseRealtimeSync({
         'postgres_changes',
         { event: '*', schema: 'public', table: 'profiles' },
         async (payload) => {
-          triggerRefresh();
+          triggerRefresh('profiles');
           if (payload.eventType === 'DELETE') {
             const oldId = (payload.old as { id?: string } | null)?.id;
             if (oldId && oldId === user.id) {
@@ -228,5 +275,15 @@ export function useSupabaseRealtimeSync({
       client.removeChannel(channel);
       client.removeChannel(profilesChannel);
     };
-  }, [token, user, fetchData, setUser, setToken, setData, setIsDataReady, setSplitPhase]);
+  }, [
+    token,
+    user,
+    fetchData,
+    setUser,
+    setToken,
+    setData,
+    setIsDataReady,
+    setSplitPhase,
+    onToast,
+  ]);
 }

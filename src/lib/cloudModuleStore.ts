@@ -13,8 +13,6 @@ export type CloudDocKey =
   | 'log_pemakaian_armada'
   | 'notifikasi';
 
-const memoryCache = new Map<CloudDocKey, unknown>();
-
 const LEGACY_DUMMY_PROYEK_IDS = new Set(['pry-001', 'pry-002', 'pry-003', 'pry-004']);
 const LEGACY_DUMMY_LADEN_IDS = new Set(['lpl-001', 'lpl-002']);
 const LEGACY_DUMMY_PENGAJUAN_ALAT_IDS = new Set(['pga-001', 'pga-002']);
@@ -105,113 +103,94 @@ function getStorageKey(key: CloudDocKey): string {
 
 export async function loadCloudDoc<T>(key: CloudDocKey, createDefault: () => T): Promise<T> {
   if (!isSupabaseConfigured || !supabase) {
-    if (!memoryCache.has(key)) {
-      memoryCache.set(key, createDefault());
-    }
-    const { cleaned, changed } = sanitizeLegacyDummyDoc(key, memoryCache.get(key) as T);
-    if (changed) memoryCache.set(key, cleaned);
-    return structuredClone(cleaned);
+    return structuredClone(createDefault());
   }
 
-  const rowId = getStorageKey(key);
-  let queryFailed = false;
+  const rowKey = getStorageKey(key);
+
+  // 1. Sumber utama Cloud Doc: public.pengaturan_sistem (kolom kunci, nilai)
+  try {
+    const { data: sysData, error: sysErr } = await supabase
+      .from('pengaturan_sistem')
+      .select('nilai')
+      .eq('kunci', rowKey)
+      .maybeSingle();
+
+    if (!sysErr && sysData && sysData.nilai !== null && sysData.nilai !== undefined) {
+      const parsed =
+        typeof sysData.nilai === 'string'
+          ? (JSON.parse(sysData.nilai) as T)
+          : (sysData.nilai as T);
+      const { cleaned, changed } = sanitizeLegacyDummyDoc(key, parsed);
+      if (changed) void saveCloudDoc(key, cleaned).catch(() => {});
+      return structuredClone(cleaned);
+    }
+  } catch {
+    // Lanjut cek legacy fallback bila perlu
+  }
+
+  // 2. Fallback read-only skema lama (rbac_settings.id)
   try {
     const { data, error } = await supabase
       .from('rbac_settings')
       .select('permissions')
-      .eq('id', rowId)
+      .eq('id', rowKey)
       .maybeSingle();
 
-    if (!error) {
-      if (data && data.permissions !== null && data.permissions !== undefined) {
-        const value =
-          typeof data.permissions === 'string'
-            ? (JSON.parse(data.permissions) as T)
-            : (data.permissions as T);
-        const { cleaned, changed } = sanitizeLegacyDummyDoc(key, value);
-        memoryCache.set(key, cleaned);
-        if (changed) void saveCloudDoc(key, cleaned);
-        return structuredClone(cleaned);
-      }
-      memoryCache.delete(key);
-      return structuredClone(createDefault());
-    }
-    queryFailed = true;
-  } catch {
-    queryFailed = true;
-  }
-
-  // Fallback: baca snapshot terbaru dari audit_logs
-  try {
-    const { data: logs, error: logsErr } = await supabase
-      .from('audit_logs')
-      .select('detail, waktu')
-      .eq('entitas_id', rowId)
-      .order('waktu', { ascending: false })
-      .limit(1);
-
-    if (!logsErr && logs && logs.length > 0 && logs[0]?.detail) {
-      const parsed = JSON.parse(String(logs[0].detail)) as T;
-      const { cleaned, changed } = sanitizeLegacyDummyDoc(key, parsed);
-      memoryCache.set(key, cleaned);
-      if (changed) void saveCloudDoc(key, cleaned);
+    if (!error && data && data.permissions !== null && data.permissions !== undefined) {
+      const value =
+        typeof data.permissions === 'string'
+          ? (JSON.parse(data.permissions) as T)
+          : (data.permissions as T);
+      const { cleaned } = sanitizeLegacyDummyDoc(key, value);
       return structuredClone(cleaned);
     }
   } catch {
-    queryFailed = true;
-  }
-
-  if (queryFailed && memoryCache.has(key)) {
-    const { cleaned, changed } = sanitizeLegacyDummyDoc(key, memoryCache.get(key) as T);
-    if (changed) memoryCache.set(key, cleaned);
-    return structuredClone(cleaned);
+    // Abaikan jika skema rbac_settings memakai role_name
   }
 
   return structuredClone(createDefault());
 }
 
 export async function saveCloudDoc<T>(key: CloudDocKey, value: T): Promise<T> {
-  memoryCache.set(key, structuredClone(value));
-
   if (!isSupabaseConfigured || !supabase) {
+    throw new Error('Koneksi Supabase tidak tersedia untuk menyimpan data.');
+  }
+
+  const rowKey = getStorageKey(key);
+  const nowIso = new Date().toISOString();
+  const serialized = JSON.stringify(value);
+
+  // 1. Simpan permanen ke public.pengaturan_sistem (kunci, nilai, keterangan, updated_at)
+  const { error: sysErr } = await supabase.from('pengaturan_sistem').upsert(
+    {
+      kunci: rowKey,
+      nilai: serialized,
+      keterangan: `Dokumen sinkronisasi modul ${key}`,
+      updated_at: nowIso,
+    },
+    { onConflict: 'kunci' }
+  );
+
+  if (!sysErr) {
     return structuredClone(value);
   }
 
-  const rowId = getStorageKey(key);
-  const nowIso = new Date().toISOString();
+  // 2. Fallback skema alternatif rbac_settings (hanya bila skema tersebut tersedia)
+  const { error: rbacErr } = await supabase.from('rbac_settings').upsert(
+    {
+      id: rowKey,
+      permissions: value,
+      updated_at: nowIso,
+    },
+    { onConflict: 'id' }
+  );
 
-  try {
-    const { error } = await supabase
-      .from('rbac_settings')
-      .upsert(
-        {
-          id: rowId,
-          permissions: value,
-          updated_at: nowIso,
-        },
-        { onConflict: 'id' }
-      );
-    if (!error) {
-      return structuredClone(value);
-    }
-  } catch {
-    // Lanjut ke fallback
+  if (!rbacErr) {
+    return structuredClone(value);
   }
 
-  try {
-    await supabase.from('audit_logs').insert({
-      waktu: nowIso,
-      user_name: 'Sistem PT SMSI',
-      user_role: 'admin_kantor',
-      aksi: 'UPDATE',
-      modul: `CloudSync:${key}`,
-      entitas_id: rowId,
-      ringkasan: `Sinkronisasi data modul ${key}`,
-      detail: JSON.stringify(value),
-    });
-  } catch {
-    // Tetap simpan di memory cache sesi ini
-  }
-
-  return structuredClone(value);
+  throw new Error(
+    `Gagal menyimpan dokumen ${key} ke Supabase: ${sysErr.message || rbacErr.message}`
+  );
 }
