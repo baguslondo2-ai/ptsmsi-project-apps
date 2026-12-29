@@ -51,7 +51,7 @@ if ('caches' in window) {
     .then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k.includes('supabase') || (k.startsWith('ptsmsi-') && k !== 'ptsmsi-shell-v5'))
+          .filter((k) => k.includes('supabase') || (k.startsWith('ptsmsi-') && k !== 'ptsmsi-shell-v6'))
           .map((k) => caches.delete(k))
       )
     )
@@ -93,6 +93,7 @@ if ('serviceWorker' in navigator) {
           }
         };
         window.addEventListener('focus', checkUpdate);
+        window.addEventListener('online', checkUpdate);
         document.addEventListener('visibilitychange', checkUpdate);
       })
       .catch(() => {

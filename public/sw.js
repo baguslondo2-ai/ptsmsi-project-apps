@@ -1,4 +1,4 @@
-const SHELL_CACHE_NAME = 'ptsmsi-shell-v5';
+const SHELL_CACHE_NAME = 'ptsmsi-shell-v6';
 const DEFAULT_ICON =
   'https://cdn.phototourl.com/anon/2026-12-18-4556a098-4f27-4119-be45-563abe2030f8.png';
 

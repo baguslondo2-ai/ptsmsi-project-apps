@@ -886,8 +886,102 @@ export const CashFlowLine3DChart: React.FC<{
 };
 
 // ============================================================================
-// 3. PIE CHART 3D ISOMETRIC / EXTRUDED (PROPORSI PENGELUARAN PER KATEGORI)
+// 3. HELPER IKON KATEGORI VECTOR SVG (UNTUK 3D BAR & 3D PIE CHART)
 // ============================================================================
+type VisualCategoryIcon = 'proyek' | 'kas' | 'pengeluaran' | 'armada' | 'tim' | 'material';
+
+function resolveCategoryIconType(label: string): VisualCategoryIcon {
+  const s = label.toLowerCase();
+  if (/armada|servis|oli|ban|crane|bbm|kendaraan|truk|mobil/.test(s)) return 'armada';
+  if (/gaji|payroll|tim|sdm|karyawan|upah|lembur|makan/.test(s)) return 'tim';
+  if (/material|gudang|alat|kabel|tiang|trafo|fasilitas|stok/.test(s)) return 'material';
+  if (/kas|saldo|bank|rekening|masuk|piutang|termin/.test(s)) return 'kas';
+  if (/proyek|kontrak|sutm|sktm|pln|jaringan|instalasi/.test(s)) return 'proyek';
+  return 'pengeluaran';
+}
+
+const CategoryVectorGlyph: React.FC<{
+  kind: VisualCategoryIcon;
+  cx: number;
+  cy: number;
+  size?: number;
+  color?: string;
+}> = ({ kind, cx, cy, size = 12, color = '#F8FAFC' }) => {
+  const s = size / 24;
+  const tx = cx - size / 2;
+  const ty = cy - size / 2;
+
+  return (
+    <g
+      transform={`translate(${tx.toFixed(1)}, ${ty.toFixed(1)}) scale(${s.toFixed(3)})`}
+      fill="none"
+      stroke={color}
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {kind === 'proyek' && (
+        <>
+          <rect x="2" y="7" width="20" height="14" rx="2" />
+          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+        </>
+      )}
+      {kind === 'kas' && (
+        <>
+          <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
+          <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
+        </>
+      )}
+      {kind === 'armada' && (
+        <>
+          <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" />
+          <path d="M15 18H9" />
+          <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" />
+          <circle cx="17" cy="18" r="2" />
+          <circle cx="7" cy="18" r="2" />
+        </>
+      )}
+      {kind === 'tim' && (
+        <>
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </>
+      )}
+      {kind === 'material' && (
+        <>
+          <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+          <path d="m3.3 7 8.7 5 8.7-5" />
+          <path d="M12 22V12" />
+        </>
+      )}
+      {kind === 'pengeluaran' && (
+        <>
+          <path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" />
+          <path d="M8 7h8" />
+          <path d="M8 11h8" />
+          <path d="M8 15h5" />
+        </>
+      )}
+    </g>
+  );
+};
+
+// ============================================================================
+// 4. PIE CHART 3D EXPLODED ISOMETRIC (KOMPOSISI BIAYA & DISTRIBUSI ANGGARAN)
+// ============================================================================
+const PIE_3D_COLORS = [
+  { top: '#3B82F6', topEnd: '#93C5FD', side: '#1E3A8A', accent: '#60A5FA' }, // Biru Baja
+  { top: '#16A34A', topEnd: '#4ADE80', side: '#14532D', accent: '#22C55E' }, // Hijau Surplus
+  { top: '#DC2626', topEnd: '#F87171', side: '#7F1D1D', accent: '#EF4444' }, // Merah Beban
+  { top: '#D97706', topEnd: '#FBBF24', side: '#78350F', accent: '#F59E0B' }, // Emas Armada
+  { top: '#0284C7', topEnd: '#38BDF8', side: '#0C4A6E', accent: '#38BDF8' }, // Cyan Tim
+  { top: '#94A3B8', topEnd: '#F8FAFC', side: '#475569', accent: '#E2E8F0' }, // Platinum Silver
+  { top: '#059669', topEnd: '#34D399', side: '#064E3B', accent: '#10B981' }, // Emerald
+  { top: '#64748B', topEnd: '#CBD5E1', side: '#1E293B', accent: '#94A3B8' }, // Slate
+];
+
 interface PieGeometrySlice {
   name: string;
   total: number;
@@ -895,7 +989,8 @@ interface PieGeometrySlice {
   startAngle: number;
   endAngle: number;
   midAngle: number;
-  palette: (typeof SLICE_PALETTE)[number];
+  icon: VisualCategoryIcon;
+  palette: (typeof PIE_3D_COLORS)[number];
 }
 
 function ellipsePt(cx: number, cy: number, rx: number, ry: number, angle: number) {
@@ -920,7 +1015,7 @@ function buildTopSlicePath(
   const p1 = ellipsePt(cx, cy, rx, ry, start);
   const p2 = ellipsePt(cx, cy, rx, ry, end);
   const largeArc = span > Math.PI ? 1 : 0;
-  return `M ${cx} ${cy} L ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} A ${rx} ${ry} 0 ${largeArc} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)} Z`;
+  return `M ${cx.toFixed(2)} ${cy.toFixed(2)} L ${p1.x.toFixed(2)} ${p1.y.toFixed(2)} A ${rx} ${ry} 0 ${largeArc} 1 ${p2.x.toFixed(2)} ${p2.y.toFixed(2)} Z`;
 }
 
 function buildSideWallPath(
@@ -944,16 +1039,42 @@ function buildSideWallPath(
   ].join(' ');
 }
 
+function buildRadialCutWallPath(
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  depth: number,
+  angle: number
+): string {
+  const edge = ellipsePt(cx, cy, rx, ry, angle);
+  return [
+    `M ${cx.toFixed(2)} ${cy.toFixed(2)}`,
+    `L ${edge.x.toFixed(2)} ${edge.y.toFixed(2)}`,
+    `L ${edge.x.toFixed(2)} ${(edge.y + depth).toFixed(2)}`,
+    `L ${cx.toFixed(2)} ${(cy + depth).toFixed(2)}`,
+    'Z',
+  ].join(' ');
+}
+
 export const ExpensePie3DChart: React.FC<{
   slices: CategorySlice[];
+  budgetSlices?: CategorySlice[];
   bulan: number;
   tahun: number;
-}> = ({ slices, bulan, tahun }) => {
+}> = ({ slices, budgetSlices, bulan, tahun }) => {
   const [hoverName, setHoverName] = useState<string | null>(null);
+  const [pieMode, setPieMode] = useState<'BIAYA' | 'ANGGARAN'>('BIAYA');
+
+  const activeInputSlices =
+    pieMode === 'ANGGARAN' && budgetSlices && budgetSlices.length > 0 ? budgetSlices : slices;
 
   const nonZero = useMemo(
-    () => slices.filter((s) => s.total > 0).sort((a, b) => b.total - a.total),
-    [slices]
+    () =>
+      activeInputSlices
+        .filter((s) => Number.isFinite(s.total) && s.total > 0)
+        .sort((a, b) => b.total - a.total),
+    [activeInputSlices]
   );
 
   const totalSum = useMemo(() => nonZero.reduce((s, item) => s + item.total, 0), [nonZero]);
@@ -962,8 +1083,8 @@ export const ExpensePie3DChart: React.FC<{
     if (totalSum <= 0) return [];
     let angle = -Math.PI / 2;
     return nonZero.map((item, idx) => {
-      const pct = (item.total / totalSum) * 100;
-      const span = (item.total / totalSum) * Math.PI * 2;
+      const pct = totalSum > 0 ? (item.total / totalSum) * 100 : 0;
+      const span = totalSum > 0 ? (item.total / totalSum) * Math.PI * 2 : 0;
       const startAngle = angle;
       const endAngle = angle + span;
       angle = endAngle;
@@ -974,18 +1095,21 @@ export const ExpensePie3DChart: React.FC<{
         startAngle,
         endAngle,
         midAngle: (startAngle + endAngle) / 2,
-        palette: SLICE_PALETTE[idx % SLICE_PALETTE.length],
+        icon: resolveCategoryIconType(item.name),
+        palette: PIE_3D_COLORS[idx % PIE_3D_COLORS.length] || SLICE_PALETTE[idx % SLICE_PALETTE.length] as unknown as (typeof PIE_3D_COLORS)[number],
       };
     });
   }, [nonZero, totalSum]);
 
-  const cx = 160;
-  const cy = 104;
-  const rx = 116;
-  const ry = 66;
+  const svgW = 460;
+  const svgH = 264;
+  const cx = 230;
+  const cy = 122;
+  const rx = 104;
+  const ry = 58;
   const depth = 24;
 
-  // Front-facing side wall segments (where sin(theta) >= 0, i.e. theta in [0, PI] mod 2PI)
+  // Front-facing side wall segments (extruded 3D thickness) + exploded spacing
   const frontWallSegments = useMemo(() => {
     const segs: Array<{
       key: string;
@@ -1003,11 +1127,10 @@ export const ExpensePie3DChart: React.FC<{
     };
 
     for (const s of geomSlices) {
-      const pop = hoverName === s.name ? 7 : 0;
+      const pop = geomSlices.length > 1 ? (hoverName === s.name ? 12 : 5.5) : 0;
       const ox = cx + Math.cos(s.midAngle) * pop;
-      const oy = cy + Math.sin(s.midAngle) * (pop * 0.6);
+      const oy = cy + Math.sin(s.midAngle) * (pop * 0.65);
 
-      // Split arc across multiples of 2PI and extract intersection with [0, PI]
       const span = s.endAngle - s.startAngle;
       if (span >= Math.PI * 2 - 0.001) {
         segs.push({ key: `${s.name}-full`, slice: s, a1: 0, a2: Math.PI, cx: ox, cy: oy });
@@ -1037,42 +1160,140 @@ export const ExpensePie3DChart: React.FC<{
       });
     }
 
-    // Sort back-to-front by vertical center of the arc
     return segs.sort((a, b) => Math.sin((a.a1 + a.a2) / 2) - Math.sin((b.a1 + b.a2) / 2));
   }, [geomSlices, hoverName]);
 
+  // Hitung callout leader lines & percentage badges anti-tabrakan (kiri & kanan)
+  const calloutPositions = useMemo(() => {
+    interface CalloutItem {
+      slice: PieGeometrySlice;
+      anchorX: number;
+      anchorY: number;
+      elbowX: number;
+      elbowY: number;
+      badgeX: number;
+      badgeY: number;
+      isRight: boolean;
+    }
+
+    const leftItems: CalloutItem[] = [];
+    const rightItems: CalloutItem[] = [];
+
+    for (const s of geomSlices) {
+      const pop = geomSlices.length > 1 ? (hoverName === s.name ? 12 : 5.5) : 0;
+      const ox = cx + Math.cos(s.midAngle) * pop;
+      const oy = cy + Math.sin(s.midAngle) * (pop * 0.65);
+
+      const anchor = ellipsePt(ox, oy, rx * 0.82, ry * 0.82, s.midAngle);
+      const elbow = ellipsePt(ox, oy, rx + 22, ry + 18, s.midAngle);
+      const isRight = Math.cos(s.midAngle) >= -0.05;
+      const entry: CalloutItem = {
+        slice: s,
+        anchorX: anchor.x,
+        anchorY: anchor.y,
+        elbowX: elbow.x,
+        elbowY: Math.max(26, Math.min(svgH - 26, elbow.y)),
+        badgeX: isRight ? svgW - 86 : 8,
+        badgeY: Math.max(26, Math.min(svgH - 26, elbow.y)),
+        isRight,
+      };
+      if (isRight) rightItems.push(entry);
+      else leftItems.push(entry);
+    }
+
+    const resolveOverlap = (arr: CalloutItem[]) => {
+      arr.sort((a, b) => a.badgeY - b.badgeY);
+      const minGap = 28;
+      for (let i = 1; i < arr.length; i += 1) {
+        if (arr[i].badgeY - arr[i - 1].badgeY < minGap) {
+          arr[i].badgeY = arr[i - 1].badgeY + minGap;
+        }
+      }
+      if (arr.length > 0 && arr[arr.length - 1].badgeY > svgH - 20) {
+        const shift = arr[arr.length - 1].badgeY - (svgH - 20);
+        for (let i = arr.length - 1; i >= 0; i -= 1) {
+          arr[i].badgeY = Math.max(18 + i * 24, arr[i].badgeY - shift);
+        }
+      }
+    };
+
+    resolveOverlap(rightItems);
+    resolveOverlap(leftItems);
+    return [...rightItems, ...leftItems];
+  }, [geomSlices, hoverName]);
+
   const hoveredSlice = geomSlices.find((s) => s.name === hoverName) || geomSlices[0] || null;
+  const hasBudgetOption = Boolean(budgetSlices && budgetSlices.length > 0);
 
   return (
     <div className="silver-frame-3d h-full">
-      <div className="neu-surface h-full p-5 sm:p-6 flex flex-col justify-between gap-4">
-        <div className="flex items-start gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(0,0,0,0.6)]">
-            <PieChartIcon className="w-4 h-4" />
+      <div className="neu-surface h-full p-4 sm:p-5 flex flex-col justify-between gap-3.5">
+        <div className="flex flex-wrap items-start justify-between gap-2.5">
+          <div className="flex items-start gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(0,0,0,0.6)]">
+              <PieChartIcon className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm sm:text-base font-bold text-[#F8FAFC] truncate">
+                {pieMode === 'ANGGARAN'
+                  ? 'Pie Chart 3D: Distribusi Anggaran Proyek'
+                  : 'Pie Chart 3D: Komposisi Pengeluaran'}
+              </h3>
+              <p className="text-[11px] text-[#94A3B8]">
+                {pieMode === 'ANGGARAN'
+                  ? `Alokasi kontrak & modal kerja · Total ${formatRupiah(totalSum)}`
+                  : `${NAMA_BULAN[bulan - 1]} ${tahun} · Total ${formatRupiah(totalSum)}`}
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 className="text-base font-bold text-[#F8FAFC]">
-              Pie Chart 3D: Proporsi Pengeluaran per Kategori
-            </h3>
-            <p className="text-xs text-[#94A3B8]">
-              Distribusi pengeluaran {NAMA_BULAN[bulan - 1]} {tahun} · Total {formatRupiah(totalSum)}
-            </p>
-          </div>
+
+          {hasBudgetOption && (
+            <div className="neu-inset p-1 flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setPieMode('BIAYA');
+                  setHoverName(null);
+                }}
+                className={`px-2.5 py-1 text-[10px] font-bold rounded-lg cursor-pointer whitespace-nowrap ${
+                  pieMode === 'BIAYA' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
+                }`}
+              >
+                Komposisi Biaya
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPieMode('ANGGARAN');
+                  setHoverName(null);
+                }}
+                className={`px-2.5 py-1 text-[10px] font-bold rounded-lg cursor-pointer whitespace-nowrap ${
+                  pieMode === 'ANGGARAN' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
+                }`}
+              >
+                Distribusi Anggaran
+              </button>
+            </div>
+          )}
         </div>
 
         {geomSlices.length === 0 ? (
-          <div className="h-60 neu-inset flex items-center justify-center text-xs text-[#94A3B8] text-center px-4">
-            Belum ada pengeluaran tercatat pada periode {NAMA_BULAN[bulan - 1]} {tahun}.
+          <div className="h-60 neu-inset flex flex-col items-center justify-center text-xs text-[#94A3B8] text-center px-4 gap-1.5">
+            <span className="dark-metallic-number text-lg font-extrabold">0%</span>
+            <span>
+              Belum ada data {pieMode === 'ANGGARAN' ? 'distribusi anggaran proyek' : `pengeluaran pada ${NAMA_BULAN[bulan - 1]} ${tahun}`}.
+            </span>
           </div>
         ) : (
-          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-center">
-            <div className="xl:col-span-7 flex flex-col items-center">
-              <svg viewBox="0 0 320 226" className="w-full max-w-[320px] h-auto select-none">
+          <div className="space-y-3">
+            {/* Stage SVG 3D Exploded Pie dengan Leader Lines & Tooltip Hover */}
+            <div className="relative rounded-2xl border border-slate-300/25 bg-[#090A0E] p-2 shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)]">
+              <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto select-none">
                 <defs>
                   {geomSlices.map((s, idx) => (
                     <linearGradient
                       key={s.name}
-                      id={`pieTop-${idx}`}
+                      id={`pieTop-${pieMode}-${idx}`}
                       x1="0"
                       y1="0"
                       x2="1"
@@ -1082,22 +1303,44 @@ export const ExpensePie3DChart: React.FC<{
                       <stop offset="100%" stopColor={s.palette.top} />
                     </linearGradient>
                   ))}
-                  <filter id="pieFloorShadow" x="-15%" y="-15%" width="130%" height="145%">
-                    <feDropShadow dx="0" dy="8" stdDeviation="6" floodColor="#000000" floodOpacity="0.65" />
+                  <filter id="pieFloorShadow3D" x="-15%" y="-15%" width="130%" height="145%">
+                    <feDropShadow dx="0" dy="9" stdDeviation="6" floodColor="#000000" floodOpacity="0.72" />
                   </filter>
                 </defs>
 
-                {/* Base 3D Shadow Ellipse */}
+                {/* Base 3D Floor Shadow */}
                 <ellipse
                   cx={cx}
-                  cy={cy + depth + 6}
-                  rx={rx + 4}
-                  ry={ry + 2}
-                  fill="rgba(0, 0, 0, 0.55)"
+                  cy={cy + depth + 12}
+                  rx={rx + 14}
+                  ry={ry + 6}
+                  fill="rgba(0, 0, 0, 0.58)"
                 />
 
-                {/* 3D Extruded Side Walls */}
-                <g filter="url(#pieFloorShadow)">
+                {/* Radial Cut Side Walls for Exploded 3D Depth */}
+                {geomSlices.length > 1 &&
+                  geomSlices.map((s) => {
+                    const pop = hoverName === s.name ? 12 : 5.5;
+                    const ox = cx + Math.cos(s.midAngle) * pop;
+                    const oy = cy + Math.sin(s.midAngle) * (pop * 0.65);
+                    return (
+                      <g key={`cut-${s.name}`}>
+                        <path
+                          d={buildRadialCutWallPath(ox, oy, rx, ry, depth, s.startAngle)}
+                          fill={s.palette.side}
+                          opacity="0.88"
+                        />
+                        <path
+                          d={buildRadialCutWallPath(ox, oy, rx, ry, depth, s.endAngle)}
+                          fill={s.palette.side}
+                          opacity="0.88"
+                        />
+                      </g>
+                    );
+                  })}
+
+                {/* Outer 3D Extruded Side Walls */}
+                <g filter="url(#pieFloorShadow3D)">
                   {frontWallSegments.map((seg) => (
                     <path
                       key={seg.key}
@@ -1111,44 +1354,146 @@ export const ExpensePie3DChart: React.FC<{
                         seg.a2
                       )}
                       fill={seg.slice.palette.side}
-                      stroke="rgba(255, 255, 255, 0.14)"
-                      strokeWidth="0.8"
+                      stroke="rgba(255, 255, 255, 0.16)"
+                      strokeWidth="0.9"
                     />
                   ))}
                 </g>
 
-                {/* Top Tilted Isometric Slices */}
+                {/* Top Tilted Isometric Exploded Slices + Inner Icons */}
                 {geomSlices.map((s, idx) => {
-                  const pop = hoverName === s.name ? 7 : 0;
+                  const pop = geomSlices.length > 1 ? (hoverName === s.name ? 12 : 5.5) : 0;
                   const ox = cx + Math.cos(s.midAngle) * pop;
-                  const oy = cy + Math.sin(s.midAngle) * (pop * 0.6);
+                  const oy = cy + Math.sin(s.midAngle) * (pop * 0.65);
+                  const isActive = hoverName === s.name;
+                  const iconPt = ellipsePt(ox, oy, rx * 0.52, ry * 0.52, s.midAngle);
+                  const showInnerIcon = s.endAngle - s.startAngle >= 0.42;
+
                   return (
-                    <path
+                    <g
                       key={s.name}
-                      d={buildTopSlicePath(ox, oy, rx, ry, s.startAngle, s.endAngle)}
-                      fill={`url(#pieTop-${idx})`}
-                      stroke="rgba(255, 255, 255, 0.35)"
-                      strokeWidth="1"
                       onMouseEnter={() => setHoverName(s.name)}
                       onMouseLeave={() => setHoverName(null)}
-                      className="cursor-pointer transition-opacity"
-                    />
+                      onClick={() => setHoverName(isActive ? null : s.name)}
+                      className="cursor-pointer"
+                    >
+                      <path
+                        d={buildTopSlicePath(ox, oy, rx, ry, s.startAngle, s.endAngle)}
+                        fill={`url(#pieTop-${pieMode}-${idx})`}
+                        stroke={isActive ? '#FFFFFF' : 'rgba(255, 255, 255, 0.42)'}
+                        strokeWidth={isActive ? '1.6' : '1'}
+                      />
+                      {showInnerIcon && (
+                        <g opacity={isActive ? 1 : 0.92}>
+                          <circle
+                            cx={iconPt.x}
+                            cy={iconPt.y}
+                            r="9.5"
+                            fill="rgba(9, 10, 14, 0.55)"
+                            stroke="rgba(255, 255, 255, 0.35)"
+                            strokeWidth="0.8"
+                          />
+                          <CategoryVectorGlyph
+                            kind={s.icon}
+                            cx={iconPt.x}
+                            cy={iconPt.y}
+                            size={11}
+                            color="#FFFFFF"
+                          />
+                        </g>
+                      )}
+                    </g>
+                  );
+                })}
+
+                {/* Leader Lines + Anchor Dots + Percentage Badges */}
+                {calloutPositions.map((c) => {
+                  const isActive = hoverName === c.slice.name;
+                  const edgeConnectX = c.isRight ? c.badgeX : c.badgeX + 78;
+                  const pctStr =
+                    c.slice.pct >= 10 || Number.isInteger(Number(c.slice.pct.toFixed(1)))
+                      ? `${c.slice.pct.toFixed(c.slice.pct < 10 ? 1 : 0)}%`
+                      : `${c.slice.pct.toFixed(1)}%`;
+
+                  return (
+                    <g
+                      key={`callout-${c.slice.name}`}
+                      onMouseEnter={() => setHoverName(c.slice.name)}
+                      onMouseLeave={() => setHoverName(null)}
+                      className="cursor-pointer"
+                    >
+                      <polyline
+                        points={`${c.anchorX.toFixed(1)},${c.anchorY.toFixed(1)} ${c.elbowX.toFixed(1)},${c.badgeY.toFixed(1)} ${edgeConnectX.toFixed(1)},${c.badgeY.toFixed(1)}`}
+                        fill="none"
+                        stroke={isActive ? '#FFFFFF' : c.slice.palette.accent}
+                        strokeWidth={isActive ? '1.8' : '1.2'}
+                        opacity={isActive ? 1 : 0.82}
+                      />
+                      <circle
+                        cx={c.anchorX}
+                        cy={c.anchorY}
+                        r="3.2"
+                        fill="#FFFFFF"
+                        stroke={c.slice.palette.side}
+                        strokeWidth="1.4"
+                      />
+                      <rect
+                        x={c.badgeX}
+                        y={c.badgeY - 12}
+                        width="78"
+                        height="24"
+                        rx="6"
+                        fill={isActive ? '#1E2433' : '#11141C'}
+                        stroke={isActive ? '#FFFFFF' : 'rgba(203, 213, 225, 0.35)'}
+                        strokeWidth={isActive ? '1.3' : '0.9'}
+                      />
+                      <CategoryVectorGlyph
+                        kind={c.slice.icon}
+                        cx={c.badgeX + 12}
+                        cy={c.badgeY}
+                        size={11}
+                        color={c.slice.palette.accent}
+                      />
+                      <text
+                        x={c.badgeX + 71}
+                        y={c.badgeY + 4}
+                        textAnchor="end"
+                        fontSize="11"
+                        fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
+                        fontWeight="800"
+                        fill="#F8FAFC"
+                      >
+                        {pctStr}
+                      </text>
+                    </g>
                   );
                 })}
               </svg>
 
+              {/* Floating Hover / Active Tooltip (Nominal Asli Rupiah + Persentase) */}
               {hoveredSlice && (
-                <div className="neu-inset px-3.5 py-2 text-xs flex items-center justify-between gap-4 w-full max-w-[300px]">
-                  <span className="font-bold text-[#F8FAFC] truncate">{hoveredSlice.name}</span>
-                  <span className="font-mono-num font-extrabold text-[#CBD5E1] whitespace-nowrap">
-                    {hoveredSlice.pct.toFixed(1)}% · {formatCompactRp(hoveredSlice.total)}
-                  </span>
+                <div className="mt-1.5 neu-inset px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs border border-slate-300/20">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-sm shrink-0"
+                      style={{ backgroundColor: hoveredSlice.palette.accent }}
+                    />
+                    <span className="font-bold text-[#F8FAFC] truncate">{hoveredSlice.name}</span>
+                  </div>
+                  <div className="flex items-center gap-2.5 font-mono-num shrink-0">
+                    <span className="font-extrabold text-white">
+                      {formatRupiah(hoveredSlice.total)}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-white/10 text-[11px] font-extrabold text-[#E2E8F0]">
+                      {hoveredSlice.pct.toFixed(1)}%
+                    </span>
+                  </div>
                 </div>
               )}
             </div>
 
-            {/* Category Breakdown List */}
-            <div className="xl:col-span-5 space-y-2">
+            {/* Ringkasan Legenda Kategori */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[130px] overflow-y-auto pr-0.5">
               {geomSlices.map((s) => {
                 const isActive = hoverName === s.name;
                 return (
@@ -1156,27 +1501,22 @@ export const ExpensePie3DChart: React.FC<{
                     key={s.name}
                     onMouseEnter={() => setHoverName(s.name)}
                     onMouseLeave={() => setHoverName(null)}
-                    className={`px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors border ${
+                    className={`px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-[11px] cursor-pointer transition-colors border ${
                       isActive
-                        ? 'bg-white/10 border-slate-300/35'
-                        : 'border-transparent hover:bg-white/[0.05]'
+                        ? 'bg-white/10 border-slate-300/40'
+                        : 'border-slate-500/15 hover:bg-white/[0.04]'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className="w-3 h-3 rounded-sm shrink-0 shadow-[0_2px_4px_rgba(0,0,0,0.5)]"
+                        className="w-2.5 h-2.5 rounded-sm shrink-0"
                         style={{ backgroundColor: s.palette.top }}
                       />
                       <span className="font-semibold text-[#F8FAFC] truncate">{s.name}</span>
                     </div>
-                    <div className="text-right shrink-0">
-                      <span className="font-mono-num font-bold text-[#F8FAFC] block">
-                        {formatRupiah(s.total)}
-                      </span>
-                      <span className="font-mono-num text-[10px] text-[#94A3B8]">
-                        {s.pct.toFixed(1)}%
-                      </span>
-                    </div>
+                    <span className="font-mono-num font-bold text-[#CBD5E1] shrink-0">
+                      {formatCompactRp(s.total)} · {s.pct.toFixed(1)}%
+                    </span>
                   </div>
                 );
               })}
@@ -1184,6 +1524,547 @@ export const ExpensePie3DChart: React.FC<{
           </div>
         )}
       </div>
+    </div>
+  );
+};
+
+// ============================================================================
+// 5. 3D ISOMETRIC BAR CHART EKSEKUTIF (ANGGARAN, REALISASI & 5 KATEGORI UTAMA)
+// ============================================================================
+interface ExecutiveBarItem {
+  id: string;
+  label: string;
+  sublabel: string;
+  value: number;
+  secondaryValue?: number;
+  pct: number;
+  icon: VisualCategoryIcon;
+  palette: { frontTop: string; frontBot: string; side: string; top: string; accent: string };
+}
+
+const CATEGORY_3D_COLORS: Record<
+  VisualCategoryIcon,
+  { frontTop: string; frontBot: string; side: string; top: string; accent: string }
+> = {
+  proyek: {
+    frontTop: '#E2E8F0',
+    frontBot: '#94A3B8',
+    side: '#475569',
+    top: '#FFFFFF',
+    accent: '#E2E8F0',
+  },
+  kas: {
+    frontTop: '#4ADE80',
+    frontBot: '#16A34A',
+    side: '#14532D',
+    top: '#86EFAC',
+    accent: '#22C55E',
+  },
+  pengeluaran: {
+    frontTop: '#F87171',
+    frontBot: '#DC2626',
+    side: '#7F1D1D',
+    top: '#FCA5A5',
+    accent: '#EF4444',
+  },
+  armada: {
+    frontTop: '#FBBF24',
+    frontBot: '#D97706',
+    side: '#78350F',
+    top: '#FDE68A',
+    accent: '#F59E0B',
+  },
+  tim: {
+    frontTop: '#38BDF8',
+    frontBot: '#0284C7',
+    side: '#0C4A6E',
+    top: '#7DD3FC',
+    accent: '#38BDF8',
+  },
+  material: {
+    frontTop: '#A78BFA',
+    frontBot: '#7C3AED',
+    side: '#4C1D95',
+    top: '#C4B5FD',
+    accent: '#A78BFA',
+  },
+};
+
+export const ExecutiveBar3DChart: React.FC<{
+  data: AppDataset;
+  bulan: number;
+  tahun: number;
+  totalSaldo: number;
+  pengeluaranBulan: number;
+  onNavigateProyek?: () => void;
+}> = ({ data, bulan, tahun, totalSaldo, pengeluaranBulan, onNavigateProyek }) => {
+  const [viewMode, setViewMode] = useState<'KATEGORI' | 'PROYEK'>('KATEGORI');
+  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+
+  const monthPrefix = `${tahun}-${String(bulan).padStart(2, '0')}`;
+
+  const { items, maxVal, secondaryLabel } = useMemo(() => {
+    if (viewMode === 'PROYEK') {
+      const proyekList = (data.proyek || []).slice(0, 5);
+      const totalKontrakAll = proyekList.reduce((s, p) => s + (Number(p.nilai_kontrak) || 0), 0);
+      const list: ExecutiveBarItem[] = proyekList.map((p, idx) => {
+        const kontrak = Math.max(0, Number(p.nilai_kontrak) || 0);
+        const terpakai = Math.max(0, Number(p.dana_terpakai) || 0);
+        const pct =
+          kontrak > 0
+            ? Math.min(100, Math.round((terpakai / kontrak) * 1000) / 10)
+            : totalKontrakAll > 0
+              ? Math.round((kontrak / totalKontrakAll) * 1000) / 10
+              : 0;
+        const iconsOrder: VisualCategoryIcon[] = ['proyek', 'kas', 'armada', 'tim', 'pengeluaran'];
+        const iconKind = iconsOrder[idx % iconsOrder.length];
+        return {
+          id: p.id,
+          label: p.kode_proyek || `PRJ-${idx + 1}`,
+          sublabel: p.nama_proyek,
+          value: kontrak,
+          secondaryValue: terpakai,
+          pct: Number.isFinite(pct) ? pct : 0,
+          icon: 'proyek',
+          palette: CATEGORY_3D_COLORS[iconKind],
+        };
+      });
+      const max = Math.max(
+        1,
+        ...list.map((x) => Math.max(x.value, x.secondaryValue || 0))
+      );
+      return { items: list, maxVal: max, secondaryLabel: 'Realisasi' };
+    }
+
+    // 5 Kategori Utama: Proyek, Kas, Pengeluaran, Armada, Tim
+    const proyekNilai = (data.proyek || []).reduce(
+      (s, p) => s + Math.max(0, Number(p.nilai_kontrak) || 0),
+      0
+    );
+    const proyekTerpakai = (data.proyek || []).reduce(
+      (s, p) => s + Math.max(0, Number(p.dana_terpakai) || 0),
+      0
+    );
+    const kasNilai = Math.max(0, Number(totalSaldo) || 0);
+    const pengeluaranNilai = Math.max(
+      0,
+      Number(pengeluaranBulan) ||
+        (data.pengeluaran || [])
+          .filter((e) => e.status !== 'Ditolak')
+          .reduce((s, e) => s + Math.max(0, Number(e.nominal) || 0), 0)
+    );
+    const armadaBiaya = (data.servis_armada || []).reduce(
+      (s, a) => s + Math.max(0, Number(a.biaya) || 0),
+      0
+    );
+    const timPayroll = (data.payroll || [])
+      .filter((p) => p.bulan === bulan && p.tahun === tahun)
+      .reduce((s, p) => s + Math.max(0, Number(p.total_bersih) || 0), 0);
+    const timMakan = (data.makan_bbm || [])
+      .filter((m) => (m.tanggal || '').startsWith(monthPrefix))
+      .reduce((s, m) => s + Math.max(0, Number(m.nominal) || 0), 0);
+    const timTotal = timPayroll + timMakan;
+
+    const rawList = [
+      {
+        id: 'cat-proyek',
+        label: 'Proyek',
+        sublabel: `Total Nilai Kontrak (${(data.proyek || []).length} proyek)`,
+        value: proyekNilai,
+        secondaryValue: proyekTerpakai,
+        icon: 'proyek' as VisualCategoryIcon,
+      },
+      {
+        id: 'cat-kas',
+        label: 'Kas',
+        sublabel: `Total Saldo ${(data.rekening || []).length} Rekening Aktif`,
+        value: kasNilai,
+        icon: 'kas' as VisualCategoryIcon,
+      },
+      {
+        id: 'cat-pengeluaran',
+        label: 'Pengeluaran',
+        sublabel: `Beban Operasional ${NAMA_BULAN[bulan - 1]} ${tahun}`,
+        value: pengeluaranNilai,
+        icon: 'pengeluaran' as VisualCategoryIcon,
+      },
+      {
+        id: 'cat-armada',
+        label: 'Armada',
+        sublabel: `Biaya Servis & Operasional ${(data.armada || []).length} Unit`,
+        value: armadaBiaya,
+        icon: 'armada' as VisualCategoryIcon,
+      },
+      {
+        id: 'cat-tim',
+        label: 'Tim',
+        sublabel: `Gaji, Makan & BBM (${(data.karyawan || []).length} personel)`,
+        value: timTotal,
+        icon: 'tim' as VisualCategoryIcon,
+      },
+    ];
+
+    const totalSum = rawList.reduce((s, x) => s + x.value, 0);
+    const list: ExecutiveBarItem[] = rawList.map((r) => {
+      const pct = totalSum > 0 ? Math.round((r.value / totalSum) * 1000) / 10 : 0;
+      return {
+        ...r,
+        pct: Number.isFinite(pct) ? pct : 0,
+        palette: CATEGORY_3D_COLORS[r.icon],
+      };
+    });
+    const max = Math.max(1, ...list.map((x) => x.value));
+    return { items: list, maxVal: max, secondaryLabel: 'Terpakai' };
+  }, [data, viewMode, totalSaldo, pengeluaranBulan, bulan, tahun, monthPrefix]);
+
+  const svgW = 540;
+  const svgH = 290;
+  const padL = 62;
+  const padR = 24;
+  const padT = 46;
+  const padB = 64;
+  const plotW = svgW - padL - padR;
+  const plotH = svgH - padT - padB;
+  const baseY = padT + plotH;
+
+  const isoDx = 12;
+  const isoDy = -8;
+
+  const activeItem =
+    hoverIdx !== null && items[hoverIdx] ? items[hoverIdx] : items[0] || null;
+
+  const valToHeight = (val: number) => {
+    if (val <= 0 || maxVal <= 0) return 10; // Minimal 3D plinth saat nilai 0
+    return Math.max(16, Math.min(plotH - 8, (val / maxVal) * (plotH - 8)));
+  };
+
+  return (
+    <div className="neu-inset rounded-2xl flex-1 p-3.5 sm:p-4 flex flex-col justify-between gap-3">
+      {/* Sub-toggle Kategori vs Anggaran Proyek */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('KATEGORI');
+              setHoverIdx(null);
+            }}
+            className={`px-2.5 py-1 text-[10px] font-bold rounded-lg cursor-pointer ${
+              viewMode === 'KATEGORI' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
+            }`}
+          >
+            5 Kategori Utama
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode('PROYEK');
+              setHoverIdx(null);
+            }}
+            className={`px-2.5 py-1 text-[10px] font-bold rounded-lg cursor-pointer ${
+              viewMode === 'PROYEK' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
+            }`}
+          >
+            Anggaran Proyek ({(data.proyek || []).length})
+          </button>
+        </div>
+
+        <span className="dark-metallic-number text-[11px] font-extrabold">
+          {viewMode === 'KATEGORI' ? 'Proporsi 3D Live' : `${items.length} Proyek`}
+        </span>
+      </div>
+
+      {viewMode === 'PROYEK' && items.length === 0 ? (
+        <div className="flex-1 min-h-[220px] flex flex-col items-center justify-center text-center gap-2 px-4">
+          <BarChart3 className="w-8 h-8 text-[#94A3B8]" />
+          <p className="text-sm font-extrabold text-[#F8FAFC]">
+            Belum Ada Proyek Aktif (0%)
+          </p>
+          <p className="text-xs text-[#94A3B8] max-w-xs">
+            Total kontrak dan realisasi proyek akan tampil otomatis dalam batang 3D setelah proyek diajukan ke Supabase.
+          </p>
+          {onNavigateProyek && (
+            <button
+              type="button"
+              onClick={onNavigateProyek}
+              className="btn-silver-neu-3d mt-1 min-h-[34px] px-3.5 py-1.5 text-xs font-extrabold cursor-pointer"
+            >
+              Buka Modul Proyek
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          <div className="rounded-2xl border border-slate-300/20 bg-[#090A0E] p-2 shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)]">
+            <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto select-none">
+              <defs>
+                {items.map((item, idx) => (
+                  <linearGradient
+                    key={item.id}
+                    id={`execBarGrad-${viewMode}-${idx}`}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop offset="0%" stopColor={item.palette.frontTop} />
+                    <stop offset="100%" stopColor={item.palette.frontBot} />
+                  </linearGradient>
+                ))}
+                <linearGradient id="execBarRealisasi" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor="#4ADE80" />
+                  <stop offset="100%" stopColor="#15803D" />
+                </linearGradient>
+              </defs>
+
+              {/* Grid horizontal & sumbu Y */}
+              {[0, 0.25, 0.5, 0.75, 1].map((t, i) => {
+                const v = maxVal * t;
+                const y = baseY - t * (plotH - 8);
+                return (
+                  <g key={i}>
+                    <line
+                      x1={padL}
+                      y1={y}
+                      x2={svgW - padR}
+                      y2={y}
+                      stroke="rgba(255, 255, 255, 0.08)"
+                      strokeDasharray="3 3"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={padL - 8}
+                      y={y + 3.5}
+                      textAnchor="end"
+                      fontSize="9.5"
+                      fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
+                      fontWeight="600"
+                      fill="#94A3B8"
+                    >
+                      {t === 0 ? 'Rp 0' : formatCompactRp(v)}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* 3D Isometric Floor Plane */}
+              <polygon
+                points={`${padL},${baseY} ${padL + isoDx},${baseY + isoDy} ${svgW - padR + isoDx},${baseY + isoDy} ${svgW - padR},${baseY}`}
+                fill="rgba(255, 255, 255, 0.05)"
+                stroke="rgba(255, 255, 255, 0.1)"
+                strokeWidth="0.7"
+              />
+
+              {/* Render tiap Batang 3D Isometrik + Garis Penunjuk Persentase + Ikon Alas */}
+              {items.map((item, idx) => {
+                const slotW = plotW / Math.max(1, items.length);
+                const centerX = padL + idx * slotW + slotW / 2;
+                const barW = viewMode === 'PROYEK' ? Math.min(26, slotW * 0.26) : Math.min(36, slotW * 0.44);
+                const x = viewMode === 'PROYEK' ? centerX - barW - 2 : centerX - barW / 2 - 4;
+                const h = valToHeight(item.value);
+                const topY = baseY - h;
+                const isHover = hoverIdx === idx;
+
+                const topPoly = `${x},${topY} ${x + isoDx},${topY + isoDy} ${x + barW + isoDx},${topY + isoDy} ${x + barW},${topY}`;
+                const sidePoly = `${x + barW},${topY} ${x + barW + isoDx},${topY + isoDy} ${x + barW + isoDx},${baseY + isoDy} ${x + barW},${baseY}`;
+
+                // Secondary Realisasi 3D bar (mode PROYEK)
+                const hasSec = viewMode === 'PROYEK' && item.secondaryValue !== undefined;
+                const secX = centerX + 4;
+                const secH = hasSec ? valToHeight(item.secondaryValue || 0) : 0;
+                const secTopY = baseY - secH;
+
+                // Leader line anchor di atas permukaan top face
+                const anchorX = x + barW / 2 + isoDx * 0.5;
+                const anchorY = topY + isoDy * 0.5;
+                const stagger = idx % 2 === 0 ? 20 : 28;
+                const badgeY = Math.max(18, anchorY - stagger);
+                const badgeW = 48;
+                const badgeX = Math.min(
+                  svgW - padR - badgeW + 6,
+                  Math.max(padL, anchorX + (idx % 2 === 0 ? 8 : -badgeW - 8))
+                );
+                const lineEndX = badgeX + (badgeX > anchorX ? 0 : badgeW);
+                const pctLabel =
+                  item.pct === 0
+                    ? '0%'
+                    : Number.isInteger(item.pct)
+                      ? `${item.pct}%`
+                      : `${item.pct.toFixed(1)}%`;
+
+                return (
+                  <g
+                    key={item.id}
+                    onMouseEnter={() => setHoverIdx(idx)}
+                    onMouseLeave={() => setHoverIdx(null)}
+                    onClick={() => setHoverIdx(isHover ? null : idx)}
+                    className="cursor-pointer"
+                  >
+                    {isHover && (
+                      <rect
+                        x={padL + idx * slotW + 3}
+                        y={padT - 12}
+                        width={slotW - 6}
+                        height={plotH + 14}
+                        rx="8"
+                        fill="rgba(255, 255, 255, 0.05)"
+                      />
+                    )}
+
+                    {/* Base Shadow */}
+                    <polygon
+                      points={`${x + 3},${baseY} ${x + barW + isoDx + 5},${baseY + isoDy} ${x + barW + isoDx + 9},${baseY + 4} ${x + 7},${baseY + 4}`}
+                      fill="rgba(0, 0, 0, 0.55)"
+                    />
+
+                    {/* Primary 3D Isometric Prism */}
+                    <rect
+                      x={x}
+                      y={topY}
+                      width={barW}
+                      height={h}
+                      fill={`url(#execBarGrad-${viewMode}-${idx})`}
+                      stroke={isHover ? '#FFFFFF' : 'rgba(255, 255, 255, 0.25)'}
+                      strokeWidth={isHover ? '1.1' : '0.6'}
+                    />
+                    <polygon
+                      points={sidePoly}
+                      fill={item.palette.side}
+                      stroke="rgba(255, 255, 255, 0.16)"
+                      strokeWidth="0.6"
+                    />
+                    <polygon
+                      points={topPoly}
+                      fill={item.palette.top}
+                      stroke="rgba(255, 255, 255, 0.45)"
+                      strokeWidth="0.7"
+                    />
+
+                    {/* Optional Secondary Realisasi Prism (mode PROYEK) */}
+                    {hasSec && (
+                      <g>
+                        <rect
+                          x={secX}
+                          y={secTopY}
+                          width={barW * 0.78}
+                          height={secH}
+                          fill="url(#execBarRealisasi)"
+                          stroke="rgba(255,255,255,0.22)"
+                          strokeWidth="0.6"
+                        />
+                        <polygon
+                          points={`${secX + barW * 0.78},${secTopY} ${secX + barW * 0.78 + 8},${secTopY - 5} ${secX + barW * 0.78 + 8},${baseY - 5} ${secX + barW * 0.78},${baseY}`}
+                          fill="#14532D"
+                        />
+                        <polygon
+                          points={`${secX},${secTopY} ${secX + 8},${secTopY - 5} ${secX + barW * 0.78 + 8},${secTopY - 5} ${secX + barW * 0.78},${secTopY}`}
+                          fill="#86EFAC"
+                        />
+                      </g>
+                    )}
+
+                    {/* Leader Line + Anchor Dot + Percentage Badge */}
+                    <polyline
+                      points={`${anchorX.toFixed(1)},${anchorY.toFixed(1)} ${anchorX.toFixed(1)},${badgeY.toFixed(1)} ${lineEndX.toFixed(1)},${badgeY.toFixed(1)}`}
+                      fill="none"
+                      stroke={isHover ? '#FFFFFF' : item.palette.accent}
+                      strokeWidth={isHover ? '1.6' : '1.1'}
+                      opacity={isHover ? 1 : 0.85}
+                    />
+                    <circle
+                      cx={anchorX}
+                      cy={anchorY}
+                      r="3"
+                      fill="#FFFFFF"
+                      stroke={item.palette.side}
+                      strokeWidth="1.3"
+                    />
+                    <rect
+                      x={badgeX}
+                      y={badgeY - 11}
+                      width={badgeW}
+                      height="20"
+                      rx="5"
+                      fill={isHover ? '#1E2433' : '#11141C'}
+                      stroke={isHover ? '#FFFFFF' : item.palette.accent}
+                      strokeWidth={isHover ? '1.2' : '0.8'}
+                    />
+                    <text
+                      x={badgeX + badgeW / 2}
+                      y={badgeY + 2.8}
+                      textAnchor="middle"
+                      fontSize="10.5"
+                      fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
+                      fontWeight="800"
+                      fill="#F8FAFC"
+                    >
+                      {pctLabel}
+                    </text>
+
+                    {/* Base Category Icon Pod + Label */}
+                    <circle
+                      cx={centerX}
+                      cy={baseY + 22}
+                      r="12"
+                      fill={isHover ? '#1E2433' : '#141821'}
+                      stroke={isHover ? '#FFFFFF' : item.palette.accent}
+                      strokeWidth="1"
+                    />
+                    <CategoryVectorGlyph
+                      kind={item.icon}
+                      cx={centerX}
+                      cy={baseY + 22}
+                      size={12}
+                      color={item.palette.accent}
+                    />
+                    <text
+                      x={centerX}
+                      y={baseY + 46}
+                      textAnchor="middle"
+                      fontSize="10.5"
+                      fontWeight={isHover ? '800' : '700'}
+                      fill={isHover ? '#FFFFFF' : '#CBD5E1'}
+                    >
+                      {item.label}
+                    </text>
+                  </g>
+                );
+              })}
+            </svg>
+
+            {/* Hover / Active Tooltip (Nominal Rupiah Asli + Persentase) */}
+            {activeItem && (
+              <div className="mt-1.5 neu-inset px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs border border-slate-300/20">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-sm shrink-0"
+                    style={{ backgroundColor: activeItem.palette.accent }}
+                  />
+                  <span className="font-bold text-[#F8FAFC] truncate">
+                    {activeItem.label}
+                  </span>
+                  <span className="text-[11px] text-[#94A3B8] truncate hidden sm:inline">
+                    · {activeItem.sublabel}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 font-mono-num shrink-0">
+                  <span className="font-extrabold text-white">
+                    {formatRupiah(activeItem.value)}
+                  </span>
+                  {activeItem.secondaryValue !== undefined && activeItem.secondaryValue > 0 && (
+                    <span className="text-[11px] text-[#4ADE80]">
+                      ({secondaryLabel}: {formatCompactRp(activeItem.secondaryValue)})
+                    </span>
+                  )}
+                  <span className="px-1.5 py-0.5 rounded bg-white/10 text-[11px] font-extrabold text-[#E2E8F0]">
+                    {activeItem.pct.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

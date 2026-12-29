@@ -44,6 +44,7 @@ import { AnimatedRupiahCounter } from './AnimatedRupiahCounter';
 import {
   CandlestickCashChart,
   CashFlowLine3DChart,
+  ExecutiveBar3DChart,
   ExpensePie3DChart,
   type CategorySlice,
 } from './charts/FinancialCharts3D';
@@ -250,6 +251,24 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
     );
     return { items, maxVal };
   }, [proyekList]);
+
+  // Data distribusi anggaran & modal kerja untuk 3D Pie Chart (100% real-time Supabase)
+  const budgetDistributionSlices = useMemo<CategorySlice[]>(
+    () => [
+      { name: 'Anggaran Proyek Terpakai', total: proyekSummary.totalDana },
+      { name: 'Sisa Anggaran Kontrak', total: proyekSummary.sisa },
+      { name: 'Saldo Kas Rekening', total: Math.max(0, totalSaldo) },
+      { name: 'Beban Tim & Payroll', total: sdmSummary.totalSdm },
+      { name: 'Perawatan Armada', total: servisBulanIni.totalBiaya },
+    ],
+    [
+      proyekSummary.totalDana,
+      proyekSummary.sisa,
+      totalSaldo,
+      sdmSummary.totalSdm,
+      servisBulanIni.totalBiaya,
+    ]
+  );
 
   const headerInfo = useMemo(() => {
     if (isAdminApp) {
@@ -1195,89 +1214,21 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
 
           <div className="flex-1 min-w-0 flex flex-col">
             {rightChartTab === 'anggaran' ? (
-              budgetBars.items.length === 0 ? (
-                <div className="neu-inset rounded-2xl flex-1 min-h-[260px] p-6 flex flex-col items-center justify-center text-center gap-2">
-                  <BarChart3 className="w-8 h-8 text-[#94A3B8]" />
-                  <p className="text-sm font-extrabold text-[#F8FAFC]">
-                    Belum Ada Proyek Aktif (Rp 0)
-                  </p>
-                  <p className="text-xs text-[#94A3B8] max-w-xs">
-                    Total nilai kontrak, dana terpakai, dan sisa anggaran akan muncul otomatis setelah proyek nyata diajukan di database Supabase.
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('proyek')}
-                    className="btn-silver-neu-3d mt-2 min-h-[36px] px-4 py-1.5 text-xs font-extrabold cursor-pointer"
-                  >
-                    Buka Modul Proyek
-                  </button>
-                </div>
-              ) : (
-                <div className="neu-inset rounded-2xl flex-1 min-h-[260px] p-4 flex flex-col justify-between gap-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                    <div className="flex items-center gap-3">
-                      <span className="flex items-center gap-1.5 text-[#E2E8F0] font-bold">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-gradient-to-r from-[#CBD5E1] to-[#FFFFFF]" />
-                        Anggaran Kontrak
-                      </span>
-                      <span className="flex items-center gap-1.5 text-[#94A3B8] font-bold">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-[#22C55E]" />
-                        Realisasi Terpakai
-                      </span>
-                    </div>
-                    <span className="dark-metallic-number text-xs">
-                      {budgetBars.items.length} Proyek
-                    </span>
-                  </div>
-
-                  <div className="space-y-3 overflow-y-auto max-h-[250px] pr-1">
-                    {budgetBars.items.map((row) => {
-                      const anggaranPct = Math.round((row.anggaran / budgetBars.maxVal) * 100);
-                      const realisasiPct = Math.round((row.realisasi / budgetBars.maxVal) * 100);
-                      return (
-                        <div key={row.id} className="space-y-1">
-                          <div className="flex items-center justify-between gap-2 text-xs">
-                            <span className="font-bold text-[#F8FAFC] truncate">
-                              {row.kode} · {row.nama}
-                            </span>
-                            <span className="dark-metallic-number text-[11px] shrink-0">
-                              {row.progres}%
-                            </span>
-                          </div>
-                          <div className="space-y-1">
-                            <div className="flex items-center gap-2">
-                              <div className="flex-1 h-2.5 rounded-full bg-slate-800/90 overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-gradient-to-r from-[#94A3B8] to-[#FFFFFF]"
-                                  style={{ width: `${Math.max(2, anggaranPct)}%` }}
-                                />
-                              </div>
-                              <span className="dark-metallic-number text-[10px] w-20 text-right shrink-0">
-                                {formatCompactRp(row.anggaran)}
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <div className="flex-1 h-2.5 rounded-full bg-slate-800/90 overflow-hidden">
-                                <div
-                                  className="h-full rounded-full bg-[#22C55E]"
-                                  style={{
-                                    width: `${row.realisasi > 0 ? Math.max(2, realisasiPct) : 0}%`,
-                                  }}
-                                />
-                              </div>
-                              <span className="dark-metallic-number text-[10px] w-20 text-right shrink-0">
-                                {formatCompactRp(row.realisasi)}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )
+              <ExecutiveBar3DChart
+                data={data}
+                bulan={bulan}
+                tahun={tahun}
+                totalSaldo={totalSaldo}
+                pengeluaranBulan={pengeluaranBulan}
+                onNavigateProyek={() => onNavigate('proyek')}
+              />
             ) : (
-              <ExpensePie3DChart slices={categoryChartData} bulan={bulan} tahun={tahun} />
+              <ExpensePie3DChart
+                slices={categoryChartData}
+                budgetSlices={budgetDistributionSlices}
+                bulan={bulan}
+                tahun={tahun}
+              />
             )}
           </div>
         </div>

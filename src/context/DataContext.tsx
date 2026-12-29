@@ -1,12 +1,13 @@
 import React, { createContext, useCallback, useContext, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { SplitTransitionPhase } from '../components/PostLoginTransition';
-import { useSupabaseRealtimeSync } from '../hooks/useSupabaseRealtimeSync';
+import { useSupabaseRealtimeSync, type RealtimeSyncStatus } from '../hooks/useSupabaseRealtimeSync';
 import type { AppDataset, UserProfile } from '../types';
 
 interface DataContextValue {
   data: AppDataset | null;
   loadingData: boolean;
   dataError: string | null;
+  realtimeStatus: RealtimeSyncStatus;
   syncAllModules: () => Promise<void>;
 }
 
@@ -45,9 +46,10 @@ export const GlobalSupabaseSyncProvider: React.FC<GlobalSupabaseSyncProviderProp
   onToast,
   children,
 }) => {
-  useSupabaseRealtimeSync({
+  const realtimeStatus = useSupabaseRealtimeSync({
     token,
     user,
+    data,
     fetchData,
     lastSyncAtRef,
     setUser,
@@ -64,7 +66,9 @@ export const GlobalSupabaseSyncProvider: React.FC<GlobalSupabaseSyncProviderProp
   }, [token, fetchData]);
 
   return (
-    <DataContext.Provider value={{ data, loadingData, dataError, syncAllModules }}>
+    <DataContext.Provider
+      value={{ data, loadingData, dataError, realtimeStatus, syncAllModules }}
+    >
       {children}
     </DataContext.Provider>
   );

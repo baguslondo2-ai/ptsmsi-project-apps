@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Cloud, HardDrive, Lightbulb, RefreshCw, type LucideIcon } from 'lucide-react';
-import { useTheme } from '../context/ThemeContext';
+import { Lightbulb, type LucideIcon } from 'lucide-react';
 import { useNotifications } from '../context/NotificationContext';
+import { useTheme } from '../context/ThemeContext';
+import type { RealtimeSyncStatus } from '../hooks/useSupabaseRealtimeSync';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { ROLE_LABELS, type UserProfile } from '../types';
 import { COMPANY_FULL_NAME } from '../utils/format';
@@ -26,36 +27,52 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
 }) => {
   const { isDark, toggleTheme } = useTheme();
   const { role: notifRole, notifications } = useNotifications();
-  const [syncSpinning, setSyncSpinning] = useState(false);
+  const [syncActive, setSyncActive] = useState(false);
   const [isOnline, setIsOnline] = useState<boolean>(() =>
     typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+  const [realtimeStatus, setRealtimeStatus] = useState<RealtimeSyncStatus>(() =>
+    typeof navigator !== 'undefined' && !navigator.onLine ? 'offline' : 'fallback'
   );
 
   useEffect(() => {
     const onSyncState = (ev: Event) => {
       const detail = (ev as CustomEvent<{ loading?: boolean }>).detail;
       if (typeof detail?.loading === 'boolean') {
-        setSyncSpinning(detail.loading);
+        setSyncActive(detail.loading);
+      }
+    };
+    const onRealtimeStatus = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ status?: RealtimeSyncStatus }>).detail;
+      if (detail?.status) {
+        setRealtimeStatus(detail.status);
       }
     };
     const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
+    const handleOffline = () => {
+      setIsOnline(false);
+      setRealtimeStatus('offline');
+    };
 
     window.addEventListener('ptsmsi-sync-state', onSyncState);
+    window.addEventListener('ptsmsi-realtime-status', onRealtimeStatus);
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
     return () => {
       window.removeEventListener('ptsmsi-sync-state', onSyncState);
+      window.removeEventListener('ptsmsi-realtime-status', onRealtimeStatus);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
 
-  const triggerSync = () => {
-    window.dispatchEvent(new CustomEvent('ptsmsi-sync-request'));
-  };
+  const isLiveConnected = isSupabaseConfigured && isOnline && realtimeStatus === 'live';
 
-  const cloudActive = isSupabaseConfigured && isOnline;
+  const statusTitle = !isOnline
+    ? 'Live Sync: Koneksi offline, menunggu jaringan aktif kembali'
+    : isLiveConnected
+      ? 'Live Sync aktif (WebSocket Real-Time terhubung ke Supabase)'
+      : 'Live Sync mode cadangan (Polling otomatis aktif setiap 12 detik)';
 
   return (
     <div className={`silver-frame-3d ${className}`}>
@@ -107,8 +124,12 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <span
-              className={`no-print min-h-[38px] inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap ${
-                cloudActive
+              role="status"
+              aria-live="polite"
+              aria-label={statusTitle}
+              title={statusTitle}
+              className={`no-print min-h-[38px] inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-[11px] font-bold border whitespace-nowrap select-none ${
+                isLiveConnected
                   ? isDark
                     ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
                     : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -121,23 +142,22 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
                   ? 'inset 0 2px 4px rgba(0, 0, 0, 0.45)'
                   : 'inset 2px 2px 5px rgba(148, 163, 184, 0.2)',
               }}
-              title={
-                cloudActive
-                  ? 'Tersinkronisasi langsung dengan database Supabase Cloud'
-                  : 'Berjalan menggunakan penyimpanan lokal perangkat'
-              }
             >
-              {cloudActive ? (
-                <>
-                  <Cloud className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">Cloud Sync</span>
-                </>
-              ) : (
-                <>
-                  <HardDrive className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">Mode Lokal</span>
-                </>
-              )}
+              <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden="true">
+                {(isLiveConnected || syncActive) && (
+                  <span
+                    className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
+                      isLiveConnected ? 'bg-[#22C55E]' : 'bg-[#F59E0B]'
+                    }`}
+                  />
+                )}
+                <span
+                  className={`relative inline-flex rounded-full h-2.5 w-2.5 ${
+                    isLiveConnected ? 'bg-[#22C55E]' : 'bg-[#F59E0B]'
+                  }`}
+                />
+              </span>
+              <span>Live Sync</span>
             </span>
 
             <button
@@ -164,18 +184,6 @@ export const FeatureHeader: React.FC<FeatureHeaderProps> = ({
               role={user?.role || notifRole}
               notifications={notifications}
             />
-
-            <button
-              type="button"
-              onClick={triggerSync}
-              disabled={syncSpinning}
-              title="Sinkronkan Data Cloud"
-              aria-label="Sinkronkan Data Cloud"
-              className="no-print btn-silver-neu-3d min-h-[38px] min-w-[38px] px-3 py-1.5 !rounded-xl flex items-center justify-center gap-1.5 text-[11px] sm:text-xs font-extrabold cursor-pointer shrink-0"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 shrink-0 ${syncSpinning ? 'animate-spin' : ''}`} />
-              <span className="hidden sm:inline whitespace-nowrap">Sinkron</span>
-            </button>
           </div>
         </div>
       </header>

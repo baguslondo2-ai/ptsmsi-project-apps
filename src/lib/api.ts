@@ -12,7 +12,23 @@ export async function apiFetch<T>(
 ): Promise<T> {
   // Single Source of Truth: ketika Supabase aktif, seluruh read/write wajib langsung ke Supabase
   if (isSupabaseConfigured) {
-    return handleSupabaseRequest<T>(url, options);
+    const method = options?.method || 'GET';
+    const isMutation = method !== 'GET';
+    if (isMutation && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ptsmsi-local-write'));
+    }
+    try {
+      const result = await handleSupabaseRequest<T>(url, options);
+      if (isMutation && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('ptsmsi-local-write'));
+      }
+      return result;
+    } catch (err) {
+      if (isMutation && typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('ptsmsi-local-write'));
+      }
+      throw err;
+    }
   }
 
   const headers: Record<string, string> = {
