@@ -202,49 +202,6 @@ async function safeSelectOptionalTable(tableName: string): Promise<Record<string
   }
 }
 
-async function safeSelectMergedTables(
-  candidates: string[],
-  orderBy?: { column: string; ascending: boolean }
-): Promise<Record<string, unknown>[]> {
-  const sb = getSb();
-  const batches = await Promise.all(
-    candidates.map(async (tableName) => {
-      try {
-        let query = sb.from(tableName).select('*');
-        if (orderBy) {
-          query = query.order(orderBy.column, { ascending: orderBy.ascending });
-        }
-        let { data, error } = await query;
-        if (error && orderBy) {
-          const retry = await sb.from(tableName).select('*');
-          data = retry.data;
-          error = retry.error;
-        }
-        if (error || !Array.isArray(data)) return [] as Record<string, unknown>[];
-        return data as Record<string, unknown>[];
-      } catch {
-        return [] as Record<string, unknown>[];
-      }
-    })
-  );
-
-  const byId = new Map<string, Record<string, unknown>>();
-  const extras: Record<string, unknown>[] = [];
-  for (const rows of batches) {
-    for (const row of rows) {
-      const id = row.id !== undefined && row.id !== null ? String(row.id) : '';
-      if (!id) {
-        extras.push(row);
-        continue;
-      }
-      if (!byId.has(id)) {
-        byId.set(id, row);
-      }
-    }
-  }
-  return [...Array.from(byId.values()), ...extras];
-}
-
 function parseSubPekerjaanList(
   raw: unknown,
   fallbackNow: string,
@@ -509,128 +466,6 @@ async function saveProyekListSynced(list: Proyek[], touched?: Proyek): Promise<v
   await saveCloudDoc('proyek', list);
   if (touched) {
     await syncProyekToSupabaseTable(touched);
-  }
-}
-
-function mapPengajuanTableRow(row: Record<string, unknown>): PengajuanAlat {
-  const nowIso = new Date().toISOString();
-  const qty = Math.max(1, Number(row.qty ?? row.jumlah ?? 1) || 1);
-  const hargaSatuan = Math.max(
-    0,
-    Number(row.estimasi_harga_satuan ?? row.harga_satuan ?? row.estimasi_harga ?? 0) || 0
-  );
-  const totalEstimasi = Number(row.total_estimasi ?? row.nominal ?? qty * hargaSatuan) || qty * hargaSatuan;
-  const rawId = String(row.id || newUuid());
-  return {
-    id: rawId,
-    tanggal: String(row.tanggal || String(row.created_at || nowIso).slice(0, 10)),
-    kode_pengajuan: String(row.kode_pengajuan || row.kode || `REQ-${rawId.slice(0, 6).toUpperCase()}`),
-    nama_alat: String(row.nama_alat || row.nama_item || row.judul || 'Item Pengajuan'),
-    kategori: String(row.kategori || 'Beli Alat'),
-    qty,
-    satuan: String(row.satuan || 'Unit'),
-    estimasi_harga_satuan: hargaSatuan,
-    total_estimasi: totalEstimasi,
-    proyek_terkait: String(row.proyek_terkait || row.lokasi_proyek || '-'),
-    prioritas: ((row.prioritas as PengajuanAlat['prioritas']) || 'Normal'),
-    keterangan: String(row.keterangan || row.catatan || ''),
-    status: ((row.status as PengajuanAlat['status']) || 'Menunggu Persetujuan'),
-    diajukan_oleh: String(row.diajukan_oleh || row.pemohon || 'Tim Operasional PT SMSI'),
-    disetujui_oleh: row.disetujui_oleh ? String(row.disetujui_oleh) : undefined,
-    catatan_keuangan: row.catatan_keuangan ? String(row.catatan_keuangan) : undefined,
-    rekening_id: row.rekening_id ? String(row.rekening_id) : undefined,
-    created_at: String(row.created_at || nowIso),
-    updated_at: String(row.updated_at || row.created_at || nowIso),
-  };
-}
-
-async function loadAllPengajuanUnified(): Promise<PengajuanAlat[]> {
-  const [rawPengajuan, rawPengajuanAlat, docList] = await Promise.all([
-    safeSelectOptionalTable('pengajuan'),
-    safeSelectOptionalTable('pengajuan_alat'),
-    loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat),
-  ]);
-
-  const byId = new Map<string, PengajuanAlat>();
-  const byKode = new Map<string, string>();
-
-  for (const row of [...rawPengajuan, ...rawPengajuanAlat]) {
-    const mapped = mapPengajuanTableRow(row);
-    byId.set(mapped.id, mapped);
-    if (mapped.kode_pengajuan) {
-      byKode.set(mapped.kode_pengajuan.toUpperCase(), mapped.id);
-    }
-  }
-
-  for (const docItem of Array.isArray(docList) ? docList : []) {
-    const matchKey =
-      byId.has(docItem.id)
-        ? docItem.id
-        : docItem.kode_pengajuan
-          ? byKode.get(docItem.kode_pengajuan.toUpperCase())
-          : undefined;
-    if (!matchKey) {
-      byId.set(docItem.id, docItem);
-      if (docItem.kode_pengajuan) {
-        byKode.set(docItem.kode_pengajuan.toUpperCase(), docItem.id);
-      }
-      continue;
-    }
-    const existing = byId.get(matchKey)!;
-    const docTs = Date.parse(docItem.updated_at || docItem.created_at || '') || 0;
-    const tblTs = Date.parse(existing.updated_at || existing.created_at || '') || 0;
-    byId.set(
-      matchKey,
-      docTs >= tblTs ? { ...existing, ...docItem, id: existing.id } : { ...docItem, ...existing, id: existing.id }
-    );
-  }
-
-  return Array.from(byId.values()).sort((a, b) => {
-    const tb = Date.parse(b.updated_at || b.created_at || '') || 0;
-    const ta = Date.parse(a.updated_at || a.created_at || '') || 0;
-    return tb - ta;
-  });
-}
-
-async function syncPengajuanToSupabaseTable(item: PengajuanAlat): Promise<void> {
-  try {
-    const sb = getSb();
-    const targetTable = await resolveTable(['pengajuan', 'pengajuan_alat']);
-    const payload: Record<string, unknown> = {
-      id: item.id,
-      tanggal: item.tanggal,
-      kode_pengajuan: item.kode_pengajuan,
-      nama_alat: item.nama_alat,
-      kategori: item.kategori,
-      qty: item.qty,
-      satuan: item.satuan,
-      estimasi_harga_satuan: item.estimasi_harga_satuan,
-      total_estimasi: item.total_estimasi,
-      nominal: item.total_estimasi,
-      proyek_terkait: item.proyek_terkait,
-      prioritas: item.prioritas,
-      keterangan: item.keterangan,
-      status: item.status,
-      diajukan_oleh: item.diajukan_oleh,
-      disetujui_oleh: item.disetujui_oleh || null,
-      catatan_keuangan: item.catatan_keuangan || null,
-      rekening_id: item.rekening_id || null,
-      created_at: item.created_at,
-      updated_at: item.updated_at,
-    };
-    const maxAttempts = Math.max(14, Object.keys(payload).length + 2);
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      const { error } = await sb.from(targetTable).upsert(payload, { onConflict: 'id' });
-      if (!error) return;
-      const missingCol = extractMissingColumn(error);
-      if (missingCol && missingCol in payload) {
-        delete payload[missingCol];
-        continue;
-      }
-      return;
-    }
-  } catch {
-    // Tetap aman jika skema tabel pengajuan berbeda atau dikelola via Cloud Doc
   }
 }
 
@@ -1040,7 +875,7 @@ async function insertAuditLog(
   detail?: string
 ): Promise<void> {
   try {
-    await safeInsertRow(['audit_logs', 'audit_trail'], {
+    await safeInsertRow(['audit_logs'], {
       id: newUuid(),
       waktu: new Date().toISOString(),
       user_id: toNullableUuid(actor.id),
@@ -1222,15 +1057,15 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     safeSelectAll(['kategori_pengeluaran'], { column: 'nama', ascending: true }),
     safeSelectAll(['pengeluaran'], { column: 'created_at', ascending: false }),
     safeSelectAll(['karyawan'], { column: 'created_at', ascending: true }),
-    safeSelectMergedTables(['makan_bbm', 'klaim_makan_bbm'], { column: 'created_at', ascending: false }),
+    safeSelectAll(['makan_bbm'], { column: 'created_at', ascending: false }),
     safeSelectAll(['material', 'material_stok', 'material_jaringan'], { column: 'nama_material', ascending: true }),
     safeSelectAll(['material_transaksi'], { column: 'created_at', ascending: false }),
     safeSelectAll(['armada'], { column: 'created_at', ascending: true }),
     safeSelectAll(['servis_armada', 'perawatan_armada'], { column: 'created_at', ascending: false }),
-    safeSelectMergedTables(['payroll', 'gaji_karyawan'], { column: 'created_at', ascending: false }),
+    safeSelectAll(['payroll'], { column: 'created_at', ascending: false }),
     safeSelectAll(['piutang'], { column: 'created_at', ascending: false }),
-    safeSelectMergedTables(['audit_logs', 'audit_trail'], { column: 'waktu', ascending: false }),
-    safeSelectMergedTables(['pengaturan_absensi', 'lokasi_perusahaan']),
+    safeSelectAll(['audit_logs'], { column: 'waktu', ascending: false }),
+    safeSelectAll(['pengaturan_absensi']),
     safeSelectAll(['absensi', 'absensi_karyawan'], { column: 'created_at', ascending: false }),
     safeSelectAll(['kinerja_karyawan']),
     fetchOrderedProfiles(),
@@ -1518,12 +1353,10 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
         jam_masuk: String(absensiConfigRow.jam_masuk || '08:00'),
         toleransi_terlambat_menit: Number(absensiConfigRow.toleransi_terlambat_menit ?? 15),
         jam_pulang: String(absensiConfigRow.jam_pulang || '17:00'),
-        nama_lokasi: String(
-          absensiConfigRow.nama_lokasi || absensiConfigRow.nama || 'Kantor Pusat PT SMSI'
-        ),
-        latitude: Number(absensiConfigRow.latitude ?? absensiConfigRow.lat ?? -6.178306),
-        longitude: Number(absensiConfigRow.longitude ?? absensiConfigRow.lng ?? 106.631889),
-        radius_meter: Number(absensiConfigRow.radius_meter ?? absensiConfigRow.radius ?? 150),
+        nama_lokasi: String(absensiConfigRow.nama_lokasi || 'Kantor Pusat PT SMSI'),
+        latitude: Number(absensiConfigRow.latitude ?? -6.178306),
+        longitude: Number(absensiConfigRow.longitude ?? 106.631889),
+        radius_meter: Number(absensiConfigRow.radius_meter ?? 150),
         updated_at: String(absensiConfigRow.updated_at || new Date().toISOString()),
         updated_by: absensiConfigRow.updated_by ? String(absensiConfigRow.updated_by) : undefined,
       }
@@ -1635,7 +1468,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     storedNotifikasi,
   ] = await Promise.all([
     loadAllProyekUnified(),
-    loadAllPengajuanUnified(),
+    loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat),
     loadCloudDoc<InventarisFasilitas[]>('inventaris_fasilitas', createInitialInventarisFasilitas),
     loadCloudDoc<RotasiMandorState>('rotasi_mandor', createInitialRotasiMandor),
     loadCloudDoc<LaporanLaden[]>('laporan_laden', createInitialLaporanLaden),
@@ -2380,18 +2213,15 @@ export async function handleSupabaseRequest<T>(
     if (error?.code === '23503') {
       const nullableRefs: Array<{ table: string; column: string }> = [
         { table: 'audit_logs', column: 'user_id' },
-        { table: 'audit_trail', column: 'user_id' },
         { table: 'absensi', column: 'user_id' },
         { table: 'arus_kas', column: 'created_by' },
         { table: 'pengeluaran', column: 'created_by' },
         { table: 'pengeluaran', column: 'approved_by' },
         { table: 'makan_bbm', column: 'created_by' },
-        { table: 'klaim_makan_bbm', column: 'created_by' },
         { table: 'material_transaksi', column: 'created_by' },
         { table: 'servis_armada', column: 'created_by' },
         { table: 'perawatan_armada', column: 'created_by' },
         { table: 'payroll', column: 'created_by' },
-        { table: 'gaji_karyawan', column: 'created_by' },
         { table: 'piutang', column: 'created_by' },
       ];
       for (const ref of nullableRefs) {
@@ -2860,7 +2690,7 @@ export async function handleSupabaseRequest<T>(
       statusBayar = 'Dibayar';
     }
 
-    const saved = await safeInsertRow(['makan_bbm', 'klaim_makan_bbm'], {
+    const saved = await safeInsertRow(['makan_bbm'], {
       id,
       tanggal: cleanDate,
       karyawan_id: String(kar.id),
@@ -2895,9 +2725,8 @@ export async function handleSupabaseRequest<T>(
     const rekeningId = String(body.rekening_id || '');
     if (!rekeningId) throw new Error('Pilih rekening sumber dana terlebih dahulu.');
 
-    const mbTable = await resolveTable(['makan_bbm', 'klaim_makan_bbm']);
     const { data: mb, error: mbErr } = await sb
-      .from(mbTable)
+      .from('makan_bbm')
       .select('*')
       .eq('id', id)
       .single();
@@ -2946,7 +2775,7 @@ export async function handleSupabaseRequest<T>(
       created_at: nowIso,
     });
 
-    const updated = await safeUpdateRow(['makan_bbm', 'klaim_makan_bbm'], 'id', id, {
+    const updated = await safeUpdateRow(['makan_bbm'], 'id', id, {
       status_bayar: 'Dibayar',
       rekening_id: rekeningId,
     });
@@ -3526,7 +3355,7 @@ export async function handleSupabaseRequest<T>(
     if (!m || !y) throw new Error('Bulan dan tahun wajib diisi.');
     const [allKar, allPay] = await Promise.all([
       safeSelectAll(['karyawan']),
-      safeSelectMergedTables(['payroll', 'gaji_karyawan']),
+      safeSelectAll(['payroll']),
     ]);
     const created: Record<string, unknown>[] = [];
     for (const kar of allKar.filter((k) => k.status_aktif !== false)) {
@@ -3535,7 +3364,7 @@ export async function handleSupabaseRequest<T>(
       );
       if (!exists) {
         const gp = Number(kar.gaji_pokok || 0);
-        const saved = await safeInsertRow(['payroll', 'gaji_karyawan'], {
+        const saved = await safeInsertRow(['payroll'], {
           id: newUuid(),
           bulan: m,
           tahun: y,
@@ -3580,7 +3409,7 @@ export async function handleSupabaseRequest<T>(
     const pt = Number(body.potongan || 0);
     const total = Math.max(0, gp + lb + tj - pt);
 
-    const saved = await safeInsertRow(['payroll', 'gaji_karyawan'], {
+    const saved = await safeInsertRow(['payroll'], {
       id: newUuid(),
       bulan,
       tahun,
@@ -3614,8 +3443,7 @@ export async function handleSupabaseRequest<T>(
     const action = body.action as 'APPROVE' | 'PAY';
     const rekeningId = body.rekening_id ? String(body.rekening_id) : '';
 
-    const payrollTable = await resolveTable(['payroll', 'gaji_karyawan']);
-    const { data: pay, error: payErr } = await sb.from(payrollTable).select('*').eq('id', id).single();
+    const { data: pay, error: payErr } = await sb.from('payroll').select('*').eq('id', id).single();
     if (payErr || !pay) throw new Error('Data payroll tidak ditemukan.');
 
     const { data: kar } = await sb
@@ -3627,7 +3455,7 @@ export async function handleSupabaseRequest<T>(
     const totalBersih = Number(pay.total_bersih || 0);
 
     if (action === 'APPROVE') {
-      const updated = await safeUpdateRow(['payroll', 'gaji_karyawan'], 'id', id, { status: 'Disetujui' });
+      const updated = await safeUpdateRow(['payroll'], 'id', id, { status: 'Disetujui' });
       await insertAuditLog(
         currentUser,
         'APPROVE',
@@ -3671,7 +3499,7 @@ export async function handleSupabaseRequest<T>(
         paid_at: now,
         created_at: now,
       });
-      const updated = await safeUpdateRow(['payroll', 'gaji_karyawan'], 'id', id, {
+      const updated = await safeUpdateRow(['payroll'], 'id', id, {
         status: 'Dibayar',
         rekening_id: rekeningId,
         dibayar_at: now,
@@ -3700,8 +3528,8 @@ export async function handleSupabaseRequest<T>(
     const monthPrefix = `${y}-${String(m).padStart(2, '0')}`;
     const [allKar, allPay, allMakan] = await Promise.all([
       safeSelectAll(['karyawan']),
-      safeSelectMergedTables(['payroll', 'gaji_karyawan']),
-      safeSelectMergedTables(['makan_bbm', 'klaim_makan_bbm']),
+      safeSelectAll(['payroll']),
+      safeSelectAll(['makan_bbm']),
     ]);
 
     const karNameMap = new Map<string, string>();
@@ -3778,7 +3606,7 @@ export async function handleSupabaseRequest<T>(
           created_at: nowIso,
         });
       }
-      await safeUpdateRow(['payroll', 'gaji_karyawan'], 'id', pid, {
+      await safeUpdateRow(['payroll'], 'id', pid, {
         status: 'Dibayar',
         rekening_id: rekeningId,
         dibayar_at: nowIso,
@@ -3822,7 +3650,7 @@ export async function handleSupabaseRequest<T>(
           created_at: nowIso,
         });
       }
-      await safeUpdateRow(['makan_bbm', 'klaim_makan_bbm'], 'id', mid, {
+      await safeUpdateRow(['makan_bbm'], 'id', mid, {
         status_bayar: 'Dibayar',
         rekening_id: rekeningId,
       });
@@ -3969,16 +3797,16 @@ export async function handleSupabaseRequest<T>(
     const displayName = String(karRow?.nama || currentUser.nama_lengkap);
     const displayDivisi = String(karRow?.divisi || 'Operasional Jaringan');
 
-    const cfgRows = await safeSelectMergedTables(['pengaturan_absensi', 'lokasi_perusahaan']);
+    const cfgRows = await safeSelectAll(['pengaturan_absensi']);
     const cfg: PengaturanAbsensi = cfgRows[0]
       ? {
           jam_masuk: String(cfgRows[0].jam_masuk || '08:00'),
           toleransi_terlambat_menit: Number(cfgRows[0].toleransi_terlambat_menit ?? 15),
           jam_pulang: String(cfgRows[0].jam_pulang || '17:00'),
-          nama_lokasi: String(cfgRows[0].nama_lokasi || cfgRows[0].nama || 'Kantor Pusat PT SMSI'),
-          latitude: Number(cfgRows[0].latitude ?? cfgRows[0].lat ?? -6.178306),
-          longitude: Number(cfgRows[0].longitude ?? cfgRows[0].lng ?? 106.631889),
-          radius_meter: Number(cfgRows[0].radius_meter ?? cfgRows[0].radius ?? 150),
+          nama_lokasi: String(cfgRows[0].nama_lokasi || 'Kantor Pusat PT SMSI'),
+          latitude: Number(cfgRows[0].latitude ?? -6.178306),
+          longitude: Number(cfgRows[0].longitude ?? 106.631889),
+          radius_meter: Number(cfgRows[0].radius_meter ?? 150),
           updated_at: String(cfgRows[0].updated_at || new Date().toISOString()),
         }
       : DEFAULT_PENGATURAN_ABSENSI;
@@ -4189,16 +4017,16 @@ export async function handleSupabaseRequest<T>(
     const displayName = String(karRow?.nama || currentUser.nama_lengkap);
     const displayDivisi = String(karRow?.divisi || 'Operasional Jaringan');
 
-    const cfgRows = await safeSelectMergedTables(['pengaturan_absensi', 'lokasi_perusahaan']);
+    const cfgRows = await safeSelectAll(['pengaturan_absensi']);
     const cfg: PengaturanAbsensi = cfgRows[0]
       ? {
           jam_masuk: String(cfgRows[0].jam_masuk || '08:00'),
           toleransi_terlambat_menit: Number(cfgRows[0].toleransi_terlambat_menit ?? 15),
           jam_pulang: String(cfgRows[0].jam_pulang || '17:00'),
-          nama_lokasi: String(cfgRows[0].nama_lokasi || cfgRows[0].nama || 'Kantor Pusat PT SMSI'),
-          latitude: Number(cfgRows[0].latitude ?? cfgRows[0].lat ?? -6.178306),
-          longitude: Number(cfgRows[0].longitude ?? cfgRows[0].lng ?? 106.631889),
-          radius_meter: Number(cfgRows[0].radius_meter ?? cfgRows[0].radius ?? 150),
+          nama_lokasi: String(cfgRows[0].nama_lokasi || 'Kantor Pusat PT SMSI'),
+          latitude: Number(cfgRows[0].latitude ?? -6.178306),
+          longitude: Number(cfgRows[0].longitude ?? 106.631889),
+          radius_meter: Number(cfgRows[0].radius_meter ?? 150),
           updated_at: String(cfgRows[0].updated_at || new Date().toISOString()),
         }
       : DEFAULT_PENGATURAN_ABSENSI;
@@ -4340,7 +4168,7 @@ export async function handleSupabaseRequest<T>(
     }
 
     const saved = await safeUpsertRow(
-      ['pengaturan_absensi', 'lokasi_perusahaan'],
+      ['pengaturan_absensi'],
       {
         id: 'default',
         jam_masuk: jamMasuk,
@@ -5170,7 +4998,7 @@ export async function handleSupabaseRequest<T>(
     const qty = Math.max(1, Number(body.qty || 1));
     const harga = Math.max(0, Number(body.estimasi_harga_satuan || 0));
     if (!namaAlat) throw new Error('Nama item pengajuan wajib diisi.');
-    const list = await loadAllPengajuanUnified();
+    const list = await loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat);
     const now = new Date().toISOString();
     const kategoriInput = String(body.kategori || 'Beli Alat').trim();
     const kodePrefix = /armada baru|pembelian armada/i.test(kategoriInput)
@@ -5198,7 +5026,6 @@ export async function handleSupabaseRequest<T>(
     };
     list.unshift(item);
     await saveCloudDoc('pengajuan_alat', list);
-    await syncPengajuanToSupabaseTable(item);
 
     const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
     notifs.unshift({
@@ -5225,7 +5052,7 @@ export async function handleSupabaseRequest<T>(
 
   if (url.startsWith('/api/pengajuan-alat/') && method === 'PATCH') {
     const id = url.replace('/api/pengajuan-alat/', '');
-    const list = await loadAllPengajuanUnified();
+    const list = await loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat);
     const target = list.find((p) => p.id === id);
     if (!target) throw new Error('Pengajuan tidak ditemukan.');
     const now = new Date().toISOString();
@@ -5344,7 +5171,6 @@ export async function handleSupabaseRequest<T>(
     }
 
     await saveCloudDoc('pengajuan_alat', list);
-    await syncPengajuanToSupabaseTable(target);
 
     const auditAction: AuditAction =
       target.status === 'Ditolak'
