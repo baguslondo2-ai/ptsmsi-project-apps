@@ -25,8 +25,10 @@ import {
   type AdminTab,
 } from '../utils/adminKantorReport';
 import { getTodayWibDateStr } from '../utils/dailyRole';
+import { matchesExpenseCategory } from '../utils/expenseCategory';
 import { formatJamWib, formatRupiah, formatTanggal } from '../utils/format';
 import { BentoCard, BentoContainer } from './BentoMotion';
+import { FinancialChartsWideStack } from './charts/FinancialChartsWideStack';
 import { FeatureHeader } from './FeatureHeader';
 
 interface AdminKantorDashboardProps {
@@ -93,10 +95,23 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
   const todayWib = useMemo(() => getTodayWibDateStr(), []);
   const [period, setPeriod] = useState<AdminPeriod>('BULAN_INI');
   const [activeTab, setActiveTab] = useState<AdminTab>('SEMUA');
+  const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<string | null>(null);
+
+  const nowDate = useMemo(() => new Date(), []);
+  const chartBulan = nowDate.getMonth() + 1;
+  const chartTahun = nowDate.getFullYear();
 
   const report = useMemo(
     () => buildAdminReportDataset(data, period, todayWib),
     [data, period, todayWib]
+  );
+
+  const filteredTabPengeluaran = useMemo(
+    () =>
+      report.pengeluaranList.filter((e) =>
+        matchesExpenseCategory(e.kategori || 'Lain-lain', selectedExpenseCategory)
+      ),
+    [report.pengeluaranList, selectedExpenseCategory]
   );
 
   const handlePrintPdf = () => {
@@ -294,6 +309,20 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
           );
         })}
       </div>
+
+      {/* Visualisasi 4 Grafik Persegi Panjang Lebar (1 Grafik per Baris) + Filter Log Pengeluaran */}
+      <FinancialChartsWideStack
+        data={data}
+        bulan={chartBulan}
+        tahun={chartTahun}
+        totalSaldo={report.sisaSaldoKas}
+        pengeluaranBulan={report.totalPengeluaran}
+        defaultPieScope={period === 'SEMUA' ? 'ALL' : 'MONTH'}
+        selectedCategory={selectedExpenseCategory}
+        onSelectCategory={setSelectedExpenseCategory}
+        onNavigateProyek={() => onNavigate('proyek')}
+        onNavigatePengeluaran={() => onNavigate('pengeluaran')}
+      />
 
       {/* Navigasi 7 Pill Tab Rekap Terpadu 6 Divisi */}
       <BentoCard>
@@ -543,26 +572,45 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
               <div>
                 <h3 className="text-sm sm:text-base font-extrabold text-[#F8FAFC]">
                   2. Rekap Pengeluaran ({report.periodLabel})
+                  {selectedExpenseCategory ? ` · Filter: ${selectedExpenseCategory}` : ''}
                 </h3>
                 <p className="text-[11px] text-[#94A3B8]">
                   Total: {formatRupiah(report.totalPengeluaran)} · Sisa Kas:{' '}
                   {formatRupiah(report.sisaSaldoKas)}
+                  {selectedExpenseCategory
+                    ? ` · Menampilkan ${filteredTabPengeluaran.length} dari ${report.pengeluaranList.length} transaksi`
+                    : ''}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('pengeluaran')}
-                className="btn-silver-neu-3d px-3.5 py-1.5 !rounded-full text-xs font-extrabold cursor-pointer"
-              >
-                Kelola Pengeluaran
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {selectedExpenseCategory && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedExpenseCategory(null)}
+                    className="btn-silver-neu-3d px-3.5 py-1.5 !rounded-full text-xs font-extrabold cursor-pointer"
+                  >
+                    Tampilkan Semua Kategori
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('pengeluaran')}
+                  className="btn-silver-neu-3d px-3.5 py-1.5 !rounded-full text-xs font-extrabold cursor-pointer"
+                >
+                  Kelola Pengeluaran
+                </button>
+              </div>
             </div>
-            {report.pengeluaranList.length === 0 ? (
-              renderEmpty('Belum ada data pengeluaran pada periode ini.')
+            {filteredTabPengeluaran.length === 0 ? (
+              renderEmpty(
+                selectedExpenseCategory
+                  ? `Belum ada pengeluaran kategori "${selectedExpenseCategory}" pada periode ini.`
+                  : 'Belum ada data pengeluaran pada periode ini.'
+              )
             ) : (
               <>
                 <div className="relative z-10 md:hidden grid grid-cols-1 gap-3">
-                  {report.pengeluaranList.map((e) => (
+                  {filteredTabPengeluaran.map((e) => (
                     <div key={e.id} className="dark-metallic-card p-4 space-y-2">
                       <div className="relative z-10 flex items-center justify-between gap-2">
                         <span className="text-xs font-mono-num text-[#94A3B8]">
@@ -599,7 +647,7 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-400/15">
-                      {report.pengeluaranList.map((e) => (
+                      {filteredTabPengeluaran.map((e) => (
                         <tr key={e.id} className="hover:bg-white/[0.03]">
                           <td className="py-3 px-4 font-mono-num text-[#CBD5E1] whitespace-nowrap">
                             {formatTanggal(e.tanggal)}

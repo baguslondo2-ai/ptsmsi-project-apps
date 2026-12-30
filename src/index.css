@@ -1709,3 +1709,9 @@ html[data-theme="light"] textarea::placeholder {
   }
 }
 
+/* Disable backdrop-filter inside split-screen clone overlay for locked 60fps on 4GB RAM phones */
+.smsi-split-overlay,
+.smsi-split-overlay * {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

@@ -302,10 +302,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         method: 'POST',
         body: { email, password },
       });
-      const finalUser =
-        showManualDailyRoleSelector && isFieldWorkerRole(res.user.role)
-          ? await applySelfAssignedRole(res.token, res.user, selectedDailyRole)
-          : res.user;
+      const shouldSelfAssign =
+        showManualDailyRoleSelector && isFieldWorkerRole(res.user.role);
+      const finalUser: UserProfile = shouldSelfAssign
+        ? { ...res.user, peran_hari_ini: selectedDailyRole }
+        : res.user;
+      if (shouldSelfAssign) {
+        void applySelfAssignedRole(res.token, res.user, selectedDailyRole);
+      }
       onAuthenticated?.(res.token, finalUser, res.role_permissions);
     } catch (err) {
       const cleanEmail = email.trim().toLowerCase();
@@ -390,6 +394,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         method: 'POST',
         body: { role },
       });
+      const shouldSelfAssign = Boolean(overrideDailyRole && isFieldWorkerRole(res.user.role));
       const finalUser: UserProfile =
         role === 'admin_kantor'
           ? {
@@ -409,11 +414,14 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                   role: 'direktur_teknik',
                   peran_hari_ini: undefined,
                 }
-              : overrideDailyRole && isFieldWorkerRole(res.user.role)
-                ? await applySelfAssignedRole(res.token, res.user, overrideDailyRole)
+              : shouldSelfAssign && overrideDailyRole
+                ? { ...res.user, peran_hari_ini: overrideDailyRole }
                 : !isFieldWorkerRole(role)
                   ? { ...res.user, role, peran_hari_ini: undefined }
                   : res.user;
+      if (shouldSelfAssign && overrideDailyRole) {
+        void applySelfAssignedRole(res.token, res.user, overrideDailyRole);
+      }
       onAuthenticated?.(res.token, finalUser, res.role_permissions);
     } catch (err) {
       setError((err as Error).message);

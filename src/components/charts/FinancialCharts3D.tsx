@@ -141,15 +141,15 @@ export const CandlestickCashChart: React.FC<{
       const filtered = allCandles.filter((c) => c.date.startsWith(monthPrefix));
       return filtered;
     }
-    return allCandles.slice(-18);
+    return allCandles.slice(-28);
   }, [allCandles, monthPrefix, scope]);
 
-  const svgW = 760;
-  const svgH = 310;
-  const padL = 18;
-  const padR = 104; // Ruang sumbu harga di kanan ala MT4/MT5
-  const padT = 22;
-  const padB = 34;
+  const svgW = 1080;
+  const svgH = 330;
+  const padL = 22;
+  const padR = 112; // Ruang sumbu harga di kanan ala MT4/MT5
+  const padT = 24;
+  const padB = 36;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
 
@@ -218,15 +218,15 @@ export const CandlestickCashChart: React.FC<{
     : valToY(currentSaldo);
 
   return (
-    <div className="silver-frame-3d">
-      <div className="neu-surface p-5 sm:p-6 space-y-4">
+    <div className="w-full dark-metallic-card !rounded-[32px] p-5 sm:p-6 space-y-4">
+      <div className="relative z-10 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_6px_14px_-3px_rgba(0,0,0,0.65)]">
               <CandlestickChart className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-[#F8FAFC]">
+              <h3 className="text-base sm:text-lg font-extrabold text-[#F8FAFC]">
                 Candlestick Pergerakan Saldo Kas Perusahaan (MT5 Terminal)
               </h3>
               <p className="text-xs text-[#94A3B8]">
@@ -322,17 +322,17 @@ export const CandlestickCashChart: React.FC<{
             Belum ada mutasi transaksi kas pada periode {NAMA_BULAN[bulan - 1]} {tahun}.
           </div>
         ) : (
-          <div className={`rounded-2xl border p-2 ${isDark ? 'border-slate-300/20 bg-[#090A0D] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]' : 'border-slate-300/60 bg-slate-900 shadow-inner'}`}>
+          <div className={`w-full overflow-x-auto rounded-2xl border p-2 ${isDark ? 'border-slate-300/20 bg-[#090A0D] shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]' : 'border-slate-300/60 bg-slate-900 shadow-inner'}`}>
             <svg
               viewBox={`0 0 ${svgW} ${svgH}`}
-              className="w-full h-auto select-none cursor-crosshair"
+              className="w-full min-w-[600px] h-auto select-none cursor-crosshair"
               onMouseMove={handleMouseMove}
               onMouseLeave={() => {
                 setHoverIdx(null);
                 setCursorSvg(null);
               }}
               role="img"
-              aria-label="Grafik Candlestick 2D Pergerakan Saldo Kas PT SMSI"
+              aria-label="Grafik Candlestick Pergerakan Saldo Kas PT SMSI"
             >
               {/* Plot Frame */}
               <rect
@@ -572,13 +572,13 @@ export const CashFlowLine3DChart: React.FC<{
     }
 
     const list = Array.from(map.values());
-    return scope === 'ALL' ? list.slice(-14) : list;
+    return scope === 'ALL' ? list.slice(-20) : list;
   }, [data.arus_kas, monthPrefix, scope]);
 
-  const svgW = 640;
-  const svgH = 290;
-  const padL = 76;
-  const padR = 24;
+  const svgW = 960;
+  const svgH = 300;
+  const padL = 82;
+  const padR = 28;
   const padT = 26;
   const padB = 38;
   const plotW = svgW - padL - padR;
@@ -624,19 +624,19 @@ export const CashFlowLine3DChart: React.FC<{
     hoverIdx !== null && points[hoverIdx] ? points[hoverIdx] : points[points.length - 1] || null;
 
   return (
-    <div className="silver-frame-3d h-full">
-      <div className="neu-surface h-full p-5 sm:p-6 flex flex-col justify-between gap-4">
+    <div className="w-full dark-metallic-card !rounded-[32px] p-5 sm:p-6">
+      <div className="relative z-10 flex flex-col justify-between gap-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(0,0,0,0.6)]">
-              <Activity className="w-4 h-4" />
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(0,0,0,0.6)]">
+              <Activity className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-[#F8FAFC]">
+              <h3 className="text-base sm:text-lg font-extrabold text-[#F8FAFC]">
                 Line Chart 3D: Tren Kas Masuk vs Keluar
               </h3>
               <p className="text-xs text-[#94A3B8]">
-                Kedalaman kurva 3D perbandingan pemasukan &amp; pengeluaran
+                Kedalaman kurva 3D perbandingan pemasukan &amp; pengeluaran real-time dari public.arus_kas
               </p>
             </div>
           </div>
@@ -685,8 +685,8 @@ export const CashFlowLine3DChart: React.FC<{
             Belum ada data tren arus kas pada periode ini.
           </div>
         ) : (
-          <div className="w-full rounded-2xl border border-slate-300/35 bg-slate-950 p-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
-            <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto select-none">
+          <div className="w-full overflow-x-auto rounded-2xl border border-slate-300/25 bg-[#090A0D] p-2 shadow-[inset_0_2px_8px_rgba(0,0,0,0.85)]">
+            <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[560px] h-auto select-none">
               <defs>
                 <linearGradient id="gradMasukArea" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#22C55E" stopOpacity="0.28" />
@@ -1062,9 +1062,43 @@ export const ExpensePie3DChart: React.FC<{
   budgetSlices?: CategorySlice[];
   bulan: number;
   tahun: number;
-}> = ({ slices, budgetSlices, bulan, tahun }) => {
+  selectedCategory?: string | null;
+  onSelectCategory?: (category: string | null) => void;
+  pieScope?: 'MONTH' | 'ALL';
+  onChangePieScope?: (scope: 'MONTH' | 'ALL') => void;
+  onScrollToLog?: () => void;
+}> = ({
+  slices,
+  budgetSlices,
+  bulan,
+  tahun,
+  selectedCategory,
+  onSelectCategory,
+  pieScope = 'MONTH',
+  onChangePieScope,
+  onScrollToLog,
+}) => {
   const [hoverName, setHoverName] = useState<string | null>(null);
+  const [localSelected, setLocalSelected] = useState<string | null>(null);
   const [pieMode, setPieMode] = useState<'BIAYA' | 'ANGGARAN'>('BIAYA');
+
+  const activeFilterName = selectedCategory !== undefined ? selectedCategory : localSelected;
+
+  const handleSliceToggle = (name: string) => {
+    if (pieMode === 'ANGGARAN') {
+      setHoverName((prev) => (prev === name ? null : name));
+      return;
+    }
+    const next = activeFilterName === name ? null : name;
+    if (onSelectCategory) onSelectCategory(next);
+    else setLocalSelected(next);
+  };
+
+  const handleResetFilter = () => {
+    if (onSelectCategory) onSelectCategory(null);
+    else setLocalSelected(null);
+    setHoverName(null);
+  };
 
   const activeInputSlices =
     pieMode === 'ANGGARAN' && budgetSlices && budgetSlices.length > 0 ? budgetSlices : slices;
@@ -1096,18 +1130,29 @@ export const ExpensePie3DChart: React.FC<{
         endAngle,
         midAngle: (startAngle + endAngle) / 2,
         icon: resolveCategoryIconType(item.name),
-        palette: PIE_3D_COLORS[idx % PIE_3D_COLORS.length] || SLICE_PALETTE[idx % SLICE_PALETTE.length] as unknown as (typeof PIE_3D_COLORS)[number],
+        palette:
+          PIE_3D_COLORS[idx % PIE_3D_COLORS.length] ||
+          (SLICE_PALETTE[idx % SLICE_PALETTE.length] as unknown as (typeof PIE_3D_COLORS)[number]),
       };
     });
   }, [nonZero, totalSum]);
 
-  const svgW = 460;
-  const svgH = 264;
-  const cx = 230;
-  const cy = 122;
-  const rx = 104;
-  const ry = 58;
-  const depth = 24;
+  const svgW = 920;
+  const svgH = 330;
+  const cx = 460;
+  const cy = 152;
+  const rx = 138;
+  const ry = 70;
+  const depth = 26;
+  const badgeW = 228;
+  const badgeH = 30;
+
+  const getSlicePop = (name: string) => {
+    if (geomSlices.length <= 1) return 0;
+    if (pieMode === 'BIAYA' && activeFilterName === name) return 19;
+    if (hoverName === name) return 13;
+    return 6;
+  };
 
   // Front-facing side wall segments (extruded 3D thickness) + exploded spacing
   const frontWallSegments = useMemo(() => {
@@ -1127,9 +1172,9 @@ export const ExpensePie3DChart: React.FC<{
     };
 
     for (const s of geomSlices) {
-      const pop = geomSlices.length > 1 ? (hoverName === s.name ? 12 : 5.5) : 0;
+      const pop = getSlicePop(s.name);
       const ox = cx + Math.cos(s.midAngle) * pop;
-      const oy = cy + Math.sin(s.midAngle) * (pop * 0.65);
+      const oy = cy + Math.sin(s.midAngle) * (pop * 0.62);
 
       const span = s.endAngle - s.startAngle;
       if (span >= Math.PI * 2 - 0.001) {
@@ -1161,16 +1206,15 @@ export const ExpensePie3DChart: React.FC<{
     }
 
     return segs.sort((a, b) => Math.sin((a.a1 + a.a2) / 2) - Math.sin((b.a1 + b.a2) / 2));
-  }, [geomSlices, hoverName]);
+  }, [geomSlices, hoverName, activeFilterName, pieMode]);
 
-  // Hitung callout leader lines & percentage badges anti-tabrakan (kiri & kanan)
+  // L-shaped callout leader lines merentang luas ke kiri & kanan tanpa tumpang tindih
   const calloutPositions = useMemo(() => {
     interface CalloutItem {
       slice: PieGeometrySlice;
       anchorX: number;
       anchorY: number;
       elbowX: number;
-      elbowY: number;
       badgeX: number;
       badgeY: number;
       isRight: boolean;
@@ -1179,22 +1223,27 @@ export const ExpensePie3DChart: React.FC<{
     const leftItems: CalloutItem[] = [];
     const rightItems: CalloutItem[] = [];
 
-    for (const s of geomSlices) {
-      const pop = geomSlices.length > 1 ? (hoverName === s.name ? 12 : 5.5) : 0;
-      const ox = cx + Math.cos(s.midAngle) * pop;
-      const oy = cy + Math.sin(s.midAngle) * (pop * 0.65);
+    // Batasi maksimal 12 callout teratas agar SVG tetap super rapi & anti-tumpuk
+    const shownSlices = geomSlices.slice(0, 12);
 
-      const anchor = ellipsePt(ox, oy, rx * 0.82, ry * 0.82, s.midAngle);
-      const elbow = ellipsePt(ox, oy, rx + 22, ry + 18, s.midAngle);
-      const isRight = Math.cos(s.midAngle) >= -0.05;
+    for (const s of shownSlices) {
+      const pop = getSlicePop(s.name);
+      const ox = cx + Math.cos(s.midAngle) * pop;
+      const oy = cy + Math.sin(s.midAngle) * (pop * 0.62);
+
+      const anchor = ellipsePt(ox, oy, rx * 0.84, ry * 0.84, s.midAngle);
+      const elbow = ellipsePt(ox, oy, rx + 36, ry + 26, s.midAngle);
+      const isRight = Math.cos(s.midAngle) >= -0.02;
+      const clampedY = Math.max(26, Math.min(svgH - 26, elbow.y));
       const entry: CalloutItem = {
         slice: s,
         anchorX: anchor.x,
         anchorY: anchor.y,
-        elbowX: elbow.x,
-        elbowY: Math.max(26, Math.min(svgH - 26, elbow.y)),
-        badgeX: isRight ? svgW - 86 : 8,
-        badgeY: Math.max(26, Math.min(svgH - 26, elbow.y)),
+        elbowX: isRight
+          ? Math.max(cx + rx + 26, Math.min(svgW - badgeW - 32, elbow.x))
+          : Math.min(cx - rx - 26, Math.max(badgeW + 32, elbow.x)),
+        badgeX: isRight ? svgW - badgeW - 12 : 12,
+        badgeY: clampedY,
         isRight,
       };
       if (isRight) rightItems.push(entry);
@@ -1203,16 +1252,22 @@ export const ExpensePie3DChart: React.FC<{
 
     const resolveOverlap = (arr: CalloutItem[]) => {
       arr.sort((a, b) => a.badgeY - b.badgeY);
-      const minGap = 28;
+      const minGap = 38;
       for (let i = 1; i < arr.length; i += 1) {
         if (arr[i].badgeY - arr[i - 1].badgeY < minGap) {
           arr[i].badgeY = arr[i - 1].badgeY + minGap;
         }
       }
-      if (arr.length > 0 && arr[arr.length - 1].badgeY > svgH - 20) {
-        const shift = arr[arr.length - 1].badgeY - (svgH - 20);
+      if (arr.length > 0 && arr[arr.length - 1].badgeY > svgH - 24) {
+        const shift = arr[arr.length - 1].badgeY - (svgH - 24);
         for (let i = arr.length - 1; i >= 0; i -= 1) {
-          arr[i].badgeY = Math.max(18 + i * 24, arr[i].badgeY - shift);
+          arr[i].badgeY = Math.max(22, arr[i].badgeY - shift);
+        }
+        // Pass kedua untuk memastikan tidak ada tumpukan saat digeser ke atas
+        for (let i = arr.length - 2; i >= 0; i -= 1) {
+          if (arr[i + 1].badgeY - arr[i].badgeY < minGap) {
+            arr[i].badgeY = Math.max(22, arr[i + 1].badgeY - minGap);
+          }
         }
       }
     };
@@ -1220,75 +1275,147 @@ export const ExpensePie3DChart: React.FC<{
     resolveOverlap(rightItems);
     resolveOverlap(leftItems);
     return [...rightItems, ...leftItems];
-  }, [geomSlices, hoverName]);
+  }, [geomSlices, hoverName, activeFilterName, pieMode]);
 
-  const hoveredSlice = geomSlices.find((s) => s.name === hoverName) || geomSlices[0] || null;
+  const highlightedName = hoverName || (pieMode === 'BIAYA' ? activeFilterName : null);
+  const hoveredSlice = geomSlices.find((s) => s.name === highlightedName) || geomSlices[0] || null;
   const hasBudgetOption = Boolean(budgetSlices && budgetSlices.length > 0);
+  const hasSelectedFilter = Boolean(pieMode === 'BIAYA' && activeFilterName);
+
+  const truncateLabel = (txt: string, maxLen = 17) =>
+    txt.length > maxLen ? `${txt.slice(0, maxLen - 1)}…` : txt;
 
   return (
-    <div className="silver-frame-3d h-full">
-      <div className="neu-surface h-full p-4 sm:p-5 flex flex-col justify-between gap-3.5">
-        <div className="flex flex-wrap items-start justify-between gap-2.5">
-          <div className="flex items-start gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(0,0,0,0.6)]">
-              <PieChartIcon className="w-4 h-4" />
+    <div className="w-full dark-metallic-card !rounded-[32px] p-5 sm:p-6">
+      <div className="relative z-10 flex flex-col justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(0,0,0,0.6)]">
+              <PieChartIcon className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-bold text-[#F8FAFC] truncate">
+              <h3 className="text-base sm:text-lg font-extrabold text-[#F8FAFC]">
                 {pieMode === 'ANGGARAN'
-                  ? 'Pie Chart 3D: Distribusi Anggaran Proyek'
-                  : 'Pie Chart 3D: Komposisi Pengeluaran'}
+                  ? '3D Exploded Pie Chart: Distribusi Anggaran Proyek'
+                  : '3D Exploded Pie Chart: Proporsi Pengeluaran per Kategori'}
               </h3>
-              <p className="text-[11px] text-[#94A3B8]">
+              <p className="text-xs text-[#94A3B8]">
                 {pieMode === 'ANGGARAN'
                   ? `Alokasi kontrak & modal kerja · Total ${formatRupiah(totalSum)}`
-                  : `${NAMA_BULAN[bulan - 1]} ${tahun} · Total ${formatRupiah(totalSum)}`}
+                  : `${pieScope === 'ALL' ? 'Semua Periode' : `${NAMA_BULAN[bulan - 1]} ${tahun}`} · Total ${formatRupiah(totalSum)} · Klik/tap irisan untuk memfilter Log Pengeluaran`}
               </p>
             </div>
           </div>
 
-          {hasBudgetOption && (
-            <div className="neu-inset p-1 flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  setPieMode('BIAYA');
-                  setHoverName(null);
-                }}
-                className={`px-2.5 py-1 text-[10px] font-bold rounded-lg cursor-pointer whitespace-nowrap ${
-                  pieMode === 'BIAYA' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
-                }`}
-              >
-                Komposisi Biaya
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPieMode('ANGGARAN');
-                  setHoverName(null);
-                }}
-                className={`px-2.5 py-1 text-[10px] font-bold rounded-lg cursor-pointer whitespace-nowrap ${
-                  pieMode === 'ANGGARAN' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
-                }`}
-              >
-                Distribusi Anggaran
-              </button>
-            </div>
-          )}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {pieMode === 'BIAYA' && onChangePieScope && (
+              <div className="neu-inset p-1 flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onChangePieScope('MONTH')}
+                  className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg cursor-pointer whitespace-nowrap ${
+                    pieScope === 'MONTH' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  {NAMA_BULAN[bulan - 1]}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onChangePieScope('ALL')}
+                  className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg cursor-pointer whitespace-nowrap ${
+                    pieScope === 'ALL' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  Semua
+                </button>
+              </div>
+            )}
+
+            {hasBudgetOption && (
+              <div className="neu-inset p-1 flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPieMode('BIAYA');
+                    setHoverName(null);
+                  }}
+                  className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg cursor-pointer whitespace-nowrap ${
+                    pieMode === 'BIAYA' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  Komposisi Biaya
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPieMode('ANGGARAN');
+                    setHoverName(null);
+                  }}
+                  className={`px-2.5 py-1.5 text-[11px] font-bold rounded-lg cursor-pointer whitespace-nowrap ${
+                    pieMode === 'ANGGARAN' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
+                  }`}
+                >
+                  Distribusi Anggaran
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
+        {/* Filter Aktif Banner + Tombol Putih 3D Reset */}
+        {hasSelectedFilter && activeFilterName && (
+          <div className="neu-inset px-4 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2.5 border border-white/25">
+            <div className="text-xs text-[#E2E8F0]">
+              <span className="text-[#94A3B8]">Filter kategori aktif: </span>
+              <span className="font-extrabold text-white">{activeFilterName}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {onScrollToLog && (
+                <button
+                  type="button"
+                  onClick={onScrollToLog}
+                  className="btn-neu min-h-[34px] px-3 py-1.5 text-xs font-bold cursor-pointer"
+                >
+                  Lihat Log Pengeluaran
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleResetFilter}
+                className="btn-silver-neu-3d min-h-[34px] px-3.5 py-1.5 text-xs font-extrabold cursor-pointer whitespace-nowrap"
+              >
+                Tampilkan Semua Kategori
+              </button>
+            </div>
+          </div>
+        )}
+
         {geomSlices.length === 0 ? (
-          <div className="h-60 neu-inset flex flex-col items-center justify-center text-xs text-[#94A3B8] text-center px-4 gap-1.5">
-            <span className="dark-metallic-number text-lg font-extrabold">0%</span>
+          <div className="h-64 neu-inset rounded-2xl flex flex-col items-center justify-center text-xs text-[#94A3B8] text-center px-4 gap-2">
+            <span className="dark-metallic-number text-2xl font-extrabold">0%</span>
             <span>
-              Belum ada data {pieMode === 'ANGGARAN' ? 'distribusi anggaran proyek' : `pengeluaran pada ${NAMA_BULAN[bulan - 1]} ${tahun}`}.
+              Belum ada data {pieMode === 'ANGGARAN' ? 'distribusi anggaran proyek' : `pengeluaran pada ${pieScope === 'ALL' ? 'semua periode' : `${NAMA_BULAN[bulan - 1]} ${tahun}`}`}.
             </span>
+            {pieMode === 'BIAYA' && pieScope === 'MONTH' && onChangePieScope && (
+              <button
+                type="button"
+                onClick={() => onChangePieScope('ALL')}
+                className="btn-silver-neu-3d mt-1 min-h-[34px] px-3.5 py-1.5 text-xs font-extrabold cursor-pointer"
+              >
+                Tampilkan Semua Periode
+              </button>
+            )}
           </div>
         ) : (
-          <div className="space-y-3">
-            {/* Stage SVG 3D Exploded Pie dengan Leader Lines & Tooltip Hover */}
-            <div className="relative rounded-2xl border border-slate-300/25 bg-[#090A0E] p-2 shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)]">
-              <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto select-none">
+          <div className="space-y-3.5">
+            {/* Stage SVG 3D Exploded Pie Lebar dengan L-Shaped Callout Lines */}
+            <div className="relative w-full overflow-x-auto rounded-2xl border border-slate-300/20 bg-[#090A0D] p-2 sm:p-3 shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)]">
+              <svg
+                viewBox={`0 0 ${svgW} ${svgH}`}
+                className="w-full min-w-[600px] h-auto select-none"
+                role="img"
+                aria-label="3D Exploded Pie Chart Proporsi Pengeluaran per Kategori PT SMSI"
+              >
                 <defs>
                   {geomSlices.map((s, idx) => (
                     <linearGradient
@@ -1304,36 +1431,35 @@ export const ExpensePie3DChart: React.FC<{
                     </linearGradient>
                   ))}
                   <filter id="pieFloorShadow3D" x="-15%" y="-15%" width="130%" height="145%">
-                    <feDropShadow dx="0" dy="9" stdDeviation="6" floodColor="#000000" floodOpacity="0.72" />
+                    <feDropShadow dx="0" dy="10" stdDeviation="6" floodColor="#000000" floodOpacity="0.72" />
                   </filter>
                 </defs>
 
                 {/* Base 3D Floor Shadow */}
                 <ellipse
                   cx={cx}
-                  cy={cy + depth + 12}
-                  rx={rx + 14}
-                  ry={ry + 6}
+                  cy={cy + depth + 14}
+                  rx={rx + 18}
+                  ry={ry + 7}
                   fill="rgba(0, 0, 0, 0.58)"
                 />
 
                 {/* Radial Cut Side Walls for Exploded 3D Depth */}
                 {geomSlices.length > 1 &&
                   geomSlices.map((s) => {
-                    const pop = hoverName === s.name ? 12 : 5.5;
+                    const pop = getSlicePop(s.name);
                     const ox = cx + Math.cos(s.midAngle) * pop;
-                    const oy = cy + Math.sin(s.midAngle) * (pop * 0.65);
+                    const oy = cy + Math.sin(s.midAngle) * (pop * 0.62);
+                    const isDimmed = hasSelectedFilter && activeFilterName !== s.name;
                     return (
-                      <g key={`cut-${s.name}`}>
+                      <g key={`cut-${s.name}`} opacity={isDimmed ? 0.35 : 0.92}>
                         <path
                           d={buildRadialCutWallPath(ox, oy, rx, ry, depth, s.startAngle)}
                           fill={s.palette.side}
-                          opacity="0.88"
                         />
                         <path
                           d={buildRadialCutWallPath(ox, oy, rx, ry, depth, s.endAngle)}
                           fill={s.palette.side}
-                          opacity="0.88"
                         />
                       </g>
                     );
@@ -1341,63 +1467,87 @@ export const ExpensePie3DChart: React.FC<{
 
                 {/* Outer 3D Extruded Side Walls */}
                 <g filter="url(#pieFloorShadow3D)">
-                  {frontWallSegments.map((seg) => (
-                    <path
-                      key={seg.key}
-                      d={buildSideWallPath(
-                        seg.cx,
-                        seg.cy,
-                        rx,
-                        ry,
-                        depth,
-                        seg.a1,
-                        seg.a2
-                      )}
-                      fill={seg.slice.palette.side}
-                      stroke="rgba(255, 255, 255, 0.16)"
-                      strokeWidth="0.9"
-                    />
-                  ))}
+                  {frontWallSegments.map((seg) => {
+                    const isDimmed = hasSelectedFilter && activeFilterName !== seg.slice.name;
+                    return (
+                      <path
+                        key={seg.key}
+                        d={buildSideWallPath(
+                          seg.cx,
+                          seg.cy,
+                          rx,
+                          ry,
+                          depth,
+                          seg.a1,
+                          seg.a2
+                        )}
+                        fill={seg.slice.palette.side}
+                        stroke={
+                          hasSelectedFilter && activeFilterName === seg.slice.name
+                            ? 'rgba(255, 255, 255, 0.55)'
+                            : 'rgba(255, 255, 255, 0.16)'
+                        }
+                        strokeWidth={
+                          hasSelectedFilter && activeFilterName === seg.slice.name ? '1.3' : '0.9'
+                        }
+                        opacity={isDimmed ? 0.4 : 1}
+                        className="cursor-pointer transition-opacity duration-200"
+                        onClick={() => handleSliceToggle(seg.slice.name)}
+                      />
+                    );
+                  })}
                 </g>
 
                 {/* Top Tilted Isometric Exploded Slices + Inner Icons */}
                 {geomSlices.map((s, idx) => {
-                  const pop = geomSlices.length > 1 ? (hoverName === s.name ? 12 : 5.5) : 0;
+                  const pop = getSlicePop(s.name);
                   const ox = cx + Math.cos(s.midAngle) * pop;
-                  const oy = cy + Math.sin(s.midAngle) * (pop * 0.65);
-                  const isActive = hoverName === s.name;
-                  const iconPt = ellipsePt(ox, oy, rx * 0.52, ry * 0.52, s.midAngle);
-                  const showInnerIcon = s.endAngle - s.startAngle >= 0.42;
+                  const oy = cy + Math.sin(s.midAngle) * (pop * 0.62);
+                  const isSelected = pieMode === 'BIAYA' && activeFilterName === s.name;
+                  const isActive = isSelected || hoverName === s.name;
+                  const isDimmed = hasSelectedFilter && !isSelected;
+                  const iconPt = ellipsePt(ox, oy, rx * 0.54, ry * 0.54, s.midAngle);
+                  const showInnerIcon = s.endAngle - s.startAngle >= 0.36;
 
                   return (
                     <g
                       key={s.name}
                       onMouseEnter={() => setHoverName(s.name)}
                       onMouseLeave={() => setHoverName(null)}
-                      onClick={() => setHoverName(isActive ? null : s.name)}
-                      className="cursor-pointer"
+                      onClick={() => handleSliceToggle(s.name)}
+                      opacity={isDimmed ? 0.44 : 1}
+                      className="cursor-pointer transition-opacity duration-200"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Filter kategori ${s.name} ${s.pct.toFixed(1)}%`}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          handleSliceToggle(s.name);
+                        }
+                      }}
                     >
                       <path
                         d={buildTopSlicePath(ox, oy, rx, ry, s.startAngle, s.endAngle)}
                         fill={`url(#pieTop-${pieMode}-${idx})`}
-                        stroke={isActive ? '#FFFFFF' : 'rgba(255, 255, 255, 0.42)'}
-                        strokeWidth={isActive ? '1.6' : '1'}
+                        stroke={isSelected ? '#FFFFFF' : isActive ? '#F8FAFC' : 'rgba(255, 255, 255, 0.42)'}
+                        strokeWidth={isSelected ? '2.4' : isActive ? '1.8' : '1'}
                       />
                       {showInnerIcon && (
                         <g opacity={isActive ? 1 : 0.92}>
                           <circle
                             cx={iconPt.x}
                             cy={iconPt.y}
-                            r="9.5"
-                            fill="rgba(9, 10, 14, 0.55)"
-                            stroke="rgba(255, 255, 255, 0.35)"
-                            strokeWidth="0.8"
+                            r="11"
+                            fill="rgba(9, 10, 14, 0.6)"
+                            stroke="rgba(255, 255, 255, 0.4)"
+                            strokeWidth="0.9"
                           />
                           <CategoryVectorGlyph
                             kind={s.icon}
                             cx={iconPt.x}
                             cy={iconPt.y}
-                            size={11}
+                            size={12.5}
                             color="#FFFFFF"
                           />
                         </g>
@@ -1406,10 +1556,12 @@ export const ExpensePie3DChart: React.FC<{
                   );
                 })}
 
-                {/* Leader Lines + Anchor Dots + Percentage Badges */}
+                {/* Wide L-Shaped Callout Leader Lines + Anchor Dots + Percentage Badges */}
                 {calloutPositions.map((c) => {
-                  const isActive = hoverName === c.slice.name;
-                  const edgeConnectX = c.isRight ? c.badgeX : c.badgeX + 78;
+                  const isSelected = pieMode === 'BIAYA' && activeFilterName === c.slice.name;
+                  const isActive = isSelected || hoverName === c.slice.name;
+                  const isDimmed = hasSelectedFilter && !isSelected;
+                  const edgeConnectX = c.isRight ? c.badgeX : c.badgeX + badgeW;
                   const pctStr =
                     c.slice.pct >= 10 || Number.isInteger(Number(c.slice.pct.toFixed(1)))
                       ? `${c.slice.pct.toFixed(c.slice.pct < 10 ? 1 : 0)}%`
@@ -1420,48 +1572,77 @@ export const ExpensePie3DChart: React.FC<{
                       key={`callout-${c.slice.name}`}
                       onMouseEnter={() => setHoverName(c.slice.name)}
                       onMouseLeave={() => setHoverName(null)}
-                      className="cursor-pointer"
+                      onClick={() => handleSliceToggle(c.slice.name)}
+                      opacity={isDimmed ? 0.5 : 1}
+                      className="cursor-pointer transition-opacity duration-200"
                     >
                       <polyline
                         points={`${c.anchorX.toFixed(1)},${c.anchorY.toFixed(1)} ${c.elbowX.toFixed(1)},${c.badgeY.toFixed(1)} ${edgeConnectX.toFixed(1)},${c.badgeY.toFixed(1)}`}
                         fill="none"
-                        stroke={isActive ? '#FFFFFF' : c.slice.palette.accent}
-                        strokeWidth={isActive ? '1.8' : '1.2'}
-                        opacity={isActive ? 1 : 0.82}
+                        stroke={isSelected ? '#FFFFFF' : isActive ? '#E2E8F0' : c.slice.palette.accent}
+                        strokeWidth={isSelected ? '2.2' : isActive ? '1.8' : '1.3'}
+                        opacity={isActive ? 1 : 0.85}
                       />
                       <circle
                         cx={c.anchorX}
                         cy={c.anchorY}
-                        r="3.2"
+                        r={isSelected ? '4.2' : '3.4'}
                         fill="#FFFFFF"
                         stroke={c.slice.palette.side}
-                        strokeWidth="1.4"
+                        strokeWidth="1.5"
                       />
                       <rect
                         x={c.badgeX}
-                        y={c.badgeY - 12}
-                        width="78"
-                        height="24"
-                        rx="6"
-                        fill={isActive ? '#1E2433' : '#11141C'}
-                        stroke={isActive ? '#FFFFFF' : 'rgba(203, 213, 225, 0.35)'}
-                        strokeWidth={isActive ? '1.3' : '0.9'}
+                        y={c.badgeY - badgeH / 2}
+                        width={badgeW}
+                        height={badgeH}
+                        rx="9"
+                        fill={isSelected ? '#1E293B' : isActive ? '#171C28' : '#11141C'}
+                        stroke={isSelected ? '#FFFFFF' : isActive ? '#CBD5E1' : 'rgba(203, 213, 225, 0.32)'}
+                        strokeWidth={isSelected ? '1.8' : isActive ? '1.3' : '0.9'}
+                      />
+                      <circle
+                        cx={c.badgeX + 16}
+                        cy={c.badgeY}
+                        r="9"
+                        fill="rgba(255, 255, 255, 0.06)"
                       />
                       <CategoryVectorGlyph
                         kind={c.slice.icon}
-                        cx={c.badgeX + 12}
+                        cx={c.badgeX + 16}
                         cy={c.badgeY}
-                        size={11}
+                        size={11.5}
                         color={c.slice.palette.accent}
                       />
                       <text
-                        x={c.badgeX + 71}
+                        x={c.badgeX + 31}
+                        y={c.badgeY - 2}
+                        textAnchor="start"
+                        fontSize="10.5"
+                        fontWeight="700"
+                        fill="#F8FAFC"
+                      >
+                        {truncateLabel(c.slice.name, 19)}
+                      </text>
+                      <text
+                        x={c.badgeX + 31}
+                        y={c.badgeY + 10}
+                        textAnchor="start"
+                        fontSize="9.5"
+                        fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
+                        fontWeight="600"
+                        fill="#94A3B8"
+                      >
+                        {formatCompactRp(c.slice.total)}
+                      </text>
+                      <text
+                        x={c.badgeX + badgeW - 10}
                         y={c.badgeY + 4}
                         textAnchor="end"
-                        fontSize="11"
+                        fontSize="12"
                         fontFamily="'Space Grotesk', 'JetBrains Mono', monospace"
                         fontWeight="800"
-                        fill="#F8FAFC"
+                        fill={isSelected ? '#FFFFFF' : c.slice.palette.accent}
                       >
                         {pctStr}
                       </text>
@@ -1469,42 +1650,54 @@ export const ExpensePie3DChart: React.FC<{
                   );
                 })}
               </svg>
-
-              {/* Floating Hover / Active Tooltip (Nominal Asli Rupiah + Persentase) */}
-              {hoveredSlice && (
-                <div className="mt-1.5 neu-inset px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs border border-slate-300/20">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-sm shrink-0"
-                      style={{ backgroundColor: hoveredSlice.palette.accent }}
-                    />
-                    <span className="font-bold text-[#F8FAFC] truncate">{hoveredSlice.name}</span>
-                  </div>
-                  <div className="flex items-center gap-2.5 font-mono-num shrink-0">
-                    <span className="font-extrabold text-white">
-                      {formatRupiah(hoveredSlice.total)}
-                    </span>
-                    <span className="px-1.5 py-0.5 rounded bg-white/10 text-[11px] font-extrabold text-[#E2E8F0]">
-                      {hoveredSlice.pct.toFixed(1)}%
-                    </span>
-                  </div>
-                </div>
-              )}
             </div>
 
-            {/* Ringkasan Legenda Kategori */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[130px] overflow-y-auto pr-0.5">
+            {/* Active Hover / Selection Telemetry Bar */}
+            {hoveredSlice && (
+              <div className="neu-inset px-4 py-2.5 rounded-2xl flex flex-wrap items-center justify-between gap-2.5 text-xs border border-slate-300/20">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-sm shrink-0"
+                    style={{ backgroundColor: hoveredSlice.palette.accent }}
+                  />
+                  <span className="font-bold text-[#F8FAFC] truncate">{hoveredSlice.name}</span>
+                  {pieMode === 'BIAYA' && (
+                    <span className="text-[11px] text-[#94A3B8] hidden sm:inline">
+                      {activeFilterName === hoveredSlice.name
+                        ? '· Sedang memfilter Log Pengeluaran'
+                        : '· Klik untuk memfilter Log Pengeluaran'}
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2.5 font-mono-num shrink-0">
+                  <span className="font-extrabold text-white">
+                    {formatRupiah(hoveredSlice.total)}
+                  </span>
+                  <span className="px-2 py-0.5 rounded bg-white/10 text-[11px] font-extrabold text-[#E2E8F0]">
+                    {hoveredSlice.pct.toFixed(1)}%
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {/* Touch-Friendly Legend Grid (mudah di-tap di HP RAM 4GB maupun Desktop) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {geomSlices.map((s) => {
-                const isActive = hoverName === s.name;
+                const isSelected = pieMode === 'BIAYA' && activeFilterName === s.name;
+                const isActive = isSelected || hoverName === s.name;
                 return (
-                  <div
+                  <button
                     key={s.name}
+                    type="button"
                     onMouseEnter={() => setHoverName(s.name)}
                     onMouseLeave={() => setHoverName(null)}
-                    className={`px-2.5 py-1.5 rounded-xl flex items-center justify-between gap-2 text-[11px] cursor-pointer transition-colors border ${
-                      isActive
-                        ? 'bg-white/10 border-slate-300/40'
-                        : 'border-slate-500/15 hover:bg-white/[0.04]'
+                    onClick={() => handleSliceToggle(s.name)}
+                    className={`px-3 py-2 rounded-xl flex items-center justify-between gap-2 text-xs cursor-pointer transition-colors border text-left ${
+                      isSelected
+                        ? 'bg-white/15 border-white text-white shadow-[0_0_0_1px_rgba(255,255,255,0.35)]'
+                        : isActive
+                          ? 'bg-white/10 border-slate-300/40'
+                          : 'border-slate-500/20 bg-white/[0.02] hover:bg-white/[0.05]'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -1512,12 +1705,12 @@ export const ExpensePie3DChart: React.FC<{
                         className="w-2.5 h-2.5 rounded-sm shrink-0"
                         style={{ backgroundColor: s.palette.top }}
                       />
-                      <span className="font-semibold text-[#F8FAFC] truncate">{s.name}</span>
+                      <span className="font-bold text-[#F8FAFC] truncate">{s.name}</span>
                     </div>
-                    <span className="font-mono-num font-bold text-[#CBD5E1] shrink-0">
+                    <span className="font-mono-num font-bold text-[#CBD5E1] shrink-0 text-[11px]">
                       {formatCompactRp(s.total)} · {s.pct.toFixed(1)}%
                     </span>
-                  </div>
+                  </button>
                 );
               })}
             </div>
@@ -1717,65 +1910,75 @@ export const ExecutiveBar3DChart: React.FC<{
     return { items: list, maxVal: max, secondaryLabel: 'Terpakai' };
   }, [data, viewMode, totalSaldo, pengeluaranBulan, bulan, tahun, monthPrefix]);
 
-  const svgW = 540;
-  const svgH = 290;
-  const padL = 62;
-  const padR = 24;
-  const padT = 46;
-  const padB = 64;
+  const svgW = 920;
+  const svgH = 315;
+  const padL = 78;
+  const padR = 34;
+  const padT = 50;
+  const padB = 66;
   const plotW = svgW - padL - padR;
   const plotH = svgH - padT - padB;
   const baseY = padT + plotH;
 
-  const isoDx = 12;
-  const isoDy = -8;
+  const isoDx = 15;
+  const isoDy = -10;
 
   const activeItem =
     hoverIdx !== null && items[hoverIdx] ? items[hoverIdx] : items[0] || null;
 
   const valToHeight = (val: number) => {
     if (val <= 0 || maxVal <= 0) return 10; // Minimal 3D plinth saat nilai 0
-    return Math.max(16, Math.min(plotH - 8, (val / maxVal) * (plotH - 8)));
+    return Math.max(18, Math.min(plotH - 8, (val / maxVal) * (plotH - 8)));
   };
 
   return (
-    <div className="neu-inset rounded-2xl flex-1 p-3.5 sm:p-4 flex flex-col justify-between gap-3">
-      {/* Sub-toggle Kategori vs Anggaran Proyek */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setViewMode('KATEGORI');
-              setHoverIdx(null);
-            }}
-            className={`px-2.5 py-1 text-[10px] font-bold rounded-lg cursor-pointer ${
-              viewMode === 'KATEGORI' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
-            }`}
-          >
-            5 Kategori Utama
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setViewMode('PROYEK');
-              setHoverIdx(null);
-            }}
-            className={`px-2.5 py-1 text-[10px] font-bold rounded-lg cursor-pointer ${
-              viewMode === 'PROYEK' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
-            }`}
-          >
-            Anggaran Proyek ({(data.proyek || []).length})
-          </button>
+    <div className="w-full dark-metallic-card !rounded-[32px] p-5 sm:p-6">
+      <div className="relative z-10 flex flex-col justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#16181E] text-[#F8FAFC] border border-slate-300/35 flex items-center justify-center shrink-0 shadow-[0_5px_12px_-3px_rgba(0,0,0,0.6)]">
+              <BarChart3 className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base sm:text-lg font-extrabold text-[#F8FAFC]">
+                Diagram Batang 3D: Perbandingan Anggaran &amp; Realisasi Keuangan
+              </h3>
+              <p className="text-xs text-[#94A3B8]">
+                Kolom isometrik 3D real-time dari Supabase · {viewMode === 'KATEGORI' ? '5 Kategori Utama' : `${items.length} Proyek Aktif`}
+              </p>
+            </div>
+          </div>
+
+          <div className="neu-inset p-1 flex items-center gap-1 self-start lg:self-auto shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('KATEGORI');
+                setHoverIdx(null);
+              }}
+              className={`px-3 py-1.5 text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap ${
+                viewMode === 'KATEGORI' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
+              }`}
+            >
+              5 Kategori Utama
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setViewMode('PROYEK');
+                setHoverIdx(null);
+              }}
+              className={`px-3 py-1.5 text-xs font-bold rounded-xl cursor-pointer whitespace-nowrap ${
+                viewMode === 'PROYEK' ? 'btn-silver-neu-3d' : 'text-[#94A3B8] hover:text-white'
+              }`}
+            >
+              Anggaran Proyek ({(data.proyek || []).length})
+            </button>
+          </div>
         </div>
 
-        <span className="dark-metallic-number text-[11px] font-extrabold">
-          {viewMode === 'KATEGORI' ? 'Proporsi 3D Live' : `${items.length} Proyek`}
-        </span>
-      </div>
-
       {viewMode === 'PROYEK' && items.length === 0 ? (
-        <div className="flex-1 min-h-[220px] flex flex-col items-center justify-center text-center gap-2 px-4">
+        <div className="flex-1 min-h-[240px] neu-inset rounded-2xl flex flex-col items-center justify-center text-center gap-2 px-4">
           <BarChart3 className="w-8 h-8 text-[#94A3B8]" />
           <p className="text-sm font-extrabold text-[#F8FAFC]">
             Belum Ada Proyek Aktif (0%)
@@ -1794,9 +1997,9 @@ export const ExecutiveBar3DChart: React.FC<{
           )}
         </div>
       ) : (
-        <div className="space-y-2.5">
-          <div className="rounded-2xl border border-slate-300/20 bg-[#090A0E] p-2 shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)]">
-            <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full h-auto select-none">
+        <div className="space-y-3">
+          <div className="w-full overflow-x-auto rounded-2xl border border-slate-300/20 bg-[#090A0D] p-2 sm:p-3 shadow-[inset_0_2px_10px_rgba(0,0,0,0.85)]">
+            <svg viewBox={`0 0 ${svgW} ${svgH}`} className="w-full min-w-[580px] h-auto select-none">
               <defs>
                 {items.map((item, idx) => (
                   <linearGradient
@@ -1859,7 +2062,7 @@ export const ExecutiveBar3DChart: React.FC<{
               {items.map((item, idx) => {
                 const slotW = plotW / Math.max(1, items.length);
                 const centerX = padL + idx * slotW + slotW / 2;
-                const barW = viewMode === 'PROYEK' ? Math.min(26, slotW * 0.26) : Math.min(36, slotW * 0.44);
+                const barW = viewMode === 'PROYEK' ? Math.min(38, slotW * 0.25) : Math.min(54, slotW * 0.42);
                 const x = viewMode === 'PROYEK' ? centerX - barW - 2 : centerX - barW / 2 - 4;
                 const h = valToHeight(item.value);
                 const topY = baseY - h;
@@ -2065,6 +2268,7 @@ export const ExecutiveBar3DChart: React.FC<{
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

@@ -4,10 +4,8 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   Award,
-  BarChart3,
   Briefcase,
   Building2,
-  CandlestickChart,
   CheckCircle2,
   ClipboardList,
   Coins,
@@ -20,7 +18,6 @@ import {
   LayoutDashboard,
   MapPin,
   PackagePlus,
-  PieChart as PieChartIcon,
   Printer,
   Receipt,
   Shield,
@@ -41,13 +38,8 @@ import { evaluateFleetHealth } from '../utils/fleetMaintenance';
 import { NAMA_BULAN, formatRupiah, formatTanggal, formatWaktu } from '../utils/format';
 import { calcProjectProgress } from '../utils/projectWorkflow';
 import { AnimatedRupiahCounter } from './AnimatedRupiahCounter';
-import {
-  CandlestickCashChart,
-  CashFlowLine3DChart,
-  ExecutiveBar3DChart,
-  ExpensePie3DChart,
-  type CategorySlice,
-} from './charts/FinancialCharts3D';
+import type { CategorySlice } from './charts/FinancialCharts3D';
+import { FinancialChartsWideStack } from './charts/FinancialChartsWideStack';
 import { CompanyLogo } from './CompanyLogo';
 import { FeatureHeader } from './FeatureHeader';
 import { ManifestTimPanel } from './ManifestTimPanel';
@@ -80,8 +72,6 @@ interface DirectorCompactDashboardProps {
   onNotify?: (msg: string, type?: 'success' | 'error') => void;
 }
 
-type CashChartTab = 'line' | 'candle';
-type RightChartTab = 'anggaran' | 'pie';
 type OpsTab =
   | 'approval'
   | 'rekening'
@@ -111,7 +101,6 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
   onChangeBulan,
   onChangeTahun,
   onNavigate,
-  categoryChartData,
   kinerjaStats,
   totalSaldo,
   pemasukanBulan,
@@ -127,11 +116,8 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
   const isDirtek = user.role === 'direktur_teknik';
   const isDirkeu = user.role === 'direktur_keuangan';
 
-  const [cashChartTab, setCashChartTab] = useState<CashChartTab>('line');
-  const [rightChartTab, setRightChartTab] = useState<RightChartTab>(
-    isDirkeu ? 'pie' : 'anggaran'
-  );
   const [activeOpsTab, setActiveOpsTab] = useState<OpsTab>('approval');
+  const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<string | null>(null);
   const [showAllKinerja, setShowAllKinerja] = useState(false);
 
   // Dengarkan event dari navigasi radial mobile "Approval / Pengajuan"
@@ -1061,35 +1047,34 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
         </section>
       )}
 
-      {/* BARIS 2: VISUALISASI CHART RINGKAS 2 KOLOM */}
+      {/* BARIS 2: VISUALISASI 4 GRAFIK PERSEGI PANJANG PENUH (1 GRAFIK PER BARIS) */}
       <section
         aria-label="Visualisasi Keuangan dan Anggaran Proyek"
-        className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch"
+        className="w-full grid grid-cols-1 gap-5"
       >
-        {/* Kiri: Progres Proyek (khusus Dirtek) atau Pergerakan Saldo Kas (Dirut / Admin / Dirkeu) */}
-        {isDirtek ? (
-          <div className="dark-metallic-card p-4 flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="text-sm font-extrabold text-[#F8FAFC]">
-                  Chart Progres Fisik Proyek
-                </h2>
-                <p className="text-[11px] text-[#94A3B8]">
-                  Rata-rata progres {proyekSummary.avgPct}% dari {proyekSummary.count} proyek aktif
-                </p>
+        {isDirtek && (
+          <div className="w-full dark-metallic-card !rounded-[32px] p-5 sm:p-6 flex flex-col gap-3">
+            <div className="relative z-10 flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h2 className="text-base sm:text-lg font-extrabold text-[#F8FAFC]">
+                    Chart Progres Fisik Proyek
+                  </h2>
+                  <p className="text-xs text-[#94A3B8]">
+                    Rata-rata progres {proyekSummary.avgPct}% dari {proyekSummary.count} proyek aktif
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('proyek')}
+                  className="btn-silver-neu-3d min-h-[34px] px-3.5 py-1.5 text-xs font-extrabold cursor-pointer shrink-0"
+                >
+                  Buka Proyek
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('proyek')}
-                className="btn-silver-neu-3d min-h-[32px] px-3 py-1 text-[11px] font-extrabold cursor-pointer shrink-0"
-              >
-                Buka Proyek
-              </button>
-            </div>
 
-            <div className="flex-1 min-w-0 flex flex-col">
               {budgetBars.items.length === 0 ? (
-                <div className="neu-inset rounded-2xl flex-1 min-h-[260px] p-6 flex flex-col items-center justify-center text-center gap-2">
+                <div className="neu-inset rounded-2xl min-h-[220px] p-6 flex flex-col items-center justify-center text-center gap-2">
                   <Gauge className="w-8 h-8 text-[#94A3B8]" />
                   <p className="text-sm font-extrabold text-[#F8FAFC]">
                     Belum Ada Proyek Aktif (0%)
@@ -1099,12 +1084,12 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
                   </p>
                 </div>
               ) : (
-                <div className="neu-inset rounded-2xl flex-1 min-h-[260px] p-4 flex flex-col justify-between gap-3">
-                  <div className="flex items-center justify-between text-[11px] text-[#94A3B8] font-bold">
+                <div className="neu-inset rounded-2xl p-4 flex flex-col gap-3">
+                  <div className="flex items-center justify-between text-xs text-[#94A3B8] font-bold">
                     <span>Progres Real-Time per Proyek</span>
                     <span className="dark-metallic-number text-xs">{budgetBars.items.length} Proyek</span>
                   </div>
-                  <div className="space-y-3 overflow-y-auto max-h-[250px] pr-1">
+                  <div className="space-y-3 overflow-y-auto max-h-[260px] pr-1">
                     {budgetBars.items.map((row) => (
                       <div key={row.id} className="space-y-1.5">
                         <div className="flex items-center justify-between gap-2 text-xs">
@@ -1128,110 +1113,20 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
               )}
             </div>
           </div>
-        ) : (
-          <div className="dark-metallic-card p-4 flex flex-col gap-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0">
-                <h2 className="text-sm font-extrabold text-[#F8FAFC] truncate">
-                  Pergerakan Saldo Kas
-                </h2>
-                <p className="text-[11px] text-[#94A3B8]">
-                  {NAMA_BULAN[bulan - 1]} {tahun} · Data riil mutasi rekening Supabase
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setCashChartTab('line')}
-                  className={`min-h-[32px] px-2.5 py-1 text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
-                    cashChartTab === 'line' ? 'btn-silver-neu-3d' : 'btn-neu'
-                  }`}
-                >
-                  <Activity className="w-3.5 h-3.5" />
-                  <span>Line</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCashChartTab('candle')}
-                  className={`min-h-[32px] px-2.5 py-1 text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
-                    cashChartTab === 'candle' ? 'btn-silver-neu-3d' : 'btn-neu'
-                  }`}
-                >
-                  <CandlestickChart className="w-3.5 h-3.5" />
-                  <span>Candle</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="flex-1 min-w-0">
-              {cashChartTab === 'line' ? (
-                <CashFlowLine3DChart data={data} bulan={bulan} tahun={tahun} />
-              ) : (
-                <CandlestickCashChart data={data} bulan={bulan} tahun={tahun} />
-              )}
-            </div>
-          </div>
         )}
 
-        {/* Kanan: Diagram Batang Perbandingan Anggaran & Realisasi Proyek + Pie Chart Pengeluaran */}
-        <div className="dark-metallic-card p-4 flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <h2 className="text-sm font-extrabold text-[#F8FAFC] truncate">
-                {rightChartTab === 'anggaran'
-                  ? 'Anggaran & Realisasi Proyek'
-                  : 'Proporsi Pengeluaran'}
-              </h2>
-              <p className="text-[11px] text-[#94A3B8]">
-                {rightChartTab === 'anggaran'
-                  ? `Kontrak ${formatCompactRp(proyekSummary.totalNilai)} · Sisa ${formatCompactRp(proyekSummary.sisa)}`
-                  : `Distribusi beban biaya ${NAMA_BULAN[bulan - 1]} ${tahun}`}
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => setRightChartTab('anggaran')}
-                className={`min-h-[32px] px-2.5 py-1 text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
-                  rightChartTab === 'anggaran' ? 'btn-silver-neu-3d' : 'btn-neu'
-                }`}
-              >
-                <BarChart3 className="w-3.5 h-3.5" />
-                <span>Anggaran</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setRightChartTab('pie')}
-                className={`min-h-[32px] px-2.5 py-1 text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
-                  rightChartTab === 'pie' ? 'btn-silver-neu-3d' : 'btn-neu'
-                }`}
-              >
-                <PieChartIcon className="w-3.5 h-3.5" />
-                <span>Pie Biaya</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="flex-1 min-w-0 flex flex-col">
-            {rightChartTab === 'anggaran' ? (
-              <ExecutiveBar3DChart
-                data={data}
-                bulan={bulan}
-                tahun={tahun}
-                totalSaldo={totalSaldo}
-                pengeluaranBulan={pengeluaranBulan}
-                onNavigateProyek={() => onNavigate('proyek')}
-              />
-            ) : (
-              <ExpensePie3DChart
-                slices={categoryChartData}
-                budgetSlices={budgetDistributionSlices}
-                bulan={bulan}
-                tahun={tahun}
-              />
-            )}
-          </div>
-        </div>
+        <FinancialChartsWideStack
+          data={data}
+          bulan={bulan}
+          tahun={tahun}
+          totalSaldo={totalSaldo}
+          pengeluaranBulan={pengeluaranBulan}
+          budgetDistributionSlices={budgetDistributionSlices}
+          selectedCategory={selectedExpenseCategory}
+          onSelectCategory={setSelectedExpenseCategory}
+          onNavigateProyek={() => onNavigate('proyek')}
+          onNavigatePengeluaran={() => onNavigate('pengeluaran')}
+        />
       </section>
 
       {/* BARIS 3: PANEL TINDAK LANJUT & MONITORING TERPADU DALAM TAB */}

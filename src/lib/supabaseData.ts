@@ -948,6 +948,24 @@ export async function preloadSupabaseProfiles(): Promise<UserProfile[]> {
   }
 }
 
+function withTimeout<T>(promise: PromiseLike<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = globalThis.setTimeout(() => {
+      reject(new Error(`Batas waktu habis (${ms}ms): ${label}`));
+    }, ms);
+    Promise.resolve(promise).then(
+      (value) => {
+        globalThis.clearTimeout(timer);
+        resolve(value);
+      },
+      (err) => {
+        globalThis.clearTimeout(timer);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function resolveCurrentUser(token?: string): Promise<UserProfile> {
   const sb = getSb();
   let lookupId: string | null = null;
@@ -959,8 +977,21 @@ async function resolveCurrentUser(token?: string): Promise<UserProfile> {
     lookupRole = (parts[2] as UserRole) || null;
   }
 
+  // Prioritaskan cache sesi aktif agar navigasi/fetch awal tidak menunggu query profiles ulang
+  if (token && sessionUserCache.has(token)) {
+    return sessionUserCache.get(token)!;
+  }
+
+  if (lookupId && sessionUserCache.has(lookupId)) {
+    return sessionUserCache.get(lookupId)!;
+  }
+
   if (lookupId && isUuid(lookupId)) {
-    const { data } = await sb.from('profiles').select('*').eq('id', lookupId).maybeSingle();
+    const { data } = await withTimeout(
+      sb.from('profiles').select('*').eq('id', lookupId).maybeSingle(),
+      1800,
+      'lookup profil sesi'
+    ).catch(() => ({ data: null }));
     if (data) {
       const mapped = mapProfileRow(data as Record<string, unknown>);
       const effectiveMapped: UserProfile =
@@ -976,24 +1007,20 @@ async function resolveCurrentUser(token?: string): Promise<UserProfile> {
     }
   }
 
-  if (token && sessionUserCache.has(token)) {
-    return sessionUserCache.get(token)!;
-  }
-
-  if (lookupId && sessionUserCache.has(lookupId)) {
-    return sessionUserCache.get(lookupId)!;
-  }
-
-  // Coba ambil user yang sedang aktif dari sesi Supabase Auth
+  // Coba ambil user yang sedang aktif dari sesi Supabase Auth dengan timeout ketat
   if (token && !token.startsWith('supabase-session:') && !token.startsWith('spa-session:')) {
-    const { data: authRes } = await sb.auth.getUser(token).catch(() => ({ data: { user: null } }));
+    const { data: authRes } = await withTimeout(
+      sb.auth.getUser(token),
+      1800,
+      'verifikasi sesi Supabase Auth'
+    ).catch(() => ({ data: { user: null } }));
     const authUser = authRes?.user;
     if (authUser) {
-      const { data: prof } = await sb
-        .from('profiles')
-        .select('*')
-        .eq('id', authUser.id)
-        .maybeSingle();
+      const { data: prof } = await withTimeout(
+        sb.from('profiles').select('*').eq('id', authUser.id).maybeSingle(),
+        1500,
+        'lookup profil pengguna'
+      ).catch(() => ({ data: null }));
       if (prof) {
         const mapped = mapProfileRow(prof as Record<string, unknown>);
         rememberActiveUser(mapped, token);
@@ -1025,12 +1052,11 @@ async function resolveCurrentUser(token?: string): Promise<UserProfile> {
   }
 
   if (lookupRole) {
-    const { data: byRole } = await sb
-      .from('profiles')
-      .select('*')
-      .eq('role', lookupRole)
-      .limit(1)
-      .maybeSingle();
+    const { data: byRole } = await withTimeout(
+      sb.from('profiles').select('*').eq('role', lookupRole).limit(1).maybeSingle(),
+      1800,
+      'lookup profil berdasarkan peran'
+    ).catch(() => ({ data: null }));
     if (byRole) {
       const mapped = mapProfileRow(byRole as Record<string, unknown>);
       rememberActiveUser(mapped, token);
@@ -2016,8 +2042,12 @@ export async function handleSupabaseRequest<T>(
       throw new Error('Peran demo tidak valid.');
     }
     const [profiles, rolePermissions] = await Promise.all([
-      fetchOrderedProfiles(),
-      fetchRolePermissionsFromSupabase(),
+      withTimeout(fetchOrderedProfiles(), 2000, 'daftar profil akun demo'),
+      withTimeout(
+        fetchRolePermissionsFromSupabase(),
+        1800,
+        'hak akses peran'
+      ).catch(() => structuredClone(DEFAULT_ROLE_PERMISSIONS)),
     ]);
     const mappedProfiles = profiles.map(mapProfileRow);
     const hintEmail = DEMO_EMAIL_HINTS[role] || '';
@@ -2061,7 +2091,7 @@ export async function handleSupabaseRequest<T>(
           };
     const token = makeSupabaseToken(enforcedUser);
     rememberActiveUser(enforcedUser, token);
-    await insertAuditLog(
+    void insertAuditLog(
       enforcedUser,
       'LOGIN',
       'Autentikasi',
@@ -2084,8 +2114,12 @@ export async function handleSupabaseRequest<T>(
     }
 
     const [profiles, rolePermissions] = await Promise.all([
-      fetchOrderedProfiles(),
-      fetchRolePermissionsFromSupabase(),
+      withTimeout(fetchOrderedProfiles(), 2000, 'daftar profil login'),
+      withTimeout(
+        fetchRolePermissionsFromSupabase(),
+        1800,
+        'hak akses peran'
+      ).catch(() => structuredClone(DEFAULT_ROLE_PERMISSIONS)),
     ]);
     const mappedProfiles = profiles.map(mapProfileRow);
     const matchedProfile = mappedProfiles.find(
@@ -2111,7 +2145,8 @@ export async function handleSupabaseRequest<T>(
           throw new Error('Akun Anda sedang dinonaktifkan oleh Admin Aplikasi.');
         }
         const token = makeSupabaseToken(matchedProfile);
-        await insertAuditLog(
+        rememberActiveUser(matchedProfile, token);
+        void insertAuditLog(
           matchedProfile,
           'LOGIN',
           'Autentikasi',
@@ -2132,16 +2167,20 @@ export async function handleSupabaseRequest<T>(
 
     // Autentikasi via Supabase Auth jika password_plain tidak tersimpan
     if (authEmail.includes('@')) {
-      const { data: authData, error: authErr } = await sb.auth.signInWithPassword({
-        email: authEmail,
-        password: pass,
-      });
+      const { data: authData, error: authErr } = await withTimeout(
+        sb.auth.signInWithPassword({
+          email: authEmail,
+          password: pass,
+        }),
+        2000,
+        'autentikasi Supabase'
+      );
       if (!authErr && authData.user) {
-        const { data: dbProf } = await sb
-          .from('profiles')
-          .select('*')
-          .eq('id', authData.user.id)
-          .maybeSingle();
+        const { data: dbProf } = await withTimeout(
+          sb.from('profiles').select('*').eq('id', authData.user.id).maybeSingle(),
+          1500,
+          'profil pengguna'
+        ).catch(() => ({ data: null }));
 
         const resolvedProfile: UserProfile = dbProf
           ? mapProfileRow(dbProf as Record<string, unknown>)
@@ -2169,7 +2208,8 @@ export async function handleSupabaseRequest<T>(
         }
 
         const token = makeSupabaseToken(resolvedProfile, authData.session?.access_token);
-        await insertAuditLog(
+        rememberActiveUser(resolvedProfile, token);
+        void insertAuditLog(
           resolvedProfile,
           'LOGIN',
           'Autentikasi',

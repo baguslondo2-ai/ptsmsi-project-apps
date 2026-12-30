@@ -43,12 +43,7 @@ import {
   getDaysUntil,
 } from '../../utils/format';
 import { computeEmployeePerformance } from '../../utils/kinerja';
-import {
-  CandlestickCashChart,
-  CashFlowLine3DChart,
-  ExpensePie3DChart,
-  ModuleComparisonBar3DChart,
-} from '../charts/FinancialCharts3D';
+import { FinancialChartsWideStack } from '../charts/FinancialChartsWideStack';
 import { AdminKantorDashboard } from '../AdminKantorDashboard';
 import { AnimatedRupiahCounter } from '../AnimatedRupiahCounter';
 import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
@@ -685,33 +680,16 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </div>
       </BentoFrameGroup>
 
-      {/* 1. Candlestick 2D Keuangan Perusahaan (Ala MetaTrader / MT4-MT5) dalam TiltCard3D */}
-      <BentoCard hoverLift={false}>
-        <TiltCard3D maxTilt={4} hoverScale={1.005}>
-          <CandlestickCashChart data={data} bulan={bulan} tahun={tahun} />
-        </TiltCard3D>
-      </BentoCard>
-
-      {/* 2. Line Chart 3D & 3. Pie Chart 3D dalam Grid Seimbang dengan TiltCard3D */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-stretch">
-        <BentoCard className="h-full" hoverLift={false}>
-          <TiltCard3D className="h-full" maxTilt={5} hoverScale={1.008}>
-            <CashFlowLine3DChart data={data} bulan={bulan} tahun={tahun} />
-          </TiltCard3D>
-        </BentoCard>
-        <BentoCard className="h-full" hoverLift={false}>
-          <TiltCard3D className="h-full" maxTilt={5} hoverScale={1.008}>
-            <ExpensePie3DChart slices={categoryChartData} bulan={bulan} tahun={tahun} />
-          </TiltCard3D>
-        </BentoCard>
-      </div>
-
-      {/* 4. Diagram / Bar Chart 3D Isometrik (Perbandingan per Modul / Rekening) dengan TiltCard3D */}
-      <BentoCard hoverLift={false}>
-        <TiltCard3D maxTilt={4} hoverScale={1.005}>
-          <ModuleComparisonBar3DChart data={data} />
-        </TiltCard3D>
-      </BentoCard>
+      {/* 4 Grafik Keuangan Persegi Panjang Penuh (1 Grafik per Baris) + Log Pengeluaran Terfilter */}
+      <FinancialChartsWideStack
+        data={data}
+        bulan={bulan}
+        tahun={tahun}
+        totalSaldo={totalSaldo}
+        pengeluaranBulan={pengeluaranBulan}
+        onNavigateProyek={() => onNavigate('proyek')}
+        onNavigatePengeluaran={() => onNavigate('pengeluaran')}
+      />
 
       {/* Antrean Persetujuan & Jejak Audit dalam Metallic Silver Outer Frame */}
       <BentoFrameGroup className="silver-frame-3d">

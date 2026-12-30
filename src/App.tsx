@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   FileText,
   LayoutDashboard,
-  Loader2,
   MapPin,
   Package,
   Receipt,
@@ -21,9 +20,7 @@ import { BentoRevealContext } from './components/BentoMotion';
 import { DriverArmadaGate } from './components/DriverArmadaGate';
 import { LoginPage } from './components/LoginPage';
 import {
-  DASHBOARD_ZOOM_OUT_DURATION_MS,
   PostLoginTransition,
-  SPLIT_CURTAIN_EASING_CSS,
   SPLIT_MIN_PREP_MS,
   type SplitTransitionPhase,
 } from './components/PostLoginTransition';
@@ -129,6 +126,14 @@ export default function App() {
   const [splitPhase, setSplitPhase] = useState<SplitTransitionPhase>('idle');
   const [isDataReady, setIsDataReady] = useState(false);
   const prepStartedAtRef = useRef<number>(0);
+  const isMountedRef = useRef(true);
+  const inFlightFetchRef = useRef<{ token: string; promise: Promise<void> } | null>(null);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
   const [isDesktopViewport, setIsDesktopViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 768 : true
   );
@@ -247,23 +252,44 @@ export default function App() {
   }, [user, allowedNavItems, activeModule]);
 
   const fetchData = useCallback(async (authToken: string) => {
-    lastSyncAtRef.current = Date.now();
-    setLoadingData(true);
-    window.dispatchEvent(new CustomEvent('ptsmsi-sync-state', { detail: { loading: true } }));
-    setDataError(null);
-    try {
-      const dataset = await apiFetch<AppDataset>('/api/data', { token: authToken });
-      setData(dataset);
-      if (dataset.role_permissions) {
-        setRolePermissions(normalizeRolePermissions(dataset.role_permissions));
-      }
-    } catch (err) {
-      setDataError((err as Error).message);
-    } finally {
-      setLoadingData(false);
-      setIsDataReady(true);
-      window.dispatchEvent(new CustomEvent('ptsmsi-sync-state', { detail: { loading: false } }));
+    if (inFlightFetchRef.current && inFlightFetchRef.current.token === authToken) {
+      return inFlightFetchRef.current.promise;
     }
+
+    lastSyncAtRef.current = Date.now();
+    if (isMountedRef.current) {
+      setLoadingData(true);
+      setDataError(null);
+    }
+    window.dispatchEvent(new CustomEvent('ptsmsi-sync-state', { detail: { loading: true } }));
+
+    let promiseRef: Promise<void> | null = null;
+    const promise = (async () => {
+      try {
+        const dataset = await apiFetch<AppDataset>('/api/data', { token: authToken });
+        if (!isMountedRef.current) return;
+        setData(dataset);
+        if (dataset.role_permissions) {
+          setRolePermissions(normalizeRolePermissions(dataset.role_permissions));
+        }
+      } catch (err) {
+        if (!isMountedRef.current) return;
+        setDataError((err as Error).message);
+      } finally {
+        if (promiseRef && inFlightFetchRef.current?.promise === promiseRef) {
+          inFlightFetchRef.current = null;
+        }
+        if (isMountedRef.current) {
+          setLoadingData(false);
+          setIsDataReady(true);
+        }
+        window.dispatchEvent(new CustomEvent('ptsmsi-sync-state', { detail: { loading: false } }));
+      }
+    })();
+
+    promiseRef = promise;
+    inFlightFetchRef.current = { token: authToken, promise };
+    return promise;
   }, []);
 
   const handleAuthenticated = useCallback(
@@ -305,6 +331,7 @@ export default function App() {
       setIsDesktopViewport(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
       setIsDataReady(false);
       prepStartedAtRef.current = performance.now();
+      // Pre-Mount & Data Ready Gate: tahan overlay tertutup sambil render penuh Dashboard di z-10
       setSplitPhase('preparing');
     },
     []
@@ -314,8 +341,8 @@ export default function App() {
     setSplitPhase('idle');
   }, []);
 
-  // Tahan tirai login sampai sinkronisasi data selesai (isDataReady === true),
-  // lalu tunggu 2 frame requestAnimationFrame agar seluruh DOM/layout Dashboard Utama stabil sebelum terbelah.
+  // Tahan posisi tertutup minimal 300ms dan hingga data siap (isDataReady === true),
+  // lalu tunggu 2 frame requestAnimationFrame agar seluruh kartu/grafik Dashboard Utama ter-paint utuh sebelum terbelah.
   useEffect(() => {
     if (splitPhase !== 'preparing' || !isDataReady) return;
 
@@ -339,11 +366,12 @@ export default function App() {
     };
   }, [splitPhase, isDataReady]);
 
+  const activeUserId = user?.id || null;
   useEffect(() => {
-    if (token && user) {
+    if (token && activeUserId) {
       fetchData(token);
     }
-  }, [token, user, fetchData]);
+  }, [token, activeUserId, fetchData]);
 
   // Global Real-Time Sync aktif melalui GlobalSupabaseSyncProvider di bawah
 
@@ -434,6 +462,7 @@ export default function App() {
   }, [data]);
 
   const handleLogout = () => {
+    inFlightFetchRef.current = null;
     setSplitPhase('idle');
     setIsDataReady(false);
     setToken(null);
@@ -485,34 +514,13 @@ export default function App() {
 
   const pendingUserCount = isFullAccessRole(user.role) ? data?.pending_user_count ?? 0 : 0;
 
-  const dashboardScaleStyle: React.CSSProperties =
-    splitPhase === 'preparing'
-      ? {
-          opacity: 1,
-          visibility: 'visible',
-          transform: 'scale(1.02) translateZ(0)',
-          transformOrigin: 'center center',
-          transition: 'none',
-          willChange: 'transform',
-          pointerEvents: 'none',
-        }
-      : splitPhase === 'splitting'
-        ? {
-            opacity: 1,
-            visibility: 'visible',
-            transform: 'scale(1) translateZ(0)',
-            transformOrigin: 'center center',
-            transition: `transform ${DASHBOARD_ZOOM_OUT_DURATION_MS}ms ${SPLIT_CURTAIN_EASING_CSS}`,
-            willChange: 'transform',
-            pointerEvents: 'none',
-          }
-        : {
-            opacity: 1,
-            visibility: 'visible',
-            transform: 'none',
-            willChange: 'auto',
-            pointerEvents: 'auto',
-          };
+  const dashboardScaleStyle: React.CSSProperties = {
+    opacity: 1,
+    visibility: 'visible',
+    transform: 'none',
+    willChange: 'auto',
+    pointerEvents: splitPhase === 'idle' ? 'auto' : 'none',
+  };
 
   return (
     <GlobalSupabaseSyncProvider
@@ -616,10 +624,40 @@ export default function App() {
           )}
 
           {!data && loadingData ? (
-            <div className="silver-frame-3d">
-              <div className="neu-surface p-16 flex flex-col items-center justify-center gap-3 text-[#94A3B8]">
-                <Loader2 className="w-7 h-7 animate-spin text-[#F8FAFC]" />
-                <p className="text-sm font-semibold text-[#F8FAFC]">Memuat data operasional PT SMSI...</p>
+            <div className="space-y-5 animate-pulse" aria-label="Menyiapkan dashboard PT SMSI">
+              <div className="dark-metallic-card p-5 rounded-3xl flex items-center justify-between gap-4">
+                <div className="space-y-2.5 flex-1">
+                  <div className="h-5 w-48 max-w-full rounded-lg bg-white/10" />
+                  <div className="h-3 w-72 max-w-full rounded-md bg-white/5" />
+                </div>
+                <div className="h-10 w-28 rounded-xl bg-white/10 shrink-0" />
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                {Array.from({ length: 8 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="dark-metallic-card p-4 sm:p-5 rounded-2xl space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="h-3 w-20 rounded bg-white/10" />
+                      <div className="h-7 w-7 rounded-lg bg-white/5" />
+                    </div>
+                    <div className="h-7 w-28 max-w-full rounded-lg bg-white/10" />
+                    <div className="h-2.5 w-16 rounded bg-white/5" />
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div className="dark-metallic-card p-5 rounded-3xl space-y-4">
+                  <div className="h-4 w-44 rounded bg-white/10" />
+                  <div className="h-56 w-full rounded-2xl bg-white/5" />
+                </div>
+                <div className="dark-metallic-card p-5 rounded-3xl space-y-4">
+                  <div className="h-4 w-40 rounded bg-white/10" />
+                  <div className="h-56 w-full rounded-2xl bg-white/5" />
+                </div>
               </div>
             </div>
           ) : data ? (
