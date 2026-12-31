@@ -242,7 +242,7 @@ export const InnovaCadSvg: React.FC<InnovaCadSvgProps> = ({
           fontFamily="Space Grotesk, ui-monospace, monospace"
           letterSpacing="0.6"
         >
-          {kodeUnit} · MPV RWD · {platNomor} · SKALA 1:50
+          {kodeUnit} · TOYOTA KIJANG INNOVA · {platNomor} · SKALA 1:50
         </text>
       </g>
 

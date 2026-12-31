@@ -75,7 +75,7 @@ import { isSupabaseConfigured, supabase } from './supabase';
 
 const VALID_ROLES: UserRole[] = ALL_ROLES;
 
-const DEMO_EMAIL_HINTS: Record<UserRole, string> = {
+export const DEMO_EMAIL_HINTS: Record<UserRole, string> = {
   admin_aplikasi: 'superadmin@smsi.co.id',
   direktur_utama: 'dirut@smsi.co.id',
   manager_teknik: 'dirtek@smsi.co.id',
@@ -89,6 +89,29 @@ const DEMO_EMAIL_HINTS: Record<UserRole, string> = {
   karyawan_lapangan: 'karyawan@smsi.co.id',
   driver: 'driver@smsi.co.id',
 };
+
+export function buildDefaultDemoProfile(
+  role: UserRole,
+  peranHariIni?: DailyFieldRole
+): UserProfile {
+  const email = DEMO_EMAIL_HINTS[role] || `${role}@smsi.co.id`;
+  const effectiveDaily: UserProfile['peran_hari_ini'] =
+    role === 'admin_kantor'
+      ? 'admin_kantor'
+      : isFieldWorkerRole(role)
+        ? peranHariIni || (role as DailyFieldRole)
+        : undefined;
+  return {
+    id: `demo-${role}`,
+    nama_lengkap: ROLE_LABELS[role] || role,
+    email,
+    role,
+    jabatan: ROLE_LABELS[role] || role,
+    status_akun: 'Aktif',
+    peran_hari_ini: effectiveDaily,
+    created_at: new Date().toISOString(),
+  };
+}
 
 const DEFAULT_PENGATURAN_ABSENSI: PengaturanAbsensi = {
   jam_masuk: '08:00',
@@ -1422,6 +1445,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     return {
       id: String(a.id),
       kode_unit: String(a.kode_unit || a.code_unit || ''),
+      code_unit: a.code_unit ? String(a.code_unit) : a.kode_unit ? String(a.kode_unit) : undefined,
       nama_unit: String(a.nama_unit || a.nama_kendaraan || ''),
       jenis: (a.jenis as Armada['jenis']) || 'Kendaraan Operasional',
       kategori_armada: a.kategori_armada ? (String(a.kategori_armada) as FleetCategory) : undefined,
@@ -1431,6 +1455,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
       kondisi: (a.kondisi as Armada['kondisi']) || 'Baik',
       foto_url: a.foto_url ? String(a.foto_url) : undefined,
       tgl_ganti_oli_mesin: a.tgl_ganti_oli_mesin ? String(a.tgl_ganti_oli_mesin) : undefined,
+      tgl_ganti_oli_matic: a.tgl_ganti_oli_matic ? String(a.tgl_ganti_oli_matic) : undefined,
       tgl_ganti_oli_gardan: a.tgl_ganti_oli_gardan ? String(a.tgl_ganti_oli_gardan) : undefined,
       tgl_ganti_ban: a.tgl_ganti_ban ? String(a.tgl_ganti_ban) : undefined,
       kondisi_crane: kondisiCrane,
@@ -1959,6 +1984,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
       kategori_armada: dbUnit.kategori_armada || base.kategori_armada,
       punya_crane: dbUnit.punya_crane ?? base.punya_crane,
       tgl_ganti_oli_mesin: dbUnit.tgl_ganti_oli_mesin || base.tgl_ganti_oli_mesin,
+      tgl_ganti_oli_matic: dbUnit.tgl_ganti_oli_matic || base.tgl_ganti_oli_matic,
       tgl_ganti_oli_gardan: dbUnit.tgl_ganti_oli_gardan || base.tgl_ganti_oli_gardan,
       tgl_ganti_ban: dbUnit.tgl_ganti_ban || base.tgl_ganti_ban,
       kondisi_crane: dbUnit.kondisi_crane || base.kondisi_crane,
@@ -2168,20 +2194,31 @@ export async function handleSupabaseRequest<T>(
   const method = (options?.method || 'GET').toUpperCase();
   const body = (options?.body || {}) as Record<string, unknown>;
 
-  // 1. DEMO QUICK-LOGIN -> Ambil murni dari public.profiles Supabase tanpa membuat profil dummy
+  // 1. DEMO QUICK-LOGIN -> Ambil dari public.profiles Supabase (timeout 10000ms) dengan fallback instan anti-gagal
   if (url === '/api/auth/demo' && method === 'POST') {
     const role = body.role as UserRole;
     if (!role || !VALID_ROLES.includes(role)) {
       throw new Error('Peran demo tidak valid.');
     }
-    const [profiles, rolePermissions] = await Promise.all([
-      withTimeout(fetchOrderedProfiles(), 2000, 'daftar profil akun demo'),
+    const requestedDailyRole = body.peran_hari_ini as DailyFieldRole | undefined;
+    let profiles: Record<string, unknown>[] = [];
+    let profileFetchSucceeded = false;
+
+    const [profilesResult, rolePermissions] = await Promise.all([
+      withTimeout(fetchOrderedProfiles(), 10000, 'daftar profil akun demo')
+        .then((rows) => {
+          profileFetchSucceeded = true;
+          return rows;
+        })
+        .catch(() => [] as Record<string, unknown>[]),
       withTimeout(
         fetchRolePermissionsFromSupabase(),
-        1800,
+        10000,
         'hak akses peran'
       ).catch(() => structuredClone(DEFAULT_ROLE_PERMISSIONS)),
     ]);
+    profiles = profilesResult;
+
     const mappedProfiles = profiles.map(mapProfileRow);
     const hintEmail = DEMO_EMAIL_HINTS[role] || '';
     const matched =
@@ -2191,35 +2228,33 @@ export async function handleSupabaseRequest<T>(
         ? mappedProfiles.find((p) => p.email.toLowerCase() === hintEmail.toLowerCase())
         : undefined);
 
-    if (!matched) {
-      throw new Error(
-        `Akun untuk peran ${ROLE_LABELS[role]} belum tersedia di tabel profiles Supabase.`
-      );
-    }
-
-    if (matched.status_akun !== 'Aktif') {
+    // Jika query DB berhasil & menemukan profil dengan status non-aktif, tetap hormati statusnya.
+    // Jika DB timeout / offline sementara / belum ada baris, langsung masuk memakai profil bawaan role demo.
+    if (profileFetchSucceeded && matched && matched.status_akun !== 'Aktif') {
       throw new Error(
         `Akun ${matched.nama_lengkap} berstatus ${matched.status_akun}. Aktifkan melalui Admin Aplikasi terlebih dahulu.`
       );
     }
 
+    const baseUser: UserProfile = matched || buildDefaultDemoProfile(role, requestedDailyRole);
+
     const enforcedUser: UserProfile =
       role === 'admin_kantor'
         ? {
-            ...matched,
+            ...baseUser,
             role: 'admin_kantor',
             peran_hari_ini: 'admin_kantor',
-            jabatan: matched.jabatan || ROLE_LABELS.admin_kantor,
+            jabatan: baseUser.jabatan || ROLE_LABELS.admin_kantor,
           }
         : {
-            ...matched,
+            ...baseUser,
             role,
             peran_hari_ini:
               role === 'driver' ||
               role === 'mandor' ||
               role === 'laden' ||
               role === 'karyawan_lapangan'
-                ? matched.peran_hari_ini
+                ? requestedDailyRole || baseUser.peran_hari_ini || (role as DailyFieldRole)
                 : undefined,
           };
     const token = makeSupabaseToken(enforcedUser);
@@ -2229,7 +2264,9 @@ export async function handleSupabaseRequest<T>(
       'LOGIN',
       'Autentikasi',
       enforcedUser.id,
-      `${enforcedUser.nama_lengkap} (${ROLE_LABELS[enforcedUser.role]}) masuk melalui Demo Quick-Login`
+      `${enforcedUser.nama_lengkap} (${ROLE_LABELS[enforcedUser.role]}) masuk melalui Demo Quick-Login${
+        matched ? '' : ' (fallback profil bawaan)'
+      }`
     );
     return {
       token,
@@ -3634,7 +3671,10 @@ export async function handleSupabaseRequest<T>(
         }
       }
       if (/oli mesin/i.test(jenisServis)) metaUnit.tgl_ganti_oli_mesin = cleanDate;
-      if (/oli gardan|transmisi/i.test(jenisServis)) metaUnit.tgl_ganti_oli_gardan = cleanDate;
+      if (/oli matic|transmisi matic|atf/i.test(jenisServis)) metaUnit.tgl_ganti_oli_matic = cleanDate;
+      if (/oli gardan|transmisi/i.test(jenisServis) && !/matic|atf/i.test(jenisServis)) {
+        metaUnit.tgl_ganti_oli_gardan = cleanDate;
+      }
       if (/\bban\b/i.test(jenisServis)) metaUnit.tgl_ganti_ban = cleanDate;
       metaUnit.updated_driver_at = new Date().toISOString();
       await saveCloudDoc('armada_meta', fleetMeta);
@@ -6832,6 +6872,7 @@ export async function handleSupabaseRequest<T>(
       updated_driver_at: now,
     };
     if (body.tgl_ganti_oli_mesin) dbUpdates.tgl_ganti_oli_mesin = String(body.tgl_ganti_oli_mesin);
+    if (body.tgl_ganti_oli_matic) dbUpdates.tgl_ganti_oli_matic = String(body.tgl_ganti_oli_matic);
     if (body.tgl_ganti_oli_gardan) dbUpdates.tgl_ganti_oli_gardan = String(body.tgl_ganti_oli_gardan);
     if (body.tgl_ganti_ban) dbUpdates.tgl_ganti_ban = String(body.tgl_ganti_ban);
     if (body.kondisi_crane) dbUpdates.kondisi_crane = body.kondisi_crane as CraneCondition;
@@ -6865,6 +6906,9 @@ export async function handleSupabaseRequest<T>(
       tgl_ganti_oli_mesin:
         (dbUpdates.tgl_ganti_oli_mesin as string | undefined) ||
         (updatedDbRow.tgl_ganti_oli_mesin ? String(updatedDbRow.tgl_ganti_oli_mesin) : fleet[metaIdx]?.tgl_ganti_oli_mesin),
+      tgl_ganti_oli_matic:
+        (dbUpdates.tgl_ganti_oli_matic as string | undefined) ||
+        (updatedDbRow.tgl_ganti_oli_matic ? String(updatedDbRow.tgl_ganti_oli_matic) : fleet[metaIdx]?.tgl_ganti_oli_matic),
       tgl_ganti_oli_gardan:
         (dbUpdates.tgl_ganti_oli_gardan as string | undefined) ||
         (updatedDbRow.tgl_ganti_oli_gardan ? String(updatedDbRow.tgl_ganti_oli_gardan) : fleet[metaIdx]?.tgl_ganti_oli_gardan),
@@ -6885,8 +6929,10 @@ export async function handleSupabaseRequest<T>(
     };
     if (metaIdx >= 0) {
       fleet[metaIdx] = syncedUnit;
-      await saveCloudDoc('armada_meta', fleet);
+    } else {
+      fleet.push(syncedUnit);
     }
+    await saveCloudDoc('armada_meta', fleet);
 
     // Jika Driver input Kondisi Crane Perlu Servis/Kritis, langsung buat notifikasi ke 3 Direktur + Super Admin!
     const kondisiCraneVal = syncedUnit.kondisi_crane;

@@ -34,10 +34,11 @@ import { useTheme } from '../context/ThemeContext';
 import { apiFetch } from '../lib/api';
 import { getLocalRbac } from '../lib/localUsersDb';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { preloadSupabaseProfiles } from '../lib/supabaseData';
+import { buildDefaultDemoProfile, preloadSupabaseProfiles } from '../lib/supabaseData';
 import {
   DAILY_FIELD_ROLES,
   DAILY_FIELD_ROLE_LABELS,
+  DEFAULT_ROLE_PERMISSIONS,
   ROLE_DESCRIPTIONS,
   ROLE_LABELS,
   isFieldWorkerRole,
@@ -392,7 +393,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         role_permissions?: Record<UserRole, ModuleId[]>;
       }>('/api/auth/demo', {
         method: 'POST',
-        body: { role },
+        body: { role, peran_hari_ini: overrideDailyRole },
       });
       const shouldSelfAssign = Boolean(overrideDailyRole && isFieldWorkerRole(res.user.role));
       const finalUser: UserProfile =
@@ -423,8 +424,23 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         void applySelfAssignedRole(res.token, res.user, overrideDailyRole);
       }
       onAuthenticated?.(res.token, finalUser, res.role_permissions);
-    } catch (err) {
-      setError((err as Error).message);
+    } catch {
+      // Fallback langsung masuk (anti-gagal): jangan blokir user saat Supabase lambat/offline sementara
+      const fallbackBase = buildDefaultDemoProfile(role, overrideDailyRole);
+      const fallbackUser: UserProfile =
+        role === 'admin_kantor'
+          ? { ...fallbackBase, role: 'admin_kantor', peran_hari_ini: 'admin_kantor' }
+          : role === 'admin_aplikasi' || role === 'manager_teknik' || !isFieldWorkerRole(role)
+            ? { ...fallbackBase, role, peran_hari_ini: undefined }
+            : overrideDailyRole
+              ? { ...fallbackBase, peran_hari_ini: overrideDailyRole }
+              : fallbackBase;
+      const fallbackToken = `supabase-session:${fallbackUser.id}:${fallbackUser.role}`;
+      onAuthenticated?.(
+        fallbackToken,
+        fallbackUser,
+        structuredClone(DEFAULT_ROLE_PERMISSIONS)
+      );
     } finally {
       setDemoLoadingRole(null);
     }

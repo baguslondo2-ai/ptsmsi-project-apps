@@ -534,6 +534,7 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
   const handleQuickFleetUpdate = async (
     overrides: Partial<{
       tgl_ganti_oli_mesin: string;
+      tgl_ganti_oli_matic: string;
       tgl_ganti_oli_gardan: string;
       tgl_ganti_ban: string;
       kondisi_crane: CraneCondition;
@@ -548,6 +549,12 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
         body: {
           tgl_ganti_oli_mesin:
             overrides.tgl_ganti_oli_mesin || active.oliMesin.lastReplacedDate,
+          ...(overrides.tgl_ganti_oli_matic || active.isInnovaMaticFormat
+            ? {
+                tgl_ganti_oli_matic:
+                  overrides.tgl_ganti_oli_matic || active.oliMatic.lastReplacedDate,
+              }
+            : {}),
           tgl_ganti_oli_gardan:
             overrides.tgl_ganti_oli_gardan || active.oliGardan.lastReplacedDate,
           tgl_ganti_ban: overrides.tgl_ganti_ban || active.ban.lastReplacedDate,

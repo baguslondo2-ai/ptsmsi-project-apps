@@ -1,9 +1,37 @@
 import type { Armada, CraneCondition, FleetCategory, NotifikasiSistem } from '../types';
 
 export const OLI_MESIN_INTERVAL_DAYS = 90; // 3 bulan
+export const OLI_MATIC_INTERVAL_DAYS = 180; // 6 bulan (Innova G / Innova B)
 export const OLI_GARDAN_INTERVAL_DAYS = 180; // 6 bulan
 export const BAN_INTERVAL_DAYS = 365; // 12 bulan
 export const ALERT_THRESHOLD_DAYS = 7; // H-7
+
+export function getArmadaUnitCode(unit: Pick<Armada, 'kode_unit' | 'code_unit'>): string {
+  return String(unit.kode_unit || unit.code_unit || '').trim();
+}
+
+function normalizeUnitToken(raw: string): string {
+  return raw.trim().toUpperCase().replace(/[\s_-]+/g, ' ');
+}
+
+export function isCraneUnitByCode(unit: Pick<Armada, 'kode_unit' | 'code_unit' | 'nama_unit' | 'punya_crane' | 'kategori_armada'>): boolean {
+  const code = normalizeUnitToken(getArmadaUnitCode(unit));
+  const nama = String(unit.nama_unit || '');
+  if (unit.punya_crane) return true;
+  if (/^(KB|KST|HST|NY)(\b|\s|\d)/.test(code)) return true;
+  if (/^TRK(\b|\s|\d)/.test(code)) return true;
+  if (unit.kategori_armada === 'Truk') return true;
+  return /crane|aerial|bucket\s*lift|canter\s*fe71/i.test(nama);
+}
+
+export function isInnovaMaticUnit(unit: Pick<Armada, 'kode_unit' | 'code_unit' | 'nama_unit' | 'kategori_armada'>): boolean {
+  const code = normalizeUnitToken(getArmadaUnitCode(unit));
+  const nama = String(unit.nama_unit || '');
+  if (/^INNOVA\s*[GB](\b|\d)/.test(code)) return true;
+  if (/^INV\s*[GB]?(\b|\d)/.test(code)) return true;
+  if (unit.kategori_armada === 'Innova B' || unit.kategori_armada === 'Innova G') return true;
+  return /innova|venturer/i.test(nama);
+}
 
 export interface ComponentCountdown {
   label: string;
@@ -20,8 +48,10 @@ export interface ComponentCountdown {
 export interface FleetUnitHealth {
   unit: Armada;
   oliMesin: ComponentCountdown;
+  oliMatic: ComponentCountdown;
   oliGardan: ComponentCountdown;
   ban: ComponentCountdown;
+  isInnovaMaticFormat: boolean;
   hasCrane: boolean;
   craneCondition: CraneCondition;
   hasH7Alert: boolean;
@@ -307,6 +337,11 @@ export function evaluateFleetHealth(units: Armada[]): FleetUnitHealth[] {
       unit.tgl_ganti_oli_mesin,
       OLI_MESIN_INTERVAL_DAYS
     );
+    const oliMatic = calculateComponentCountdown(
+      'Oli Matic',
+      unit.tgl_ganti_oli_matic || unit.tgl_ganti_oli_gardan,
+      OLI_MATIC_INTERVAL_DAYS
+    );
     const oliGardan = calculateComponentCountdown(
       'Oli Gardan',
       unit.tgl_ganti_oli_gardan,
@@ -314,9 +349,8 @@ export function evaluateFleetHealth(units: Armada[]): FleetUnitHealth[] {
     );
     const ban = calculateComponentCountdown('Ban', unit.tgl_ganti_ban, BAN_INTERVAL_DAYS);
 
-    const hasCrane = Boolean(
-      unit.punya_crane || unit.nama_unit.toLowerCase().includes('crane')
-    );
+    const isInnovaMaticFormat = isInnovaMaticUnit(unit);
+    const hasCrane = isCraneUnitByCode(unit);
     const craneCondition: CraneCondition = unit.kondisi_crane || 'Normal';
     const hasCraneAlert = hasCrane && (craneCondition === 'Perlu Servis' || craneCondition === 'Kritis');
 
@@ -326,6 +360,13 @@ export function evaluateFleetHealth(units: Armada[]): FleetUnitHealth[] {
         oliMesin.daysRemaining < 0
           ? `Oli Mesin terlambat ${Math.abs(oliMesin.daysRemaining)} hari`
           : `Oli Mesin H-${oliMesin.daysRemaining} (${oliMesin.dueDateFormatted})`
+      );
+    }
+    if (isInnovaMaticFormat && oliMatic.daysRemaining <= ALERT_THRESHOLD_DAYS) {
+      urgentReasons.push(
+        oliMatic.daysRemaining < 0
+          ? `Oli Transmisi Matic terlambat ${Math.abs(oliMatic.daysRemaining)} hari`
+          : `Oli Transmisi Matic H-${oliMatic.daysRemaining} (${oliMatic.dueDateFormatted})`
       );
     }
     if (oliGardan.daysRemaining <= ALERT_THRESHOLD_DAYS) {
@@ -349,12 +390,15 @@ export function evaluateFleetHealth(units: Armada[]): FleetUnitHealth[] {
     return {
       unit,
       oliMesin,
+      oliMatic,
       oliGardan,
       ban,
+      isInnovaMaticFormat,
       hasCrane,
       craneCondition,
       hasH7Alert:
         oliMesin.daysRemaining <= ALERT_THRESHOLD_DAYS ||
+        (isInnovaMaticFormat && oliMatic.daysRemaining <= ALERT_THRESHOLD_DAYS) ||
         oliGardan.daysRemaining <= ALERT_THRESHOLD_DAYS ||
         ban.daysRemaining <= ALERT_THRESHOLD_DAYS,
       hasCraneAlert,
