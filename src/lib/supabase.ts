@@ -45,6 +45,56 @@ const globalForSupabase = globalThis as unknown as {
   __ptSmsiSupabaseSingleton?: SupabaseClient;
 };
 
+function createSafeAuthStorage() {
+  const memoryStore = new Map<string, string>();
+  const canUseLocalStorage = () => {
+    try {
+      if (typeof window === 'undefined' || !window.localStorage) return false;
+      const testKey = '__pt_smsi_ls_test__';
+      window.localStorage.setItem(testKey, '1');
+      window.localStorage.removeItem(testKey);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const hasLs = canUseLocalStorage();
+
+  return {
+    getItem: (key: string): string | null => {
+      if (hasLs) {
+        try {
+          return window.localStorage.getItem(key);
+        } catch {
+          // Fallback ke memoryStore jika diblokir iframe sandbox
+        }
+      }
+      return memoryStore.get(key) ?? null;
+    },
+    setItem: (key: string, value: string): void => {
+      memoryStore.set(key, value);
+      if (hasLs) {
+        try {
+          window.localStorage.setItem(key, value);
+        } catch {
+          // Tetap tersimpan di memoryStore
+        }
+      }
+    },
+    removeItem: (key: string): void => {
+      memoryStore.delete(key);
+      if (hasLs) {
+        try {
+          window.localStorage.removeItem(key);
+        } catch {
+          // Abaikan SecurityError
+        }
+      }
+    },
+  };
+}
+
 function getOrCreateSupabaseSingleton(): SupabaseClient | null {
   if (globalForSupabase.__ptSmsiSupabaseSingleton) {
     return globalForSupabase.__ptSmsiSupabaseSingleton;
@@ -55,7 +105,10 @@ function getOrCreateSupabaseSingleton(): SupabaseClient | null {
   try {
     const client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: {
-        persistSession: true,
+        persistSession: false,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storage: createSafeAuthStorage(),
         storageKey: 'pt-smsi-auth-singleton',
       },
       global: {
@@ -75,7 +128,8 @@ function getOrCreateSupabaseSingleton(): SupabaseClient | null {
     });
     globalForSupabase.__ptSmsiSupabaseSingleton = client;
     return client;
-  } catch {
+  } catch (err) {
+    console.warn('[PT SMSI] Gagal menginisialisasi Supabase client:', (err as Error)?.message || err);
     return null;
   }
 }

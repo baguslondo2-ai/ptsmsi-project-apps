@@ -19,7 +19,8 @@ export function computeEmployeePerformance(
   absensiList: AbsensiRecord[],
   kinerjaMap: Map<string, KinerjaKaryawan>
 ): EmployeePerformanceSummary {
-  const empAttendance = absensiList.filter((a) => a.karyawan_id === karyawan.id && a.jam_masuk);
+  const safeAbsensi = Array.isArray(absensiList) ? absensiList : [];
+  const empAttendance = safeAbsensi.filter((a) => a.karyawan_id === karyawan.id && a.jam_masuk);
   const totalHadir = empAttendance.length;
   const tepatWaktuCount = empAttendance.filter(
     (a) => a.status_masuk === 'Tepat Waktu' || (!a.status_masuk && a.status === 'Hadir')
@@ -31,7 +32,7 @@ export function computeEmployeePerformance(
   const kedisiplinan =
     totalHadir > 0 ? Math.round((tepatWaktuCount / totalHadir) * 1000) / 10 : 85;
 
-  const manual = kinerjaMap.get(karyawan.id);
+  const manual = kinerjaMap?.get(karyawan.id);
   const produktivitas = manual ? manual.skor_produktivitas : 85;
   const k3Nota = manual ? manual.skor_k3_nota : 85;
 

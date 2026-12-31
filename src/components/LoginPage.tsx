@@ -56,6 +56,12 @@ interface LoginPageProps {
     user: UserProfile,
     rolePermissions?: Record<UserRole, ModuleId[]>
   ) => void;
+  onProfileSynced?: (
+    expectedToken: string,
+    syncedToken: string,
+    syncedUser: UserProfile,
+    rolePermissions?: Record<UserRole, ModuleId[]>
+  ) => void;
   heroRevealReady?: boolean;
   isTransitionClone?: boolean;
   isPreparingDashboard?: boolean;
@@ -173,6 +179,7 @@ type ActiveModal = null | 'login' | 'register' | 'demo';
 
 export const LoginPage: React.FC<LoginPageProps> = ({
   onAuthenticated,
+  onProfileSynced,
   heroRevealReady = true,
   isTransitionClone = false,
   isPreparingDashboard = false,
@@ -377,7 +384,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     }
   };
 
-  const handleDemoLogin = async (role: UserRole, overrideDailyRole?: DailyFieldRole) => {
+  const handleDemoLogin = (role: UserRole, overrideDailyRole?: DailyFieldRole) => {
     if (isFieldWorkerRole(role) && !overrideDailyRole) {
       setPendingDemoFieldRole(role);
       setSelectedDailyRole(role);
@@ -385,65 +392,55 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       return;
     }
     setError(null);
-    setDemoLoadingRole(role);
-    try {
-      const res = await apiFetch<{
-        token: string;
-        user: UserProfile;
-        role_permissions?: Record<UserRole, ModuleId[]>;
-      }>('/api/auth/demo', {
-        method: 'POST',
-        body: { role, peran_hari_ini: overrideDailyRole },
+    setDemoLoadingRole(null);
+
+    const instantBase = buildDefaultDemoProfile(role, overrideDailyRole);
+    const instantUser: UserProfile =
+      role === 'admin_kantor'
+        ? { ...instantBase, role: 'admin_kantor', peran_hari_ini: 'admin_kantor' }
+        : role === 'admin_aplikasi' || role === 'manager_teknik' || !isFieldWorkerRole(role)
+          ? { ...instantBase, role, peran_hari_ini: undefined }
+          : overrideDailyRole
+            ? { ...instantBase, peran_hari_ini: overrideDailyRole }
+            : instantBase;
+    const instantToken = `supabase-session:demo-${role}:${Date.now()}`;
+
+    onAuthenticated?.(
+      instantToken,
+      instantUser,
+      structuredClone(DEFAULT_ROLE_PERMISSIONS)
+    );
+
+    void apiFetch<{
+      token: string;
+      user: UserProfile;
+      role_permissions?: Record<UserRole, ModuleId[]>;
+    }>('/api/auth/demo', {
+      method: 'POST',
+      body: { role, peran_hari_ini: overrideDailyRole },
+    })
+      .then((res) => {
+        const shouldSelfAssign = Boolean(overrideDailyRole && isFieldWorkerRole(res.user.role));
+        const finalUser: UserProfile =
+          role === 'admin_kantor'
+            ? { ...res.user, role: 'admin_kantor', peran_hari_ini: 'admin_kantor' }
+            : role === 'admin_aplikasi'
+              ? { ...res.user, role: 'admin_aplikasi', peran_hari_ini: undefined }
+              : role === 'manager_teknik'
+                ? { ...res.user, role: 'manager_teknik', peran_hari_ini: undefined }
+                : shouldSelfAssign && overrideDailyRole
+                  ? { ...res.user, peran_hari_ini: overrideDailyRole }
+                  : !isFieldWorkerRole(role)
+                    ? { ...res.user, role, peran_hari_ini: undefined }
+                    : res.user;
+        if (shouldSelfAssign && overrideDailyRole) {
+          void applySelfAssignedRole(res.token, res.user, overrideDailyRole);
+        }
+        onProfileSynced?.(instantToken, res.token, finalUser, res.role_permissions);
+      })
+      .catch(() => {
+        // Tetap aman memakai profil demo default yang sudah aktif di Dashboard
       });
-      const shouldSelfAssign = Boolean(overrideDailyRole && isFieldWorkerRole(res.user.role));
-      const finalUser: UserProfile =
-        role === 'admin_kantor'
-          ? {
-              ...res.user,
-              role: 'admin_kantor',
-              peran_hari_ini: 'admin_kantor',
-            }
-          : role === 'admin_aplikasi'
-            ? {
-                ...res.user,
-                role: 'admin_aplikasi',
-                peran_hari_ini: undefined,
-              }
-            : role === 'manager_teknik'
-              ? {
-                  ...res.user,
-                  role: 'manager_teknik',
-                  peran_hari_ini: undefined,
-                }
-              : shouldSelfAssign && overrideDailyRole
-                ? { ...res.user, peran_hari_ini: overrideDailyRole }
-                : !isFieldWorkerRole(role)
-                  ? { ...res.user, role, peran_hari_ini: undefined }
-                  : res.user;
-      if (shouldSelfAssign && overrideDailyRole) {
-        void applySelfAssignedRole(res.token, res.user, overrideDailyRole);
-      }
-      onAuthenticated?.(res.token, finalUser, res.role_permissions);
-    } catch {
-      // Fallback langsung masuk (anti-gagal): jangan blokir user saat Supabase lambat/offline sementara
-      const fallbackBase = buildDefaultDemoProfile(role, overrideDailyRole);
-      const fallbackUser: UserProfile =
-        role === 'admin_kantor'
-          ? { ...fallbackBase, role: 'admin_kantor', peran_hari_ini: 'admin_kantor' }
-          : role === 'admin_aplikasi' || role === 'manager_teknik' || !isFieldWorkerRole(role)
-            ? { ...fallbackBase, role, peran_hari_ini: undefined }
-            : overrideDailyRole
-              ? { ...fallbackBase, peran_hari_ini: overrideDailyRole }
-              : fallbackBase;
-      const fallbackToken = `supabase-session:${fallbackUser.id}:${fallbackUser.role}`;
-      onAuthenticated?.(
-        fallbackToken,
-        fallbackUser,
-        structuredClone(DEFAULT_ROLE_PERMISSIONS)
-      );
-    } finally {
-      setDemoLoadingRole(null);
-    }
   };
 
   const sheetLabelTone = 'text-[#F8FAFC]';

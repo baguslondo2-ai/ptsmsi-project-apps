@@ -54,7 +54,7 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
 
   const kinerjaMap = useMemo(() => {
     const map = new Map<string, KinerjaKaryawan>();
-    for (const k of data.kinerja_karyawan) map.set(k.karyawan_id, k);
+    for (const k of data.kinerja_karyawan || []) map.set(k.karyawan_id, k);
     return map;
   }, [data.kinerja_karyawan]);
 
@@ -62,8 +62,8 @@ export const PengaturanAbsensiModule: React.FC<PengaturanAbsensiModuleProps> = (
     Record<string, { prod: string; k3: string; catatan: string }>
   >(() => {
     const init: Record<string, { prod: string; k3: string; catatan: string }> = {};
-    for (const kar of data.karyawan) {
-      const existing = data.kinerja_karyawan.find((k) => k.karyawan_id === kar.id);
+    for (const kar of data.karyawan || []) {
+      const existing = (data.kinerja_karyawan || []).find((k) => k.karyawan_id === kar.id);
       init[kar.id] = {
         prod: String(existing?.skor_produktivitas ?? 85),
         k3: String(existing?.skor_k3_nota ?? 85),

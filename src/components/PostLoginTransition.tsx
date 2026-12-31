@@ -4,7 +4,7 @@ import { LoginPage } from './LoginPage';
 
 export type SplitTransitionPhase = 'idle' | 'preparing' | 'splitting';
 
-export const SPLIT_MIN_PREP_MS = 300;
+export const SPLIT_MIN_PREP_MS = 120;
 export const SPLIT_ANIMATION_DURATION_MS = 1400;
 export const SPLIT_FALLBACK_UNMOUNT_MS = 1600;
 export const DASHBOARD_ZOOM_OUT_DURATION_MS = 1400;
@@ -20,7 +20,7 @@ interface PostLoginTransitionProps {
  * Transisi Split Curtain Sinematik 1.4s (100% GPU translate3d, tanpa backdrop-filter blur):
  * - phase === 'preparing': Overlay login menutup rapat di z-50 sementara Dashboard Utama
  *   di-render penuh di lapisan belakang (z-10, opacity: 1, visibility: visible).
- *   Ditahan minimal 300ms dan hingga data siap + 2 frame rAF.
+ *   Ditahan singkat 120ms + 2 frame rAF agar UI langsung tampil instan tanpa menunggu fetch tabel.
  * - phase === 'splitting': Kedua belahan login membuka slow-mo pas (1.4s, cubic-bezier(0.22, 1, 0.36, 1)):
  *   - Mode Desktop (>= 768px): Belah KIRI & KANAN (50vw kiri ke -100%, 50vw kanan ke +100%).
  *   - Mode Mobile PWA (< 768px): Belah ATAS & BAWAH (50vh atas ke -100%, 50vh bawah ke +100%).

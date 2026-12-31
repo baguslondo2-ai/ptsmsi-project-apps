@@ -124,8 +124,77 @@ const DEFAULT_PENGATURAN_ABSENSI: PengaturanAbsensi = {
   updated_at: new Date().toISOString(),
 };
 
+export function createEmptyAppDataset(
+  rolePermissions?: Record<UserRole, ModuleId[]>
+): AppDataset {
+  return {
+    rekening: [],
+    arus_kas: [],
+    kategori_pengeluaran: [],
+    pengeluaran: [],
+    karyawan: [],
+    makan_bbm: [],
+    material: [],
+    material_transaksi: [],
+    armada: [],
+    servis_armada: [],
+    payroll: [],
+    piutang: [],
+    audit_logs: [],
+    pengaturan_absensi: structuredClone(DEFAULT_PENGATURAN_ABSENSI),
+    absensi: [],
+    kinerja_karyawan: [],
+    role_permissions: rolePermissions
+      ? structuredClone(rolePermissions)
+      : structuredClone(DEFAULT_ROLE_PERMISSIONS),
+    pending_user_count: 0,
+    proyek: [],
+    pengajuan_alat: [],
+    inventaris_fasilitas: [],
+    rotasi_mandor: {
+      nama_tim: '',
+      anggota: [],
+      riwayat: [],
+      penugasan_harian: {},
+      updated_at: new Date().toISOString(),
+    },
+    laporan_laden: [],
+    manifest_keberangkatan: [],
+    persiapan_keberangkatan: [],
+    alat_dibawa: [],
+    log_pemakaian_armada: [],
+    notifikasi: [],
+    pekerja_lapangan: [],
+  };
+}
+
 const tableNameCache: Record<string, string> = {};
 const sessionUserCache = new Map<string, UserProfile>();
+let activeMemoryUser: UserProfile | null = null;
+
+function extractErrorMessage(err: unknown): string {
+  if (!err) return 'Unknown error';
+  if (typeof err === 'string') return err;
+  if (typeof err === 'object') {
+    const rec = err as { message?: unknown; details?: unknown; hint?: unknown; error_description?: unknown; code?: unknown };
+    if (typeof rec.message === 'string' && rec.message.trim()) return rec.message.trim();
+    if (typeof rec.error_description === 'string' && rec.error_description.trim()) return rec.error_description.trim();
+    if (typeof rec.details === 'string' && rec.details.trim()) return rec.details.trim();
+    if (typeof rec.hint === 'string' && rec.hint.trim()) return rec.hint.trim();
+    if (typeof rec.code === 'string' && rec.code.trim()) return `Code ${rec.code.trim()}`;
+  }
+  return String(err);
+}
+
+export function setActiveMemoryUser(u: UserProfile, token?: string): void {
+  activeMemoryUser = u;
+  sessionUserCache.set(u.id, u);
+  if (token) sessionUserCache.set(token, u);
+}
+
+export function clearActiveMemoryUser(): void {
+  activeMemoryUser = null;
+}
 
 function getSb() {
   if (!isSupabaseConfigured || !supabase) {
@@ -177,17 +246,30 @@ function extractMissingColumn(err: { code?: string; message?: string } | null): 
   return null;
 }
 
+interface SelectOptions {
+  columns?: string;
+  limit?: number;
+}
+
+function settledValue<T>(result: PromiseSettledResult<T>, fallback: T): T {
+  return result.status === 'fulfilled' ? result.value : fallback;
+}
+
 async function resolveTable(candidates: string[]): Promise<string> {
   const cacheKey = candidates.join('|');
   if (tableNameCache[cacheKey]) return tableNameCache[cacheKey];
 
-  const sb = getSb();
-  for (const name of candidates) {
-    const { error } = await sb.from(name).select('*', { head: true, count: 'exact' }).limit(1);
-    if (!error || !isMissingTableError(error)) {
-      tableNameCache[cacheKey] = name;
-      return name;
+  try {
+    const sb = getSb();
+    for (const name of candidates) {
+      const { error } = await sb.from(name).select('*', { head: true, count: 'exact' }).limit(1);
+      if (!error || !isMissingTableError(error)) {
+        tableNameCache[cacheKey] = name;
+        return name;
+      }
     }
+  } catch (err) {
+    console.warn(`[PT SMSI] Gagal memeriksa tabel (${cacheKey}):`, (err as Error)?.message || err);
   }
   tableNameCache[cacheKey] = candidates[0];
   return candidates[0];
@@ -195,59 +277,123 @@ async function resolveTable(candidates: string[]): Promise<string> {
 
 async function safeSelectAll(
   candidates: string[],
-  orderBy?: { column: string; ascending: boolean }
+  orderBy?: { column: string; ascending: boolean },
+  opts?: SelectOptions
 ): Promise<Record<string, unknown>[]> {
-  const sb = getSb();
-  const table = await resolveTable(candidates);
-  let query = sb.from(table).select('*');
-  if (orderBy) {
-    query = query.order(orderBy.column, { ascending: orderBy.ascending });
-  }
-  let { data, error } = await query;
-  if (error && orderBy) {
-    const retry = await sb.from(table).select('*');
-    data = retry.data;
-    error = retry.error;
-  }
-  if (error) {
-    if (isMissingTableError(error)) return [];
-    throw new Error(`Gagal memuat tabel ${table}: ${error.message}`);
-  }
-  return (data || []) as Record<string, unknown>[];
-}
-
-async function safeSelectOptionalTable(tableName: string): Promise<Record<string, unknown>[]> {
+  const tableFallback = candidates[0] || 'unknown';
   try {
     const sb = getSb();
-    const { data, error } = await sb.from(tableName).select('*');
-    if (error || !Array.isArray(data)) return [];
-    return data as Record<string, unknown>[];
-  } catch {
+    const table = await resolveTable(candidates);
+    const cols = opts?.columns || '*';
+    let query = sb.from(table).select(cols);
+    if (orderBy) {
+      query = query.order(orderBy.column, { ascending: orderBy.ascending });
+    }
+    if (opts?.limit && opts.limit > 0) {
+      query = query.limit(opts.limit);
+    }
+    let { data, error } = await query;
+    if (error && (orderBy || cols !== '*')) {
+      let retryQuery = sb.from(table).select('*');
+      if (opts?.limit && opts.limit > 0) {
+        retryQuery = retryQuery.limit(opts.limit);
+      }
+      const retry = await retryQuery;
+      data = retry.data;
+      error = retry.error;
+    }
+    if (error) {
+      if (!isMissingTableError(error)) {
+        console.warn(`[PT SMSI] Gagal memuat tabel ${table}: ${extractErrorMessage(error)}`);
+      }
+      return [];
+    }
+    const safeData = Array.isArray(data) ? data : [];
+    return safeData as unknown as Record<string, unknown>[];
+  } catch (err) {
+    console.warn(`[PT SMSI] Gagal memuat tabel ${tableFallback}: ${extractErrorMessage(err)}`);
+    return [];
+  }
+}
+
+async function safeSelectOptionalTable(
+  tableName: string,
+  opts?: SelectOptions
+): Promise<Record<string, unknown>[]> {
+  try {
+    const sb = getSb();
+    const cols = opts?.columns || '*';
+    let query = sb.from(tableName).select(cols);
+    if (opts?.limit && opts.limit > 0) {
+      query = query.limit(opts.limit);
+    }
+    let { data, error } = await query;
+    if (error && cols !== '*') {
+      let retryQuery = sb.from(tableName).select('*');
+      if (opts?.limit && opts.limit > 0) {
+        retryQuery = retryQuery.limit(opts.limit);
+      }
+      const retry = await retryQuery;
+      data = retry.data;
+      error = retry.error;
+    }
+    if (error) {
+      if (!isMissingTableError(error)) {
+        console.warn(`[PT SMSI] Gagal memuat tabel opsional ${tableName}: ${extractErrorMessage(error)}`);
+      }
+      return [];
+    }
+    const safeData = Array.isArray(data) ? data : [];
+    return safeData as unknown as Record<string, unknown>[];
+  } catch (err) {
+    console.warn(`[PT SMSI] Gagal memuat tabel opsional ${tableName}: ${extractErrorMessage(err)}`);
     return [];
   }
 }
 
 async function safeSelectMergedTables(
   candidates: string[],
-  orderBy?: { column: string; ascending: boolean }
+  orderBy?: { column: string; ascending: boolean },
+  opts?: SelectOptions
 ): Promise<Record<string, unknown>[]> {
-  const sb = getSb();
-  const batches = await Promise.all(
+  let sb: ReturnType<typeof getSb>;
+  try {
+    sb = getSb();
+  } catch (err) {
+    console.warn(`[PT SMSI] Supabase belum siap untuk (${candidates.join(', ')}): ${extractErrorMessage(err)}`);
+    return [];
+  }
+  const cols = opts?.columns || '*';
+  const settledBatches = await Promise.allSettled(
     candidates.map(async (tableName) => {
       try {
-        let query = sb.from(tableName).select('*');
+        let query = sb.from(tableName).select(cols);
         if (orderBy) {
           query = query.order(orderBy.column, { ascending: orderBy.ascending });
         }
+        if (opts?.limit && opts.limit > 0) {
+          query = query.limit(opts.limit);
+        }
         let { data, error } = await query;
-        if (error && orderBy) {
-          const retry = await sb.from(tableName).select('*');
+        if (error && (orderBy || cols !== '*')) {
+          let retryQuery = sb.from(tableName).select('*');
+          if (opts?.limit && opts.limit > 0) {
+            retryQuery = retryQuery.limit(opts.limit);
+          }
+          const retry = await retryQuery;
           data = retry.data;
           error = retry.error;
         }
-        if (error || !Array.isArray(data)) return [] as Record<string, unknown>[];
-        return data as Record<string, unknown>[];
-      } catch {
+        if (error) {
+          if (!isMissingTableError(error)) {
+            console.warn(`[PT SMSI] Gagal memuat tabel ${tableName}: ${extractErrorMessage(error)}`);
+          }
+          return [] as Record<string, unknown>[];
+        }
+        const safeData = Array.isArray(data) ? data : [];
+        return safeData as unknown as Record<string, unknown>[];
+      } catch (err) {
+        console.warn(`[PT SMSI] Gagal memuat tabel ${tableName}: ${extractErrorMessage(err)}`);
         return [] as Record<string, unknown>[];
       }
     })
@@ -255,8 +401,10 @@ async function safeSelectMergedTables(
 
   const byId = new Map<string, Record<string, unknown>>();
   const extras: Record<string, unknown>[] = [];
-  for (const rows of batches) {
-    for (const row of rows) {
+  for (const res of settledBatches) {
+    if (res.status !== 'fulfilled' || !Array.isArray(res.value)) continue;
+    for (const row of res.value) {
+      if (!row || typeof row !== 'object') continue;
       const id = row.id !== undefined && row.id !== null ? String(row.id) : '';
       if (!id) {
         extras.push(row);
@@ -903,14 +1051,14 @@ function toSafeClientUser(u: UserProfile): UserProfile {
 }
 
 function rememberActiveUser(u: UserProfile, token?: string): void {
+  activeMemoryUser = u;
   sessionUserCache.set(u.id, u);
   if (token) sessionUserCache.set(token, u);
   if (typeof window !== 'undefined') {
     try {
-      // Hapus cache profil lama di sessionStorage agar profil selalu bersumber dari Supabase
       window.sessionStorage.removeItem('pt_smsi_active_profile');
     } catch {
-      // Ignore sessionStorage errors
+      // Abaikan SecurityError jika sessionStorage diblokir iframe sandbox
     }
   }
 }
@@ -987,39 +1135,55 @@ function parseRbacRows(rows: Record<string, unknown>[]): Record<UserRole, Module
 }
 
 async function fetchRolePermissionsFromSupabase(): Promise<Record<UserRole, ModuleId[]>> {
-  const sb = getSb();
+  try {
+    const sb = getSb();
 
-  // 1. Prioritas utama: tabel public.rbac_settings, kemudian public.role_permissions
-  for (const tableName of ['rbac_settings', 'role_permissions']) {
-    const { data: rbacRows, error: rbacErr } = await sb.from(tableName).select('*');
-    if (!rbacErr && rbacRows && rbacRows.length > 0) {
-      const parsed = parseRbacRows(rbacRows as Record<string, unknown>[]);
-      if (parsed) return parsed;
+    // 1. Prioritas utama: tabel public.rbac_settings, kemudian public.role_permissions
+    for (const tableName of ['rbac_settings', 'role_permissions']) {
+      try {
+        const { data: rbacRows, error: rbacErr } = await sb.from(tableName).select('*');
+        if (!rbacErr && Array.isArray(rbacRows) && rbacRows.length > 0) {
+          const parsed = parseRbacRows(rbacRows as Record<string, unknown>[]);
+          if (parsed) return parsed;
+        }
+      } catch (err) {
+        console.warn(`[PT SMSI] Gagal memuat tabel ${tableName}: ${extractErrorMessage(err)}`);
+      }
     }
-  }
 
-  // 2. Fallback persistent via entri terbaru Matriks RBAC di audit_logs
-  const { data: logRows } = await sb
-    .from('audit_logs')
-    .select('detail, waktu')
-    .eq('entitas_id', 'rbac-config')
-    .order('waktu', { ascending: false })
-    .limit(1);
-
-  if (logRows && logRows.length > 0 && logRows[0]?.detail) {
+    // 2. Fallback persistent via entri terbaru Matriks RBAC di audit_logs
     try {
-      const parsed = JSON.parse(String(logRows[0].detail)) as Partial<Record<UserRole, ModuleId[]>>;
-      return sanitizeRbac(parsed);
-    } catch {
-      // Abaikan jika bukan JSON
+      const { data: logRows } = await sb
+        .from('audit_logs')
+        .select('detail, waktu')
+        .eq('entitas_id', 'rbac-config')
+        .order('waktu', { ascending: false })
+        .limit(1);
+
+      if (Array.isArray(logRows) && logRows.length > 0 && logRows[0]?.detail) {
+        try {
+          const parsed = JSON.parse(String(logRows[0].detail)) as Partial<Record<UserRole, ModuleId[]>>;
+          return sanitizeRbac(parsed);
+        } catch {
+          // Abaikan jika bukan JSON
+        }
+      }
+    } catch (err) {
+      console.warn(`[PT SMSI] Gagal memuat audit_logs RBAC: ${extractErrorMessage(err)}`);
     }
+  } catch (err) {
+    console.warn(`[PT SMSI] Supabase belum siap untuk RBAC: ${extractErrorMessage(err)}`);
   }
 
   return structuredClone(DEFAULT_ROLE_PERMISSIONS);
 }
 
 async function fetchOrderedProfiles(): Promise<Record<string, unknown>[]> {
-  return safeSelectAll(['profiles'], { column: 'created_at', ascending: true });
+  return safeSelectAll(
+    ['profiles'],
+    { column: 'created_at', ascending: true },
+    { columns: 'id,email,nama_lengkap,role,jabatan,status_akun,peran_hari_ini,karyawan_id,no_hp,created_at' }
+  );
 }
 
 export async function preloadSupabaseProfiles(): Promise<UserProfile[]> {
@@ -1050,18 +1214,108 @@ function withTimeout<T>(promise: PromiseLike<T>, ms: number, label: string): Pro
   });
 }
 
-async function resolveCurrentUser(token?: string): Promise<UserProfile> {
-  const sb = getSb();
-  let lookupId: string | null = null;
-  let lookupRole: UserRole | null = null;
-
-  if (token?.startsWith('supabase-session:') || token?.startsWith('spa-session:')) {
-    const parts = token.split(':');
-    lookupId = parts[1] || null;
-    lookupRole = (parts[2] as UserRole) || null;
+function parseSessionToken(token?: string): {
+  isLocalToken: boolean;
+  isDemoToken: boolean;
+  lookupId: string | null;
+  lookupRole: UserRole | null;
+} {
+  if (!token) {
+    return { isLocalToken: false, isDemoToken: false, lookupId: null, lookupRole: null };
+  }
+  const isLocalToken =
+    token.startsWith('supabase-session:') || token.startsWith('spa-session:');
+  if (!isLocalToken) {
+    return { isLocalToken: false, isDemoToken: false, lookupId: null, lookupRole: null };
   }
 
-  // Prioritaskan cache sesi aktif agar navigasi/fetch awal tidak menunggu query profiles ulang
+  const parts = token.split(':');
+  const part1 = parts[1] || '';
+  const part2 = parts[2] || '';
+
+  // Format instan demo: supabase-session:demo-<role>:<timestamp>
+  if (part1.startsWith('demo-')) {
+    const extracted = part1.slice('demo-'.length);
+    const validRole = VALID_ROLES.includes(extracted as UserRole)
+      ? (extracted as UserRole)
+      : VALID_ROLES.includes(part2 as UserRole)
+        ? (part2 as UserRole)
+        : null;
+    return {
+      isLocalToken: true,
+      isDemoToken: true,
+      lookupId: part1,
+      lookupRole: validRole,
+    };
+  }
+
+  // Format standar: supabase-session:<id>:<role> atau spa-session:<id>:<role>
+  const validRole = VALID_ROLES.includes(part2 as UserRole)
+    ? (part2 as UserRole)
+    : VALID_ROLES.includes(part1 as UserRole)
+      ? (part1 as UserRole)
+      : null;
+
+  return {
+    isLocalToken: true,
+    isDemoToken: false,
+    lookupId: part1 || null,
+    lookupRole: validRole,
+  };
+}
+
+async function resolveCurrentUser(token?: string): Promise<UserProfile> {
+  const sb = getSb();
+  const { isLocalToken, isDemoToken, lookupId, lookupRole } = parseSessionToken(token);
+
+  // 1. Cek sesi supabase.auth.getSession() terlebih dahulu jika bukan token akun demo/lokal
+  if (!isLocalToken) {
+    try {
+      const { data: sessionData } = await withTimeout(
+        sb.auth.getSession(),
+        1500,
+        'cek sesi Supabase Auth'
+      );
+      const sessionUser = sessionData?.session?.user;
+      if (sessionUser) {
+        if (sessionUserCache.has(sessionUser.id)) {
+          return sessionUserCache.get(sessionUser.id)!;
+        }
+        try {
+          const { data: prof } = await withTimeout(
+            sb.from('profiles').select('*').eq('id', sessionUser.id).maybeSingle(),
+            1500,
+            'lookup profil sesi Auth'
+          );
+          if (prof) {
+            const mapped = mapProfileRow(prof as Record<string, unknown>);
+            rememberActiveUser(mapped, token || sessionData.session?.access_token);
+            return mapped;
+          }
+        } catch (err) {
+          console.warn(`[PT SMSI] Gagal memuat profil sesi Auth: ${extractErrorMessage(err)}`);
+        }
+        const fallbackAuthProfile: UserProfile = {
+          id: sessionUser.id,
+          email: sessionUser.email || '',
+          nama_lengkap:
+            (sessionUser.user_metadata?.nama_lengkap as string) ||
+            sessionUser.email?.split('@')[0] ||
+            'Pengguna PT SMSI',
+          role: normalizeRole(sessionUser.user_metadata?.role),
+          jabatan: (sessionUser.user_metadata?.jabatan as string) || 'Staf Operasional',
+          status_akun: 'Aktif',
+          created_at: sessionUser.created_at || new Date().toISOString(),
+        };
+        rememberActiveUser(fallbackAuthProfile, token || sessionData.session?.access_token);
+        return fallbackAuthProfile;
+      }
+    } catch (err) {
+      console.warn(`[PT SMSI] getSession dilewati: ${extractErrorMessage(err)}`);
+    }
+  }
+
+  // 2. Baca cache / state user aktif di memori aplikasi (instan 0ms, aman untuk akun demo & iframe sandbox)
   if (token && sessionUserCache.has(token)) {
     return sessionUserCache.get(token)!;
   }
@@ -1070,85 +1324,117 @@ async function resolveCurrentUser(token?: string): Promise<UserProfile> {
     return sessionUserCache.get(lookupId)!;
   }
 
+  if (activeMemoryUser && (!lookupRole || activeMemoryUser.role === lookupRole)) {
+    if (token) sessionUserCache.set(token, activeMemoryUser);
+    return activeMemoryUser;
+  }
+
+  // 3. Jika token demo instan, langsung kembalikan profil role demo tanpa query blocking
+  if (isDemoToken && lookupRole) {
+    const instantProfile = buildDefaultDemoProfile(lookupRole);
+    rememberActiveUser(instantProfile, token);
+    return instantProfile;
+  }
+
+  // 4. Jika ada UUID profil di token, coba lookup langsung ke public.profiles
   if (lookupId && isUuid(lookupId)) {
-    const { data } = await withTimeout(
-      sb.from('profiles').select('*').eq('id', lookupId).maybeSingle(),
-      1800,
-      'lookup profil sesi'
-    ).catch(() => ({ data: null }));
-    if (data) {
-      const mapped = mapProfileRow(data as Record<string, unknown>);
-      const effectiveMapped: UserProfile =
-        lookupRole === 'admin_kantor'
-          ? { ...mapped, role: 'admin_kantor', peran_hari_ini: 'admin_kantor' }
-          : lookupRole === 'admin_aplikasi'
-            ? { ...mapped, role: 'admin_aplikasi', peran_hari_ini: undefined }
-            : lookupRole === 'manager_teknik'
-              ? { ...mapped, role: 'manager_teknik', peran_hari_ini: undefined }
-              : mapped;
-      rememberActiveUser(effectiveMapped, token);
-      return effectiveMapped;
+    try {
+      const { data } = await withTimeout(
+        sb.from('profiles').select('*').eq('id', lookupId).maybeSingle(),
+        1800,
+        'lookup profil sesi'
+      );
+      if (data) {
+        const mapped = mapProfileRow(data as Record<string, unknown>);
+        const effectiveMapped: UserProfile =
+          lookupRole === 'admin_kantor'
+            ? { ...mapped, role: 'admin_kantor', peran_hari_ini: 'admin_kantor' }
+            : lookupRole === 'admin_aplikasi'
+              ? { ...mapped, role: 'admin_aplikasi', peran_hari_ini: undefined }
+              : lookupRole === 'manager_teknik'
+                ? { ...mapped, role: 'manager_teknik', peran_hari_ini: undefined }
+                : mapped;
+        rememberActiveUser(effectiveMapped, token);
+        return effectiveMapped;
+      }
+    } catch (err) {
+      console.warn(`[PT SMSI] Gagal lookup profil sesi: ${extractErrorMessage(err)}`);
     }
   }
 
-  // Coba ambil user yang sedang aktif dari sesi Supabase Auth dengan timeout ketat
-  if (token && !token.startsWith('supabase-session:') && !token.startsWith('spa-session:')) {
-    const { data: authRes } = await withTimeout(
-      sb.auth.getUser(token),
-      1800,
-      'verifikasi sesi Supabase Auth'
-    ).catch(() => ({ data: { user: null } }));
-    const authUser = authRes?.user;
-    if (authUser) {
-      const { data: prof } = await withTimeout(
-        sb.from('profiles').select('*').eq('id', authUser.id).maybeSingle(),
-        1500,
-        'lookup profil pengguna'
-      ).catch(() => ({ data: null }));
-      if (prof) {
-        const mapped = mapProfileRow(prof as Record<string, unknown>);
+  // 5. Fallback token JWT Supabase Auth bila getSession belum berisi token tsb
+  if (token && !isLocalToken) {
+    try {
+      const { data: authRes } = await withTimeout(
+        sb.auth.getUser(token),
+        1800,
+        'verifikasi sesi Supabase Auth'
+      );
+      const authUser = authRes?.user;
+      if (authUser) {
+        try {
+          const { data: prof } = await withTimeout(
+            sb.from('profiles').select('*').eq('id', authUser.id).maybeSingle(),
+            1500,
+            'lookup profil pengguna'
+          );
+          if (prof) {
+            const mapped = mapProfileRow(prof as Record<string, unknown>);
+            rememberActiveUser(mapped, token);
+            return mapped;
+          }
+        } catch (err) {
+          console.warn(`[PT SMSI] Gagal memuat profil user: ${extractErrorMessage(err)}`);
+        }
+        const fallbackAuthProfile: UserProfile = {
+          id: authUser.id,
+          email: authUser.email || '',
+          nama_lengkap:
+            (authUser.user_metadata?.nama_lengkap as string) ||
+            authUser.email?.split('@')[0] ||
+            'Pengguna PT SMSI',
+          role: normalizeRole(authUser.user_metadata?.role),
+          jabatan: (authUser.user_metadata?.jabatan as string) || 'Staf Operasional',
+          status_akun: 'Aktif',
+          created_at: authUser.created_at || new Date().toISOString(),
+        };
+        rememberActiveUser(fallbackAuthProfile, token);
+        return fallbackAuthProfile;
+      }
+    } catch (err) {
+      console.warn(`[PT SMSI] getUser dilewati: ${extractErrorMessage(err)}`);
+    }
+  }
+
+  // 6. Lookup profil berdasarkan role jika tersedia, atau langsung fallback ke profil role bawaan
+  if (lookupRole) {
+    try {
+      const { data: byRole } = await withTimeout(
+        sb.from('profiles').select('*').eq('role', lookupRole).limit(1).maybeSingle(),
+        1800,
+        'lookup profil berdasarkan peran'
+      );
+      if (byRole) {
+        const mapped = mapProfileRow(byRole as Record<string, unknown>);
         rememberActiveUser(mapped, token);
         return mapped;
       }
-      const fallbackAuthProfile: UserProfile = {
-        id: authUser.id,
-        email: authUser.email || '',
-        nama_lengkap:
-          (authUser.user_metadata?.nama_lengkap as string) ||
-          authUser.email?.split('@')[0] ||
-          'Pengguna PT SMSI',
-        role: normalizeRole(authUser.user_metadata?.role),
-        jabatan: (authUser.user_metadata?.jabatan as string) || 'Staf Operasional',
-        status_akun: 'Aktif',
-        created_at: authUser.created_at || new Date().toISOString(),
-      };
-      rememberActiveUser(fallbackAuthProfile, token);
-      return fallbackAuthProfile;
+    } catch (err) {
+      console.warn(`[PT SMSI] Gagal lookup profil role ${lookupRole}: ${extractErrorMessage(err)}`);
     }
+    const fallbackByRole = buildDefaultDemoProfile(lookupRole);
+    rememberActiveUser(fallbackByRole, token);
+    return fallbackByRole;
   }
 
-  if (typeof window !== 'undefined') {
-    try {
-      window.sessionStorage.removeItem('pt_smsi_active_profile');
-    } catch {
-      // Ignore sessionStorage errors
-    }
+  // 7. Fallback akhir ke activeMemoryUser / akun demo default agar query RLS anon key tetap berjalan
+  if (activeMemoryUser) {
+    return activeMemoryUser;
   }
 
-  if (lookupRole) {
-    const { data: byRole } = await withTimeout(
-      sb.from('profiles').select('*').eq('role', lookupRole).limit(1).maybeSingle(),
-      1800,
-      'lookup profil berdasarkan peran'
-    ).catch(() => ({ data: null }));
-    if (byRole) {
-      const mapped = mapProfileRow(byRole as Record<string, unknown>);
-      rememberActiveUser(mapped, token);
-      return mapped;
-    }
-  }
-
-  throw new Error('Sesi pengguna tidak ditemukan di Supabase. Silakan login kembali.');
+  const emergencyUser = buildDefaultDemoProfile('admin_aplikasi');
+  rememberActiveUser(emergencyUser, token);
+  return emergencyUser;
 }
 
 async function insertAuditLog(
@@ -1322,46 +1608,98 @@ async function ensureSupabaseLinkedKaryawan(user: UserProfile): Promise<string> 
   return newKarId;
 }
 
-async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDataset> {
-  const [
-    rawRekening,
-    rawArusKas,
-    rawKategori,
-    rawPengeluaran,
-    rawKaryawan,
-    rawMakanBbm,
-    rawMaterial,
-    rawMaterialTrx,
-    rawArmada,
-    rawServis,
-    rawPayroll,
-    rawPiutang,
-    rawAuditLogs,
-    rawPengaturanAbsensi,
-    rawAbsensi,
-    rawKinerja,
-    rawProfiles,
-    rolePermissions,
-  ] = await Promise.all([
-    safeSelectAll(['rekening'], { column: 'created_at', ascending: true }),
-    safeSelectAll(['arus_kas'], { column: 'created_at', ascending: false }),
-    safeSelectAll(['kategori_pengeluaran'], { column: 'nama', ascending: true }),
-    safeSelectAll(['pengeluaran'], { column: 'created_at', ascending: false }),
-    safeSelectAll(['karyawan'], { column: 'created_at', ascending: true }),
-    safeSelectMergedTables(['makan_bbm', 'klaim_makan_bbm'], { column: 'created_at', ascending: false }),
-    safeSelectAll(['material', 'material_stok', 'material_jaringan'], { column: 'nama_material', ascending: true }),
-    safeSelectAll(['material_transaksi'], { column: 'created_at', ascending: false }),
-    safeSelectAll(['armada'], { column: 'created_at', ascending: true }),
-    safeSelectAll(['servis_armada', 'perawatan_armada'], { column: 'created_at', ascending: false }),
-    safeSelectMergedTables(['payroll', 'gaji_karyawan'], { column: 'created_at', ascending: false }),
-    safeSelectAll(['piutang'], { column: 'created_at', ascending: false }),
-    safeSelectMergedTables(['audit_logs', 'audit_trail'], { column: 'created_at', ascending: false }),
-    safeSelectMergedTables(['pengaturan_absensi', 'lokasi_perusahaan']),
-    safeSelectAll(['absensi', 'absensi_karyawan'], { column: 'created_at', ascending: false }),
-    safeSelectAll(['kinerja_karyawan']),
-    fetchOrderedProfiles(),
+async function fetchFullDatasetForUser(
+  currentUser: UserProfile,
+  options?: { priorityOnly?: boolean; moduleId?: ModuleId }
+): Promise<AppDataset> {
+  const priorityOnly = Boolean(options?.priorityOnly && options?.moduleId);
+  const mod = options?.moduleId;
+
+  const needFinance = !priorityOnly || mod === 'dashboard' || mod === 'arus_kas' || mod === 'pengeluaran' || mod === 'piutang';
+  const needHr = !priorityOnly || mod === 'dashboard' || mod === 'payroll' || mod === 'dashboard_karyawan' || mod === 'rotasi_mandor';
+  const needWarehouse = !priorityOnly || mod === 'dashboard' || mod === 'material' || mod === 'gudang_pengajuan' || mod === 'proyek';
+  const needFleet = !priorityOnly || mod === 'dashboard' || mod === 'driver_armada' || mod === 'persiapan_keberangkatan';
+  const needAudit = !priorityOnly || mod === 'dashboard' || mod === 'kelola_pengguna';
+  const needProjects = !priorityOnly || mod === 'dashboard' || mod === 'proyek' || mod === 'progres_pekerjaan' || mod === 'persiapan_keberangkatan' || mod === 'rotasi_mandor';
+  const needProfiles = !priorityOnly || mod === 'kelola_pengguna' || mod === 'dashboard';
+
+  const emptyRows = () => Promise.resolve([] as Record<string, unknown>[]);
+  const safeArray = <T,>(val: T[] | null | undefined): T[] => (Array.isArray(val) ? val : []);
+
+  const settled = await Promise.allSettled([
+    needFinance ? safeSelectAll(['rekening'], { column: 'created_at', ascending: true }) : emptyRows(),
+    needFinance ? safeSelectAll(['arus_kas'], { column: 'created_at', ascending: false }, { limit: 100 }) : emptyRows(),
+    needFinance ? safeSelectAll(['kategori_pengeluaran'], { column: 'nama', ascending: true }) : emptyRows(),
+    needFinance ? safeSelectAll(['pengeluaran'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needHr || needProjects ? safeSelectAll(['karyawan'], { column: 'created_at', ascending: true }) : emptyRows(),
+    needHr ? safeSelectMergedTables(['makan_bbm', 'klaim_makan_bbm'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needWarehouse ? safeSelectAll(['material', 'material_stok', 'material_jaringan'], { column: 'nama_material', ascending: true }) : emptyRows(),
+    needWarehouse ? safeSelectAll(['material_transaksi'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needFleet ? safeSelectAll(['armada'], { column: 'created_at', ascending: true }) : emptyRows(),
+    needFleet ? safeSelectAll(['servis_armada', 'perawatan_armada'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needHr || needFinance ? safeSelectMergedTables(['payroll', 'gaji_karyawan'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needFinance ? safeSelectAll(['piutang'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needAudit ? safeSelectMergedTables(['audit_logs', 'audit_trail'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needHr ? safeSelectMergedTables(['pengaturan_absensi', 'lokasi_perusahaan']) : emptyRows(),
+    needHr ? safeSelectAll(['absensi', 'absensi_karyawan'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needHr ? safeSelectAll(['kinerja_karyawan']) : emptyRows(),
+    needProfiles ? fetchOrderedProfiles() : emptyRows(),
     fetchRolePermissionsFromSupabase(),
+    needWarehouse ? safeSelectOptionalTable('material_jaringan') : emptyRows(),
+    needProjects ? loadAllProyekUnified() : Promise.resolve([] as Proyek[]),
+    needWarehouse ? loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat) : Promise.resolve([] as PengajuanAlat[]),
+    needWarehouse ? loadCloudDoc<InventarisFasilitas[]>('inventaris_fasilitas', createInitialInventarisFasilitas) : Promise.resolve([] as InventarisFasilitas[]),
+    needProjects || needHr ? loadCloudDoc<RotasiMandorState>('rotasi_mandor', createInitialRotasiMandor) : Promise.resolve(createInitialRotasiMandor()),
+    needProjects ? loadCloudDoc<LaporanLaden[]>('laporan_laden', createInitialLaporanLaden) : Promise.resolve([] as LaporanLaden[]),
+    needProjects ? loadCloudDoc<ManifestKeberangkatan[]>('manifest_keberangkatan', createInitialManifestKeberangkatan) : Promise.resolve([] as ManifestKeberangkatan[]),
+    needProjects || needFleet ? loadCloudDoc<PersiapanKeberangkatan[]>('persiapan_keberangkatan', () => []) : Promise.resolve([] as PersiapanKeberangkatan[]),
+    needWarehouse || needProjects ? loadCloudDoc<AlatDibawaLog[]>('alat_dibawa', createInitialAlatDibawa) : Promise.resolve([] as AlatDibawaLog[]),
+    needFleet ? loadCloudDoc<Armada[]>('armada_meta', () => []) : Promise.resolve([] as Armada[]),
+    needFleet ? loadCloudDoc<LogPemakaianArmada[]>('log_pemakaian_armada', () => []) : Promise.resolve([] as LogPemakaianArmada[]),
+    loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []),
+    needWarehouse ? safeSelectOptionalTable('gudang_alat') : emptyRows(),
+    needProjects ? safeSelectOptionalTable('operasional_lapangan', { limit: 50 }) : emptyRows(),
+    needProjects || needHr ? safeSelectOptionalTable('tim_lapangan') : emptyRows(),
+    needFleet ? safeSelectOptionalTable('log_pemakaian_armada', { limit: 50 }) : emptyRows(),
   ]);
+
+  const rawRekening = safeArray(settledValue(settled[0] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawArusKas = safeArray(settledValue(settled[1] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawKategori = safeArray(settledValue(settled[2] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawPengeluaran = safeArray(settledValue(settled[3] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawKaryawan = safeArray(settledValue(settled[4] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawMakanBbm = safeArray(settledValue(settled[5] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawMaterial = safeArray(settledValue(settled[6] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawMaterialTrx = safeArray(settledValue(settled[7] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawArmada = safeArray(settledValue(settled[8] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawServis = safeArray(settledValue(settled[9] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawPayroll = safeArray(settledValue(settled[10] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawPiutang = safeArray(settledValue(settled[11] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawAuditLogs = safeArray(settledValue(settled[12] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawPengaturanAbsensi = safeArray(settledValue(settled[13] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawAbsensi = safeArray(settledValue(settled[14] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawKinerja = safeArray(settledValue(settled[15] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawProfiles = safeArray(settledValue(settled[16] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rolePermissions = settledValue(
+    settled[17] as PromiseSettledResult<Record<UserRole, ModuleId[]>>,
+    structuredClone(DEFAULT_ROLE_PERMISSIONS)
+  );
+  const rawMaterialJaringanPrefetched = safeArray(settledValue(settled[18] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const proyekList = safeArray(settledValue(settled[19] as PromiseSettledResult<Proyek[]>, []));
+  const pengajuanAlatList = safeArray(settledValue(settled[20] as PromiseSettledResult<PengajuanAlat[]>, []));
+  const inventarisFasilitasList = safeArray(settledValue(settled[21] as PromiseSettledResult<InventarisFasilitas[]>, []));
+  const rotasiMandorState = settledValue(settled[22] as PromiseSettledResult<RotasiMandorState>, createInitialRotasiMandor());
+  const laporanLadenList = safeArray(settledValue(settled[23] as PromiseSettledResult<LaporanLaden[]>, []));
+  const manifestKeberangkatanList = safeArray(settledValue(settled[24] as PromiseSettledResult<ManifestKeberangkatan[]>, []));
+  const persiapanKeberangkatanDocs = safeArray(settledValue(settled[25] as PromiseSettledResult<PersiapanKeberangkatan[]>, []));
+  const alatDibawaList = safeArray(settledValue(settled[26] as PromiseSettledResult<AlatDibawaLog[]>, []));
+  const armadaMetaUnits = safeArray(settledValue(settled[27] as PromiseSettledResult<Armada[]>, []));
+  const storedLogPemakaian = safeArray(settledValue(settled[28] as PromiseSettledResult<LogPemakaianArmada[]>, []));
+  const storedNotifikasi = safeArray(settledValue(settled[29] as PromiseSettledResult<NotifikasiSistem[]>, []));
+  const rawGudangAlat = safeArray(settledValue(settled[30] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawOperasionalLapangan = safeArray(settledValue(settled[31] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawTimLapangan = safeArray(settledValue(settled[32] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawLogPemakaian = safeArray(settledValue(settled[33] as PromiseSettledResult<Record<string, unknown>[]>, []));
 
   const profileMap = new Map<string, UserProfile>();
   for (const row of rawProfiles) {
@@ -1402,9 +1740,8 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
   });
   const karyawanMap = new Map(karyawanList.map((k) => [k.id, k]));
 
-  const rawMaterialJaringan = await safeSelectOptionalTable('material_jaringan');
   const materialMapById = new Map<string, Material>();
-  for (const m of [...rawMaterial, ...rawMaterialJaringan]) {
+  for (const m of [...rawMaterial, ...rawMaterialJaringanPrefetched]) {
     const id = String(m.id || '');
     if (!id || materialMapById.has(id)) continue;
     materialMapById.set(id, {
@@ -1709,17 +2046,19 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     };
   });
 
-  const kinerjaList: KinerjaKaryawan[] = rawKinerja.map((k) => ({
-    karyawan_id: String(k.karyawan_id),
-    skor_produktivitas: Number(k.skor_produktivitas ?? k.skor_produktivitas_lapangan ?? 85),
-    skor_k3_nota: Number(k.skor_k3_nota ?? k.skor_kepatuhan_k3_nota ?? 85),
-    catatan_penilai:
-      k.catatan_penilai || k.catatan_evaluasi
-        ? String(k.catatan_penilai || k.catatan_evaluasi)
-        : undefined,
-    updated_at: String(k.updated_at || new Date().toISOString()),
-    updated_by: k.updated_by ? String(k.updated_by) : undefined,
-  }));
+  const kinerjaList: KinerjaKaryawan[] = (Array.isArray(rawKinerja) ? rawKinerja : [])
+    .filter((k): k is Record<string, unknown> => Boolean(k && typeof k === 'object'))
+    .map((k) => ({
+      karyawan_id: String(k.karyawan_id || ''),
+      skor_produktivitas: Number(k.skor_produktivitas ?? k.skor_produktivitas_lapangan ?? 85),
+      skor_k3_nota: Number(k.skor_k3_nota ?? k.skor_kepatuhan_k3_nota ?? 85),
+      catatan_penilai:
+        k.catatan_penilai || k.catatan_evaluasi
+          ? String(k.catatan_penilai || k.catatan_evaluasi)
+          : undefined,
+      updated_at: String(k.updated_at || new Date().toISOString()),
+      updated_by: k.updated_by ? String(k.updated_by) : undefined,
+    }));
 
   // RBAC Scoping sesuai aturan bisnis 12 role
   const role = currentUser.role;
@@ -1747,39 +2086,7 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
   const canViewAllPerformance =
     fullAccess || role === 'manager_teknik' || role === 'direktur_keuangan' || role === 'staf_teknik' || canView('dashboard');
 
-  // Load modul multi-divisi dari Cloud Document Store (sinkron real-time via Supabase)
-  const [
-    proyekList,
-    pengajuanAlatList,
-    inventarisFasilitasList,
-    rotasiMandorState,
-    laporanLadenList,
-    manifestKeberangkatanList,
-    persiapanKeberangkatanDocs,
-    alatDibawaList,
-    armadaMetaUnits,
-    storedLogPemakaian,
-    storedNotifikasi,
-  ] = await Promise.all([
-    loadAllProyekUnified(),
-    loadCloudDoc<PengajuanAlat[]>('pengajuan_alat', createInitialPengajuanAlat),
-    loadCloudDoc<InventarisFasilitas[]>('inventaris_fasilitas', createInitialInventarisFasilitas),
-    loadCloudDoc<RotasiMandorState>('rotasi_mandor', createInitialRotasiMandor),
-    loadCloudDoc<LaporanLaden[]>('laporan_laden', createInitialLaporanLaden),
-    loadCloudDoc<ManifestKeberangkatan[]>('manifest_keberangkatan', createInitialManifestKeberangkatan),
-    loadCloudDoc<PersiapanKeberangkatan[]>('persiapan_keberangkatan', () => []),
-    loadCloudDoc<AlatDibawaLog[]>('alat_dibawa', createInitialAlatDibawa),
-    loadCloudDoc<Armada[]>('armada_meta', () => []),
-    loadCloudDoc<LogPemakaianArmada[]>('log_pemakaian_armada', () => []),
-    loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []),
-  ]);
-
-  const [rawGudangAlat, rawOperasionalLapangan, rawTimLapangan, rawLogPemakaian] = await Promise.all([
-    safeSelectOptionalTable('gudang_alat'),
-    safeSelectOptionalTable('operasional_lapangan'),
-    safeSelectOptionalTable('tim_lapangan'),
-    safeSelectOptionalTable('log_pemakaian_armada'),
-  ]);
+  // Seluruh dokumen cloud & tabel opsional sudah dimuat paralel pada gelombang utama di atas.
 
   if (rawTimLapangan.length > 0) {
     const existingMemberByKey = new Set<string>();
@@ -2442,10 +2749,19 @@ export async function handleSupabaseRequest<T>(
     } as T;
   }
 
-  // 4. GET /api/data -> Single Source of Truth Supabase
-  if (url === '/api/data' && method === 'GET') {
+  // 4. GET /api/data -> Single Source of Truth Supabase (mendukung ?scope=priority&module=<id>)
+  if ((url === '/api/data' || url.startsWith('/api/data?')) && method === 'GET') {
+    const queryStr = url.includes('?') ? url.slice(url.indexOf('?') + 1) : '';
+    const params = new URLSearchParams(queryStr);
+    const scope = params.get('scope');
+    const modParam = params.get('module') as ModuleId | null;
     const currentUser = await resolveCurrentUser(options?.token);
-    const dataset = await fetchFullDatasetForUser(currentUser);
+    const dataset = await fetchFullDatasetForUser(
+      currentUser,
+      scope === 'priority' && modParam
+        ? { priorityOnly: true, moduleId: modParam }
+        : undefined
+    );
     return dataset as T;
   }
 

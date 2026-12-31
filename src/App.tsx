@@ -49,6 +49,11 @@ import { getDynamicIcon } from './components/dynamic/DynamicIcon';
 import { DynamicConfigProvider, useDynamicConfig } from './context/DynamicConfigContext';
 import { GlobalSupabaseSyncProvider } from './context/DataContext';
 import { apiFetch } from './lib/api';
+import {
+  clearActiveMemoryUser,
+  createEmptyAppDataset,
+  setActiveMemoryUser,
+} from './lib/supabaseData';
 import { buildFleetAlerts } from './utils/fleetMaintenance';
 import { showOsNotification } from './utils/pushNotifications';
 import {
@@ -251,6 +256,11 @@ export default function App() {
   const prepStartedAtRef = useRef<number>(0);
   const isMountedRef = useRef(true);
   const inFlightFetchRef = useRef<{ token: string; promise: Promise<void> } | null>(null);
+  const tokenRef = useRef<string | null>(null);
+  const activeModuleRef = useRef<ModuleId>('dashboard');
+  const hasHydratedFullRef = useRef<string | null>(null);
+  tokenRef.current = token;
+  activeModuleRef.current = activeModule;
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
@@ -402,17 +412,40 @@ export default function App() {
     window.dispatchEvent(new CustomEvent('ptsmsi-sync-state', { detail: { loading: true } }));
 
     let promiseRef: Promise<void> | null = null;
+    const isInitialLoadForToken = hasHydratedFullRef.current !== authToken;
+    const priorityMod = activeModuleRef.current;
+
     const promise = (async () => {
       try {
+        if (isInitialLoadForToken) {
+          try {
+            const priorityDataset = await apiFetch<AppDataset>(
+              `/api/data?scope=priority&module=${encodeURIComponent(priorityMod)}`,
+              { token: authToken }
+            );
+            if (isMountedRef.current && tokenRef.current === authToken && priorityDataset) {
+              setData(priorityDataset);
+              if (priorityDataset.role_permissions) {
+                setRolePermissions(normalizeRolePermissions(priorityDataset.role_permissions));
+              }
+            }
+          } catch (priorityErr) {
+            console.warn('[PT SMSI] Sync prioritas tab aktif gagal, lanjut background sync:', priorityErr);
+          }
+        }
+
         const dataset = await apiFetch<AppDataset>('/api/data', { token: authToken });
-        if (!isMountedRef.current) return;
+        if (!isMountedRef.current || tokenRef.current !== authToken || !dataset) return;
+        hasHydratedFullRef.current = authToken;
         setData(dataset);
         if (dataset.role_permissions) {
           setRolePermissions(normalizeRolePermissions(dataset.role_permissions));
         }
       } catch (err) {
-        if (!isMountedRef.current) return;
-        setDataError((err as Error).message);
+        if (!isMountedRef.current || tokenRef.current !== authToken) return;
+        console.warn('[PT SMSI] Sync dataset latar belakang gagal:', (err as Error)?.message || err);
+        // Jangan blokir layar dashboard apabila salah satu tabel gagal dimuat
+        setData((prev) => prev || createEmptyAppDataset());
       } finally {
         if (promiseRef && inFlightFetchRef.current?.promise === promiseRef) {
           inFlightFetchRef.current = null;
@@ -443,34 +476,70 @@ export default function App() {
         safeRole === 'admin_kantor'
           ? { ...newUser, role: 'admin_kantor', peran_hari_ini: 'admin_kantor' }
           : { ...newUser, role: safeRole };
-      setToken(newToken);
-      setUser(safeUser);
+
+      let targetModule: ModuleId = 'dashboard';
       if (safeRole === 'admin_kantor' || isGlobalViewerRole(safeRole)) {
-        setActiveModule('dashboard');
+        targetModule = 'dashboard';
       } else if (isFieldWorkerRole(safeRole)) {
         const chosenRole = normalizeDailyFieldRole(safeUser.peran_hari_ini) || safeRole;
         if (chosenRole === 'driver') {
-          setActiveModule('driver_armada');
+          targetModule = 'driver_armada';
         } else if (chosenRole === 'laden') {
-          setActiveModule('persiapan_keberangkatan');
+          targetModule = 'persiapan_keberangkatan';
         } else if (chosenRole === 'mandor') {
-          setActiveModule('progres_pekerjaan');
+          targetModule = 'progres_pekerjaan';
         } else {
-          setActiveModule('dashboard_karyawan');
+          targetModule = 'dashboard_karyawan';
         }
       } else if (safeRole === 'staf_teknik') {
-        setActiveModule('rotasi_mandor');
+        targetModule = 'rotasi_mandor';
       } else {
         const allowed = (
           effectivePermissions[safeRole] || DEFAULT_ROLE_PERMISSIONS[safeRole]
         ).filter((id) => id !== 'kelola_pengguna' && id !== 'pengaturan_absensi');
-        setActiveModule(allowed[0] || 'dashboard');
+        targetModule = allowed[0] || 'dashboard';
       }
+
+      hasHydratedFullRef.current = null;
+      tokenRef.current = newToken;
+      activeModuleRef.current = targetModule;
+      setActiveMemoryUser(safeUser, newToken);
+      setToken(newToken);
+      setUser(safeUser);
+      setActiveModule(targetModule);
+      setDataError(null);
+      setData((prev) => prev || createEmptyAppDataset(effectivePermissions));
       setIsDesktopViewport(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
-      setIsDataReady(false);
+      setIsDataReady(true);
       prepStartedAtRef.current = performance.now();
-      // Pre-Mount & Data Ready Gate: tahan overlay tertutup sambil render penuh Dashboard di z-10
       setSplitPhase('preparing');
+    },
+    []
+  );
+
+  const handleProfileSynced = useCallback(
+    (
+      expectedToken: string,
+      syncedToken: string,
+      syncedUser: UserProfile,
+      serverPermissions?: Record<UserRole, ModuleId[]>
+    ) => {
+      if (!isMountedRef.current || tokenRef.current !== expectedToken) return;
+      const safeRole = normalizeRole(syncedUser.role);
+      const safeUser: UserProfile =
+        safeRole === 'admin_kantor'
+          ? { ...syncedUser, role: 'admin_kantor', peran_hari_ini: 'admin_kantor' }
+          : { ...syncedUser, role: safeRole };
+      if (serverPermissions) {
+        setRolePermissions(normalizeRolePermissions(serverPermissions));
+      }
+      if (hasHydratedFullRef.current === expectedToken) {
+        hasHydratedFullRef.current = syncedToken;
+      }
+      setActiveMemoryUser(safeUser, syncedToken);
+      tokenRef.current = syncedToken;
+      setToken(syncedToken);
+      setUser(safeUser);
     },
     []
   );
@@ -601,6 +670,9 @@ export default function App() {
 
   const handleLogout = () => {
     inFlightFetchRef.current = null;
+    hasHydratedFullRef.current = null;
+    tokenRef.current = null;
+    clearActiveMemoryUser();
     setSplitPhase('idle');
     setIsDataReady(false);
     setToken(null);
@@ -644,6 +716,7 @@ export default function App() {
         )}
         <LoginPage
           onAuthenticated={handleAuthenticated}
+          onProfileSynced={handleProfileSynced}
           heroRevealReady={!showLaunchSplash || splashFadingOut}
         />
       </>

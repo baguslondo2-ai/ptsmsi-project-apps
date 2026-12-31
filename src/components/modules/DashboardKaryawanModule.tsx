@@ -333,18 +333,18 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
   const perfSummary = useMemo(() => {
     if (!myKaryawan) return null;
     const map = new Map<string, KinerjaKaryawan>();
-    for (const k of data.kinerja_karyawan) map.set(k.karyawan_id, k);
-    return computeEmployeePerformance(myKaryawan, data.absensi, map);
+    for (const k of data.kinerja_karyawan || []) map.set(k.karyawan_id, k);
+    return computeEmployeePerformance(myKaryawan, data.absensi || [], map);
   }, [myKaryawan, data.absensi, data.kinerja_karyawan]);
 
   const myPayroll = useMemo(() => {
     if (!myKaryawan) return [];
-    return data.payroll.filter((p) => p.karyawan_id === myKaryawan.id);
+    return (data.payroll || []).filter((p) => p.karyawan_id === myKaryawan.id);
   }, [data.payroll, myKaryawan]);
 
   const myMakanBbm = useMemo(() => {
     if (!myKaryawan) return [];
-    return data.makan_bbm.filter((m) => m.karyawan_id === myKaryawan.id);
+    return (data.makan_bbm || []).filter((m) => m.karyawan_id === myKaryawan.id);
   }, [data.makan_bbm, myKaryawan]);
 
   const myFieldProjects = useMemo(() => {
