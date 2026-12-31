@@ -96,11 +96,11 @@ function buildSeedUsers(now: string): StoredUser[] {
       jabatan: 'Direktur Utama (Executive Report View)',
     },
     {
-      id: 'usr-demo-direktur_teknik',
+      id: 'usr-demo-manager_teknik',
       email: 'dirtek@smsi.co.id',
       nama_lengkap: 'Ir. Bagus Pratama',
-      role: 'direktur_teknik',
-      jabatan: 'Direktur Teknik',
+      role: 'manager_teknik',
+      jabatan: 'Manager Teknik',
     },
     {
       id: 'usr-demo-direktur_keuangan',
@@ -131,11 +131,11 @@ function buildSeedUsers(now: string): StoredUser[] {
       jabatan: 'Staf Gudang',
     },
     {
-      id: 'usr-demo-kepala_mandor',
+      id: 'usr-demo-staf_teknik',
       email: 'kapmandor@smsi.co.id',
       nama_lengkap: 'Budi Santoso',
-      role: 'kepala_mandor',
-      jabatan: 'Kepala Mandor',
+      role: 'staf_teknik',
+      jabatan: 'Staf Teknik',
     },
     {
       id: 'usr-demo-mandor',

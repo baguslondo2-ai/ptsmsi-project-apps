@@ -56,10 +56,12 @@ export const REALTIME_SYNC_TABLES = [
   'piutang',
   // 11. Kelola Pengguna & RBAC + Cloud Module Store
   'rbac_settings',
-  // 12. Pengaturan Absensi & Geofencing + WA Teknisi
+  // 12. Pengaturan Absensi & Geofencing + WA Teknisi + Dynamic UI Builder
   'pengaturan_sistem',
   'pengaturan_absensi',
   'lokasi_perusahaan',
+  'app_dynamic_config',
+  'app_dynamic_records',
   // Notifikasi & Audit
   'notifikasi',
   'audit_logs',
@@ -343,14 +345,15 @@ export function useSupabaseRealtimeSync({
                 prev.role === 'admin_aplikasi' &&
                 (token.endsWith(':admin_aplikasi') ||
                   String(prev.email || '').toLowerCase() === 'superadmin@smsi.co.id');
-              const keepDirtek =
-                prev.role === 'direktur_teknik' &&
-                (token.endsWith(':direktur_teknik') ||
+              const keepManagerTeknik =
+                prev.role === 'manager_teknik' &&
+                (token.endsWith(':manager_teknik') ||
+                  token.endsWith(':direktur_teknik') ||
                   String(prev.email || '').toLowerCase() === 'dirtek@smsi.co.id');
               const resolvedRole = keepAdminAplikasi
                 ? 'admin_aplikasi'
-                : keepDirtek
-                  ? 'direktur_teknik'
+                : keepManagerTeknik
+                  ? 'manager_teknik'
                   : keepAdminKantor
                     ? 'admin_kantor'
                     : liveRole;

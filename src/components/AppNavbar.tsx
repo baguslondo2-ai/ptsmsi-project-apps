@@ -220,11 +220,11 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     if (slot1Primary) reserved.add(slot1Primary.id);
 
     const slot2Preferred =
-      user.role === 'direktur_teknik' ? byId('proyek') : byId('arus_kas');
+      user.role === 'manager_teknik' ? byId('proyek') : byId('arus_kas');
     if (slot2Preferred && !reserved.has(slot2Preferred.id)) reserved.add(slot2Preferred.id);
 
     const slot4Preferred =
-      user.role === 'direktur_teknik'
+      user.role === 'manager_teknik'
         ? byId('rotasi_mandor')
         : user.role === 'direktur_keuangan'
           ? byId('gudang_pengajuan')
@@ -387,13 +387,37 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     }
 
     const rolePriorities: Partial<Record<UserProfile['role'], ModuleId[]>> = {
-      direktur_teknik: [
+      admin_aplikasi: [
+        'dashboard',
+        'system_builder',
         'proyek',
+        'progres_pekerjaan',
+        'persiapan_keberangkatan',
+        'kelola_pengguna',
+      ],
+      manager_teknik: [
+        'proyek',
+        'progres_pekerjaan',
+        'persiapan_keberangkatan',
         'gudang_pengajuan',
         'rotasi_mandor',
         'driver_armada',
         'material',
         'pengeluaran',
+      ],
+      staf_teknik: [
+        'rotasi_mandor',
+        'persiapan_keberangkatan',
+        'progres_pekerjaan',
+        'proyek',
+        'material',
+        'pengeluaran',
+      ],
+      laden: [
+        'persiapan_keberangkatan',
+        'proyek',
+        'progres_pekerjaan',
+        'dashboard_karyawan',
       ],
       direktur_keuangan: [
         'arus_kas',
@@ -401,6 +425,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         'gudang_pengajuan',
         'payroll',
         'proyek',
+        'progres_pekerjaan',
         'driver_armada',
       ],
     };
@@ -408,6 +433,8 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     const priorityIds: ModuleId[] = rolePriorities[user.role] || [
       'dashboard',
       'proyek',
+      'progres_pekerjaan',
+      'persiapan_keberangkatan',
       'pengeluaran',
       'gudang_pengajuan',
       'rotasi_mandor',

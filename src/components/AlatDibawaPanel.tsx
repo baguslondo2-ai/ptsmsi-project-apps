@@ -135,7 +135,7 @@ export const AlatDibawaPanel: React.FC<AlatDibawaPanelProps> = ({
             <ClipboardCheck className="w-6 h-6 text-[#94A3B8] mx-auto mb-2" />
             <p className="text-xs font-bold text-[#CBD5E1]">Belum ada catatan alat dibawa</p>
             <p className="text-[11px] text-[#94A3B8] mt-1">
-              Laden dapat mencatat daftar alat yang dibawa ke proyek pada Tab Proyek &amp; Sub-Pekerjaan (sub-tab Alat Dibawa ke Lapangan).
+              Laden dapat mencatat daftar alat yang dibawa ke proyek pada Tab Penambahan Pekerjaan (sub-tab Alat Dibawa ke Lapangan).
             </p>
           </div>
         ) : (

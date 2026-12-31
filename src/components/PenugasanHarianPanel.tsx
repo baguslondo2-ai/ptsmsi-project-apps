@@ -66,7 +66,7 @@ export const PenugasanHarianPanel: React.FC<PenugasanHarianPanelProps> = ({
 
   const canManage =
     user.role === 'admin_aplikasi' ||
-    user.role === 'kepala_mandor' ||
+    user.role === 'staf_teknik' ||
     user.role === 'admin_kantor' ||
     user.role === 'mandor' ||
     effectiveDailyRole === 'mandor';

@@ -33,6 +33,7 @@ import {
   buildFieldWorkerRoster,
   getTodayWibDateStr,
 } from '../../utils/dailyRole';
+import { PersiapanKeberangkatanFeedCard } from '../PersiapanKeberangkatanFeedCard';
 import { formatJamWib, formatTanggal } from '../../utils/format';
 import { AlatDibawaPanel } from '../AlatDibawaPanel';
 import { BentoCard, BentoContainer } from '../BentoMotion';
@@ -338,7 +339,7 @@ export const TimAbsensiModule: React.FC<TimAbsensiModuleProps> = ({
 
   const canManageRoles =
     isOfficeOrSuperAdmin(user.role) ||
-    user.role === 'kepala_mandor' ||
+    user.role === 'staf_teknik' ||
     user.role === 'mandor' ||
     effectiveDailyRole === 'mandor';
 
@@ -1114,6 +1115,16 @@ export const TimAbsensiModule: React.FC<TimAbsensiModuleProps> = ({
               </div>
             )}
           </div>
+        </BentoCard>
+      )}
+
+      {/* Feed Real-Time Laporan Persiapan Keberangkatan (Laden -> Staf Teknik) */}
+      {(user.role === 'staf_teknik' || isOfficeOrSuperAdmin(user.role)) && (
+        <BentoCard>
+          <PersiapanKeberangkatanFeedCard
+            items={data.persiapan_keberangkatan || []}
+            maxItems={4}
+          />
         </BentoCard>
       )}
     </BentoContainer>

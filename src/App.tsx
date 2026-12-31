@@ -3,12 +3,15 @@ import {
   AlertCircle,
   Briefcase,
   CheckCircle2,
+  ClipboardCheck,
   FileText,
   LayoutDashboard,
   MapPin,
   Package,
   Receipt,
   Shield,
+  Sliders,
+  TrendingUp,
   Truck,
   UserCheck,
   Users,
@@ -36,8 +39,14 @@ import { KelolaPenggunaModule } from './components/modules/KelolaPenggunaModule'
 import { PengaturanAbsensiModule } from './components/modules/PengaturanAbsensiModule';
 import { PengeluaranModule } from './components/modules/PengeluaranModule';
 import { PiutangModule } from './components/modules/PiutangModule';
+import { PersiapanKeberangkatanModule } from './components/modules/PersiapanKeberangkatanModule';
+import { ProgresPekerjaanModule } from './components/modules/ProgresPekerjaanModule';
 import { ProyekModule } from './components/modules/ProyekModule';
+import { SystemBuilderModule } from './components/modules/SystemBuilderModule';
 import { TimAbsensiModule } from './components/modules/TimAbsensiModule';
+import { DynamicWidgetRenderer } from './components/dynamic/DynamicWidgetRenderer';
+import { getDynamicIcon } from './components/dynamic/DynamicIcon';
+import { DynamicConfigProvider, useDynamicConfig } from './context/DynamicConfigContext';
 import { GlobalSupabaseSyncProvider } from './context/DataContext';
 import { apiFetch } from './lib/api';
 import { buildFleetAlerts } from './utils/fleetMaintenance';
@@ -61,7 +70,9 @@ import { getTodayWibDateStr, resolveEffectiveDailyRole } from './utils/dailyRole
 
 const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard', label: 'Dashboard & Laporan', shortLabel: 'Dashboard', icon: LayoutDashboard },
-  { id: 'proyek', label: 'Proyek & Sub-Pekerjaan', shortLabel: 'Proyek', icon: Briefcase },
+  { id: 'proyek', label: 'Penambahan Pekerjaan', shortLabel: 'Pekerjaan', icon: Briefcase },
+  { id: 'progres_pekerjaan', label: 'Progres Pekerjaan', shortLabel: 'Progres', icon: TrendingUp },
+  { id: 'persiapan_keberangkatan', label: 'Persiapan Keberangkatan', shortLabel: 'Berangkat', icon: ClipboardCheck },
   { id: 'arus_kas', label: 'Arus Kas Rekening', shortLabel: 'Arus Kas', icon: Wallet },
   { id: 'pengeluaran', label: 'Pengeluaran', shortLabel: 'Pengeluaran', icon: FileText },
   { id: 'material', label: 'Gudang & Fasilitas', shortLabel: 'Gudang', icon: Package },
@@ -73,7 +84,104 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'dashboard_karyawan', label: 'Dashboard Karyawan', shortLabel: 'Absen', icon: UserCheck },
   { id: 'kelola_pengguna', label: 'Kelola Pengguna & RBAC', shortLabel: 'Pengguna', icon: Shield },
   { id: 'pengaturan_absensi', label: 'Pengaturan Absensi & Geofencing', shortLabel: 'Geofence', icon: MapPin },
+  { id: 'system_builder', label: 'System & UI Builder', shortLabel: 'Builder', icon: Sliders },
 ];
+
+const DynamicNavbarBridge: React.FC<{
+  user: UserProfile;
+  baseAllowedNavItems: NavItem[];
+  activeModule: ModuleId;
+  pendingUserCount: number;
+  loadingData: boolean;
+  onSelectModule: (id: ModuleId) => void;
+  onSyncData: () => void;
+  onLogout: () => void;
+  dailyRole?: ReturnType<typeof normalizeDailyFieldRole>;
+}> = (props) => {
+  const { config } = useDynamicConfig();
+  const effectiveItems = useMemo<NavItem[]>(() => {
+    const overrides = config.roleMenus[props.user.role];
+    if (!overrides || overrides.length === 0) return props.baseAllowedNavItems;
+    const baseById = new Map(props.baseAllowedNavItems.map((i) => [i.id as string, i]));
+    const result: NavItem[] = [];
+    const sorted = [...overrides].sort((a, b) => a.order - b.order);
+    for (const ov of sorted) {
+      if (ov.hidden) continue;
+      if (ov.id === 'system_builder' && props.user.role !== 'admin_aplikasi') continue;
+      const base = baseById.get(ov.id);
+      if (base) {
+        result.push({
+          ...base,
+          label: ov.label || base.label,
+          shortLabel: ov.shortLabel || base.shortLabel,
+          icon: ov.icon ? getDynamicIcon(ov.icon) : base.icon,
+        });
+      } else if (ov.isCustom) {
+        result.push({
+          id: ov.id as ModuleId,
+          label: ov.label,
+          shortLabel: ov.shortLabel || ov.label.slice(0, 10),
+          icon: getDynamicIcon(ov.icon),
+        });
+      }
+    }
+    // Pastikan Admin Aplikasi selalu tetap punya akses ke System & UI Builder & Kelola Pengguna
+    if (props.user.role === 'admin_aplikasi') {
+      for (const criticalId of ['system_builder', 'kelola_pengguna'] as const) {
+        if (!result.some((r) => r.id === criticalId)) {
+          const base = baseById.get(criticalId);
+          if (base) result.push(base);
+        }
+      }
+    }
+    return result.length > 0 ? result : props.baseAllowedNavItems;
+  }, [config.roleMenus, props.user.role, props.baseAllowedNavItems]);
+
+  return (
+    <AppNavbar
+      user={props.user}
+      allowedNavItems={effectiveItems}
+      activeModule={props.activeModule}
+      pendingUserCount={props.pendingUserCount}
+      loadingData={props.loadingData}
+      onSelectModule={props.onSelectModule}
+      onSyncData={props.onSyncData}
+      onLogout={props.onLogout}
+      dailyRole={props.dailyRole}
+    />
+  );
+};
+
+const DynamicWidgetsSlot: React.FC<{
+  user: UserProfile;
+  data: AppDataset;
+  activeModule: ModuleId;
+  onNavigate: (id: ModuleId) => void;
+  onNotify: (msg: string, type?: 'success' | 'error') => void;
+  builtInModuleIds: Set<string>;
+}> = ({ user, data, activeModule, onNavigate, onNotify, builtInModuleIds }) => {
+  const { config, getWidgetsForTab } = useDynamicConfig();
+  const widgets = getWidgetsForTab(user.role, activeModule);
+  const isBuiltIn = builtInModuleIds.has(activeModule);
+  const customTabMeta = (config.roleMenus[user.role] || []).find((t) => t.id === activeModule);
+
+  if (isBuiltIn && widgets.length === 0) return null;
+
+  return (
+    <DynamicWidgetRenderer
+      widgets={widgets}
+      user={user}
+      data={data}
+      tabId={activeModule}
+      onNavigate={onNavigate}
+      onNotify={onNotify}
+      isCustomTab={!isBuiltIn}
+      tabTitle={customTabMeta?.label}
+    />
+  );
+};
+
+const BUILT_IN_MODULE_IDS = new Set<string>(NAV_ITEMS.map((n) => n.id));
 
 function normalizeRolePermissions(
   raw?: Record<UserRole, ModuleId[]>
@@ -95,6 +203,21 @@ function normalizeRolePermissions(
         })
       )
     );
+    if (normalized.includes('proyek') && !normalized.includes('progres_pekerjaan')) {
+      const idx = normalized.indexOf('proyek');
+      normalized.splice(idx + 1, 0, 'progres_pekerjaan');
+    }
+    if (
+      ['admin_aplikasi', 'admin_kantor', 'direktur_utama', 'manager_teknik', 'staf_teknik', 'mandor', 'laden'].includes(roleKey) &&
+      !normalized.includes('persiapan_keberangkatan')
+    ) {
+      const idx = normalized.indexOf('progres_pekerjaan');
+      if (idx !== -1) {
+        normalized.splice(idx + 1, 0, 'persiapan_keberangkatan');
+      } else {
+        normalized.push('persiapan_keberangkatan');
+      }
+    }
     result[roleKey] = normalized;
   }
   return result;
@@ -198,14 +321,26 @@ export default function App() {
       if (activeRole === 'mandor') {
         const timItem = NAV_ITEMS.find((i) => i.id === 'rotasi_mandor');
         const pryItem = NAV_ITEMS.find((i) => i.id === 'proyek');
+        const progItem = NAV_ITEMS.find((i) => i.id === 'progres_pekerjaan');
+        const pkbItem = NAV_ITEMS.find((i) => i.id === 'persiapan_keberangkatan');
         const payItem = NAV_ITEMS.find((i) => i.id === 'payroll');
         if (timItem) items.push({ ...timItem, label: 'Tim & Absensi', shortLabel: 'Tim/Absen' });
-        if (pryItem) items.push({ ...pryItem, label: 'Proyek & Progres', shortLabel: 'Proyek' });
+        if (pryItem) items.push({ ...pryItem, label: 'Penambahan Pekerjaan', shortLabel: 'Pekerjaan' });
+        if (progItem) items.push({ ...progItem, label: 'Progres Pekerjaan', shortLabel: 'Progres' });
+        if (pkbItem) items.push({ ...pkbItem, label: 'Persiapan Keberangkatan', shortLabel: 'Berangkat' });
         if (payItem) items.push({ ...payItem, label: 'Gaji, Makan & BBM', shortLabel: 'Makan/BBM' });
       } else if (activeRole === 'laden') {
+        const pkbItem = NAV_ITEMS.find((i) => i.id === 'persiapan_keberangkatan');
         const pryItem = NAV_ITEMS.find((i) => i.id === 'proyek');
+        const progItem = NAV_ITEMS.find((i) => i.id === 'progres_pekerjaan');
+        if (pkbItem) {
+          items.push({ ...pkbItem, label: 'Persiapan Keberangkatan', shortLabel: 'Berangkat' });
+        }
         if (pryItem) {
-          items.push({ ...pryItem, label: 'Proyek & Progres Lapangan', shortLabel: 'Progres' });
+          items.push({ ...pryItem, label: 'Penambahan Pekerjaan', shortLabel: 'Pekerjaan' });
+        }
+        if (progItem) {
+          items.push({ ...progItem, label: 'Progres Pekerjaan', shortLabel: 'Progres' });
         }
       } else if (activeRole === 'driver') {
         const drvItem = NAV_ITEMS.find((i) => i.id === 'driver_armada');
@@ -230,6 +365,7 @@ export default function App() {
         (item) =>
           item.id !== 'kelola_pengguna' &&
           item.id !== 'pengaturan_absensi' &&
+          item.id !== 'system_builder' &&
           item.id !== 'dashboard_karyawan' &&
           (item.id === 'dashboard' || allowed.includes(item.id))
       );
@@ -238,14 +374,16 @@ export default function App() {
       (item) =>
         item.id !== 'kelola_pengguna' &&
         item.id !== 'pengaturan_absensi' &&
+        item.id !== 'system_builder' &&
         (allowed.includes(item.id) ||
           (isDirectorRole(user.role) && item.id === 'rotasi_mandor') ||
-          (user.role === 'direktur_teknik' && item.id === 'gudang_pengajuan'))
+          (user.role === 'manager_teknik' && item.id === 'gudang_pengajuan'))
     );
   }, [user, rolePermissions, effectiveDailyRole]);
 
   useEffect(() => {
     if (!user || allowedNavItems.length === 0) return;
+    if (String(activeModule).startsWith('custom_')) return;
     if (!allowedNavItems.some((item) => item.id === activeModule)) {
       setActiveModule(allowedNavItems[0].id);
     }
@@ -314,13 +452,13 @@ export default function App() {
         if (chosenRole === 'driver') {
           setActiveModule('driver_armada');
         } else if (chosenRole === 'laden') {
-          setActiveModule('proyek');
+          setActiveModule('persiapan_keberangkatan');
         } else if (chosenRole === 'mandor') {
-          setActiveModule('rotasi_mandor');
+          setActiveModule('progres_pekerjaan');
         } else {
           setActiveModule('dashboard_karyawan');
         }
-      } else if (safeRole === 'kepala_mandor') {
+      } else if (safeRole === 'staf_teknik') {
         setActiveModule('rotasi_mandor');
       } else {
         const allowed = (
@@ -388,10 +526,10 @@ export default function App() {
     }
   }, [user, data]);
 
-  // Notifikasi Real-Time & Push OS ke Kepala Mandor & Direktur Teknik saat Driver memilih armada hari ini
+  // Notifikasi Real-Time & Push OS ke Staf Teknik & Manager Teknik saat Driver memilih armada hari ini
   useEffect(() => {
     if (!user || !data) return;
-    if (user.role !== 'kepala_mandor' && user.role !== 'direktur_teknik') return;
+    if (user.role !== 'staf_teknik' && user.role !== 'manager_teknik') return;
     const list = (data.notifikasi || []).filter(
       (n) =>
         n.tipe === 'ARMADA_DIPAKAI' &&
@@ -570,6 +708,7 @@ export default function App() {
           </BentoRevealContext.Provider>
         </NotificationProvider>
       ) : (
+        <DynamicConfigProvider token={token} user={user} data={data} onNotify={showToast}>
         <NotificationProvider role={user.role} notifications={combinedNotifications}>
         <BentoRevealContext.Provider value={true}>
       {quotaBanner}
@@ -596,9 +735,9 @@ export default function App() {
         className="relative z-10 min-h-screen bg-architectural-canvas text-[#F8FAFC] flex flex-col"
       >
         {/* Floating Vertical Pill Navbar (Desktop md+) & Floating Bottom Tab Bar (Mobile) */}
-        <AppNavbar
+        <DynamicNavbarBridge
           user={user}
-          allowedNavItems={allowedNavItems}
+          baseAllowedNavItems={allowedNavItems}
           activeModule={activeModule}
           pendingUserCount={pendingUserCount}
           loadingData={loadingData}
@@ -675,6 +814,24 @@ export default function App() {
               )}
               {activeModule === 'proyek' && (
                 <ProyekModule
+                  data={data}
+                  token={token}
+                  user={user}
+                  onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
+                />
+              )}
+              {activeModule === 'progres_pekerjaan' && (
+                <ProgresPekerjaanModule
+                  data={data}
+                  token={token}
+                  user={user}
+                  onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
+                />
+              )}
+              {activeModule === 'persiapan_keberangkatan' && (
+                <PersiapanKeberangkatanModule
                   data={data}
                   token={token}
                   user={user}
@@ -785,6 +942,33 @@ export default function App() {
                   onRefresh={() => fetchData(token)}
                 />
               )}
+              {activeModule === 'system_builder' && user.role === 'admin_aplikasi' && (
+                <SystemBuilderModule
+                  token={token}
+                  user={user}
+                  data={data}
+                  baseNavItems={NAV_ITEMS.map((n) => ({
+                    id: n.id,
+                    label: n.label,
+                    shortLabel: n.shortLabel,
+                  }))}
+                  rolePermissions={rolePermissions}
+                  onRbacSaved={(updated) => setRolePermissions(normalizeRolePermissions(updated))}
+                  onNotify={showToast}
+                />
+              )}
+
+              {/* Renderer Dinamis Real-Time (KPI, Form, Tabel Editable, Tombol Aksi / Tab Kustom) */}
+              {activeModule !== 'system_builder' && (
+                <DynamicWidgetsSlot
+                  user={user}
+                  data={data}
+                  activeModule={activeModule}
+                  onNavigate={handleSelectModule}
+                  onNotify={showToast}
+                  builtInModuleIds={BUILT_IN_MODULE_IDS}
+                />
+              )}
             </>
           ) : null}
         </div>
@@ -793,6 +977,7 @@ export default function App() {
       </div>
         </BentoRevealContext.Provider>
         </NotificationProvider>
+        </DynamicConfigProvider>
       )}
     </GlobalSupabaseSyncProvider>
   );

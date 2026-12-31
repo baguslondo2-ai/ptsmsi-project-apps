@@ -49,7 +49,7 @@ const FLOW_STEPS = [
   'Dir. Teknik Ajukan',
   'Validasi Dir. Keuangan',
   'Approval Final Dir. Utama',
-  'Kepala Mandor & Lapangan',
+  'Staf Teknik & Lapangan',
 ];
 
 function formatCompactMoney(val: number): string {
@@ -104,7 +104,7 @@ export const DirectorProyekCompactView: React.FC<DirectorProyekCompactViewProps>
   const handleDirutAction = async (proyek: Proyek, decision: 'approve' | 'revisi') => {
     if (decision === 'approve' && (!isFinanceApproved(proyek) || proyek.status !== 'Menunggu Dirut')) {
       onNotify(
-        'Proyek belum disetujui Direktur Keuangan. Validasi biaya wajib selesai sebelum diserahkan ke Kepala Mandor.',
+        'Proyek belum disetujui Direktur Keuangan. Validasi biaya wajib selesai sebelum diserahkan ke Staf Teknik.',
         'error'
       );
       return;
@@ -125,8 +125,8 @@ export const DirectorProyekCompactView: React.FC<DirectorProyekCompactViewProps>
       await onRefresh();
       onNotify(
         decision === 'approve'
-          ? 'Approval final selesai! Proyek resmi diserahkan ke Kepala Mandor.'
-          : 'Permintaan revisi telah dikirim kembali ke Direktur Teknik.'
+          ? 'Approval final selesai! Proyek resmi diserahkan ke Staf Teknik.'
+          : 'Permintaan revisi telah dikirim kembali ke Manager Teknik.'
       );
     } catch (err) {
       onNotify((err as Error).message, 'error');
@@ -146,7 +146,7 @@ export const DirectorProyekCompactView: React.FC<DirectorProyekCompactViewProps>
   return (
     <div className="space-y-4">
       <FeatureHeader
-        title="Proyek & Sub-Pekerjaan"
+        title="Penambahan Pekerjaan"
         subtitle="Ringkasan kontrak, alur persetujuan berjenjang & pemantauan real-time Direktur Utama"
         icon={Briefcase}
         user={user}
@@ -345,7 +345,7 @@ export const DirectorProyekCompactView: React.FC<DirectorProyekCompactViewProps>
             Belum ada proyek pada tahap ini
           </p>
           <p className="text-xs text-[#94A3B8] max-w-sm">
-            Data proyek dan persetujuan akan tampil otomatis secara real-time saat Direktur Teknik mengajukan proyek baru ke database Supabase.
+            Data pekerjaan akan tampil otomatis secara real-time saat Manager Teknik menyimpan pekerjaan baru ke database Supabase.
           </p>
         </section>
       ) : (
@@ -512,7 +512,7 @@ export const DirectorProyekCompactView: React.FC<DirectorProyekCompactViewProps>
                           ) : (
                             <CheckCircle2 className="w-4 h-4 shrink-0" />
                           )}
-                          <span>Approve Final &amp; Serahkan ke Kepala Mandor</span>
+                          <span>Approve Final &amp; Serahkan ke Staf Teknik</span>
                         </button>
                         <button
                           type="button"

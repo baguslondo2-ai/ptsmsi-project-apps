@@ -30,6 +30,7 @@ import { formatJamWib, formatRupiah, formatTanggal } from '../utils/format';
 import { BentoCard, BentoContainer } from './BentoMotion';
 import { FinancialChartsWideStack } from './charts/FinancialChartsWideStack';
 import { FeatureHeader } from './FeatureHeader';
+import { PersiapanKeberangkatanFeedCard } from './PersiapanKeberangkatanFeedCard';
 
 interface AdminKantorDashboardProps {
   data: AppDataset;
@@ -352,7 +353,7 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {[
             {
-              title: '1. Proyek & Progres',
+              title: '1. Penambahan Pekerjaan',
               mod: 'proyek' as ModuleId,
               tab: 'PROYEK' as AdminTab,
               stats: [
@@ -464,7 +465,7 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
             <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-400/15">
               <div>
                 <h3 className="text-sm sm:text-base font-extrabold text-[#F8FAFC]">
-                  1. Rekap Proyek &amp; Sub-Pekerjaan
+                  1. Rekap Penambahan Pekerjaan
                 </h3>
                 <p className="text-[11px] text-[#94A3B8]">
                   {report.proyekList.length} proyek · Total kontrak{' '}
@@ -1123,6 +1124,15 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
           </BentoCard>
         </div>
       )}
+
+      {/* Feed Real-Time Laporan Persiapan Keberangkatan dari Akun Laden */}
+      <BentoCard>
+        <PersiapanKeberangkatanFeedCard
+          items={data.persiapan_keberangkatan || []}
+          maxItems={4}
+          onOpenAll={() => onNavigate('persiapan_keberangkatan')}
+        />
+      </BentoCard>
     </BentoContainer>
   );
 };

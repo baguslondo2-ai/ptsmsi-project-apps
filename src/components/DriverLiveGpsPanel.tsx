@@ -370,7 +370,7 @@ export const DriverLiveGpsPanel: React.FC<DriverLiveGpsPanelProps> = ({
               {unit.nama_unit} · <span className="font-mono-num text-sky-300">{unit.plat_nomor}</span>
             </h3>
             <p className="text-[11px] text-[#94A3B8]">
-              Lokasi langsung disiarkan ke Peta Direktur Utama &amp; Direktur Teknik secara
+              Lokasi langsung disiarkan ke Peta Direktur Utama &amp; Manager Teknik secara
               real-time. Screen Wake Lock otomatis menahan layar HP tetap menyala selama perjalanan.
             </p>
           </div>

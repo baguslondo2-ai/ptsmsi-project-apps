@@ -43,6 +43,7 @@ import { FinancialChartsWideStack } from './charts/FinancialChartsWideStack';
 import { CompanyLogo } from './CompanyLogo';
 import { FeatureHeader } from './FeatureHeader';
 import { ManifestTimPanel } from './ManifestTimPanel';
+import { PersiapanKeberangkatanFeedCard } from './PersiapanKeberangkatanFeedCard';
 import { PenugasanHarianPanel } from './PenugasanHarianPanel';
 import { ProjectApprovalWorkflowPanel } from './ProjectApprovalWorkflowPanel';
 
@@ -113,7 +114,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
 }) => {
   const isAdminApp = user.role === 'admin_aplikasi';
   const isAdminKantor = user.role === 'admin_kantor';
-  const isDirtek = user.role === 'direktur_teknik';
+  const isManagerTeknik = user.role === 'manager_teknik';
   const isDirkeu = user.role === 'direktur_keuangan';
 
   const [activeOpsTab, setActiveOpsTab] = useState<OpsTab>('approval');
@@ -271,11 +272,11 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
         modeText: 'Rekap Multi-Divisi & Export Laporan Resmi',
       };
     }
-    if (isDirtek) {
+    if (isManagerTeknik) {
       return {
-        title: 'Dashboard Teknis & Lapangan · Direktur Teknik',
-        subtitle: `Periode ${NAMA_BULAN[bulan - 1]} ${tahun} · ${proyekSummary.count} proyek aktif · ${(data.armada || []).length} unit armada · Real-time Supabase`,
-        modeText: 'Pengajuan Proyek Tahap 1, Progres & Armada CAD',
+        title: 'Dashboard Teknis & Lapangan · Manager Teknik',
+        subtitle: `Periode ${NAMA_BULAN[bulan - 1]} ${tahun} · ${proyekSummary.count} pekerjaan terdaftar · ${(data.armada || []).length} unit armada · Real-time Supabase`,
+        modeText: 'Monitoring Pekerjaan Teknis, Material PLN & Armada',
       };
     }
     if (isDirkeu) {
@@ -290,7 +291,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
       subtitle: `Periode ${NAMA_BULAN[bulan - 1]} ${tahun} · ${data.rekening.length} rekening aktif · ${arusKasCount} mutasi bulan ini · Real-time Supabase`,
       modeText: 'Mode Baca Eksekutif & Validasi Final Proyek',
     };
-  }, [isAdminApp, isAdminKantor, isDirtek, isDirkeu, bulan, tahun, data.rekening.length, data.armada, proyekSummary.count, arusKasCount]);
+  }, [isAdminApp, isAdminKantor, isManagerTeknik, isDirkeu, bulan, tahun, data.rekening.length, data.armada, proyekSummary.count, arusKasCount]);
 
   const opsTabs = useMemo<
     Array<{
@@ -302,12 +303,12 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
       badgeTone?: 'amber' | 'rose' | 'neutral';
     }>
   >(() => {
-    if (isDirtek) {
+    if (isManagerTeknik) {
       return [
         {
           id: 'approval',
-          label: 'Ajukan Proyek & Estimasi (Tahap 1)',
-          shortLabel: 'Proyek & Pengajuan',
+          label: 'Penambahan Pekerjaan & Alur',
+          shortLabel: 'Pekerjaan',
           icon: Briefcase,
           badge: proyekSummary.waitingDirkeuCount + proyekSummary.revisiCount,
           badgeTone: proyekSummary.revisiCount > 0 ? 'rose' : proyekSummary.waitingDirkeuCount > 0 ? 'amber' : 'neutral',
@@ -512,7 +513,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
 
     return dirutBase;
   }, [
-    isDirtek,
+    isManagerTeknik,
     isDirkeu,
     isAdminApp,
     isAdminKantor,
@@ -549,9 +550,9 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
         { id: 'proyek', label: 'Edit Proyek & Sub', icon: Briefcase },
       ];
     }
-    if (isDirtek) {
+    if (isManagerTeknik) {
       return [
-        { id: 'proyek', label: 'Proyek & Sub-Pekerjaan', icon: Briefcase },
+        { id: 'proyek', label: 'Penambahan Pekerjaan', icon: Briefcase },
         { id: 'proyek', label: 'Progres Lapangan', icon: ClipboardList },
         { id: 'driver_armada', label: 'Armada & Blueprint CAD', icon: Truck },
         { id: 'rotasi_mandor', label: 'Tim & Absensi', icon: Users },
@@ -569,7 +570,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
     }
     if (isAdminKantor) {
       return [
-        { id: 'proyek', label: 'Proyek', icon: Briefcase },
+        { id: 'proyek', label: 'Penambahan Pekerjaan', icon: Briefcase },
         { id: 'pengeluaran', label: 'Pengeluaran', icon: FileText },
         {
           id: 'gudang_pengajuan',
@@ -588,7 +589,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
       ];
     }
     return [];
-  }, [isAdminApp, isAdminKantor, isDirtek, isDirkeu, data.pending_user_count, pendingPengajuanAlat.length, fleetAlerts.length]);
+  }, [isAdminApp, isAdminKantor, isManagerTeknik, isDirkeu, data.pending_user_count, pendingPengajuanAlat.length, fleetAlerts.length]);
 
   return (
     <div className="space-y-4">
@@ -729,7 +730,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
                 ? 'Akses Penuh Admin:'
                 : isAdminKantor
                   ? 'Rekap Multi-Divisi:'
-                  : isDirtek
+                  : isManagerTeknik
                     ? 'Fokus Teknis:'
                     : 'Fokus Keuangan:'}
             </span>
@@ -757,147 +758,104 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
       </section>
 
       {/* 8 KARTU STATISTIK KPI UTAMA (1 KOLOM MOBILE -> 2 KOLOM TABLET -> 4 KOLOM DESKTOP) */}
-      {isDirtek ? (
-        <section
-          aria-label="8 Kartu KPI Proyek dan Teknis"
-          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch"
-        >
-          {/* Dirtek Card 1 — Total Nilai Proyek */}
-          <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
-            <div className="flex items-start justify-between gap-1.5">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
-                <Briefcase className="w-3.5 h-3.5 text-[#E2E8F0] shrink-0" />
-                <span>Total Nilai Proyek</span>
-              </span>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-[22px] xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
-              {proyekSummary.totalNilai > 0 ? formatCompactRp(proyekSummary.totalNilai) : 'Rp 0'}
-            </p>
-            <p className="text-[11px] text-[#94A3B8]">
-              {formatRupiah(proyekSummary.totalNilai)} · {proyekSummary.count} proyek
-            </p>
-          </div>
-
-          {/* Dirtek Card 2 — % Progres Fisik */}
-          <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
-            <div className="flex items-start justify-between gap-1.5">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
-                <Gauge className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
-                <span>% Progres Fisik</span>
-              </span>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-[22px] xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
-              {proyekSummary.avgPct}%
-            </p>
-            <div className="space-y-1">
-              <div className="w-full h-1.5 rounded-full bg-slate-800/90 overflow-hidden">
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#CBD5E1] to-[#FFFFFF]"
-                  style={{ width: `${Math.min(100, Math.max(0, proyekSummary.avgPct))}%` }}
-                />
+      {isManagerTeknik ? (
+        (() => {
+          const allJobs = data.proyek || [];
+          const plnUp3Jobs = allJobs.filter(
+            (p) =>
+              p.pemberi_kerja === 'PLN UP3 Pekalongan' ||
+              String(p.klien || '').toLowerCase().includes('pekalongan') ||
+              (p.sumber_klien === 'PLN' && !p.pemberi_kerja)
+          );
+          const runningJobs = allJobs.filter((p) => {
+            const pct = Number(p.progres_total_persen ?? 0);
+            return p.status !== 'Selesai' && p.status !== 'Ditolak' && (p.status === 'Berjalan' || p.status === 'Diserahkan ke Lapangan' || (pct > 0 && pct < 100));
+          });
+          const completedJobs = allJobs.filter(
+            (p) => p.status === 'Selesai' || Number(p.progres_total_persen ?? 0) >= 100
+          );
+          const activeFleetReady = Math.max(0, (data.armada || []).length - fleetAlerts.length);
+          return (
+            <section
+              aria-label="4 Kartu KPI Pekerjaan Teknis Manager Teknik"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-stretch"
+            >
+              {/* Card 1 — Total Pekerjaan Terdaftar */}
+              <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
+                <div className="flex items-start justify-between gap-1.5">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
+                    <Briefcase className="w-3.5 h-3.5 text-[#E2E8F0] shrink-0" />
+                    <span>Total Pekerjaan Terdaftar</span>
+                  </span>
+                </div>
+                <p className="text-2xl sm:text-3xl lg:text-[26px] xl:text-[30px] font-bold dark-metallic-number tracking-tight leading-tight">
+                  {allJobs.length}
+                </p>
+                <p className="text-[11px] text-[#94A3B8]">
+                  Seluruh paket pekerjaan aktif di database
+                </p>
               </div>
-              <p className="text-[11px] text-[#94A3B8]">Rata-rata progres lapangan</p>
-            </div>
-          </div>
 
-          {/* Dirtek Card 3 — Dana Terpakai Proyek */}
-          <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
-            <div className="flex items-start justify-between gap-1.5">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
-                <Coins className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
-                <span>Dana Terpakai Proyek</span>
-              </span>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-[22px] xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
-              {proyekSummary.totalDana > 0 ? formatCompactRp(proyekSummary.totalDana) : 'Rp 0'}
-            </p>
-            <p className="text-[11px] text-[#94A3B8]">
-              {proyekSummary.totalNilai > 0
-                ? `Serapan ${Math.round((proyekSummary.totalDana / proyekSummary.totalNilai) * 100)}% kontrak`
-                : 'Realisasi kumulatif Rp 0'}
-            </p>
-          </div>
+              {/* Card 2 — Pekerjaan PLN UP3 Pekalongan */}
+              <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
+                <div className="flex items-start justify-between gap-1.5">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                    <span>Pekerjaan PLN UP3 Pekalongan</span>
+                  </span>
+                </div>
+                <p className="text-2xl sm:text-3xl lg:text-[26px] xl:text-[30px] font-bold dark-metallic-number tracking-tight leading-tight">
+                  {plnUp3Jobs.length}
+                </p>
+                <p className="text-[11px] text-[#94A3B8]">
+                  {plnUp3Jobs.filter((p) => p.sub_kategori === 'PB/PD').length} PB/PD ·{' '}
+                  {plnUp3Jobs.filter((p) => p.sub_kategori === 'HAR').length} HAR ·{' '}
+                  {plnUp3Jobs.filter((p) => p.sub_kategori === 'AI').length} AI
+                </p>
+              </div>
 
-          {/* Dirtek Card 4 — Sisa Anggaran Proyek */}
-          <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
-            <div className="flex items-start justify-between gap-1.5">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
-                <Wallet className="w-3.5 h-3.5 text-[#CBD5E1] shrink-0" />
-                <span>Sisa Anggaran Proyek</span>
-              </span>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-[22px] xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
-              {proyekSummary.sisa > 0 ? formatCompactRp(proyekSummary.sisa) : 'Rp 0'}
-            </p>
-            <p className="text-[11px] text-[#94A3B8]">
-              {proyekSummary.totalNilai > 0 ? 'Saldo kontrak tersisa' : 'Belum ada sisa kontrak'}
-            </p>
-          </div>
+              {/* Card 3 — Pekerjaan Sedang Berjalan */}
+              <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
+                <div className="flex items-start justify-between gap-1.5">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
+                    <Gauge className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span>Pekerjaan Sedang Berjalan</span>
+                  </span>
+                </div>
+                <p className="text-2xl sm:text-3xl lg:text-[26px] xl:text-[30px] font-bold dark-metallic-number tracking-tight leading-tight">
+                  {runningJobs.length}
+                </p>
+                <div className="space-y-1">
+                  <div className="w-full h-1.5 rounded-full bg-slate-800/90 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#CBD5E1] to-[#FFFFFF]"
+                      style={{ width: `${Math.min(100, Math.max(0, proyekSummary.avgPct))}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-[#94A3B8]">
+                    Rata-rata progres lapangan {proyekSummary.avgPct}%
+                  </p>
+                </div>
+              </div>
 
-          {/* Dirtek Card 5 — Pengajuan Proyek Tahap 1 */}
-          <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
-            <div className="flex items-start justify-between gap-1.5">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#F59E0B] shrink-0" />
-                <span>Proyek Menunggu / Revisi</span>
-              </span>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-[22px] xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
-              {proyekSummary.waitingDirkeuCount + proyekSummary.revisiCount}
-            </p>
-            <p className="text-[11px] text-[#94A3B8]">
-              {proyekSummary.waitingDirkeuCount} di Dirkeu · {proyekSummary.revisiCount} revisi
-            </p>
-          </div>
-
-          {/* Dirtek Card 6 — Laporan Progres Lapangan */}
-          <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
-            <div className="flex items-start justify-between gap-1.5">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
-                <ClipboardList className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
-                <span>Laporan Lapangan</span>
-              </span>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-[22px] xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
-              {(data.laporan_laden || []).length}
-            </p>
-            <p className="text-[11px] text-[#94A3B8]">
-              Update progres fisik real-time tim
-            </p>
-          </div>
-
-          {/* Dirtek Card 7 — Armada & Perawatan CAD */}
-          <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
-            <div className="flex items-start justify-between gap-1.5">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
-                <Truck className="w-3.5 h-3.5 text-[#CBD5E1] shrink-0" />
-                <span>Armada &amp; Crane CAD</span>
-              </span>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-[22px] xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
-              {(data.armada || []).length} Unit
-            </p>
-            <p className="text-[11px] text-[#94A3B8]">
-              {fleetAlerts.length > 0 ? `${fleetAlerts.length} unit alert H-7 / crane` : 'Seluruh unit kondisi siap'}
-            </p>
-          </div>
-
-          {/* Dirtek Card 8 — Tim & Pengajuan Teknis */}
-          <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
-            <div className="flex items-start justify-between gap-1.5">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
-                <Users className="w-3.5 h-3.5 text-[#E2E8F0] shrink-0" />
-                <span>Tim &amp; Pengajuan Teknis</span>
-              </span>
-            </div>
-            <p className="text-2xl sm:text-3xl lg:text-[22px] xl:text-[26px] font-bold dark-metallic-number tracking-tight leading-tight">
-              {kinerjaStats.tepatWaktuHariIni}/{kinerjaStats.list.length} Hadir
-            </p>
-            <p className="text-[11px] text-[#94A3B8]">
-              {pendingPengajuanAlat.length} pengajuan alat/servis · Skor {kinerjaStats.avgSkor.toFixed(0)}%
-            </p>
-          </div>
-        </section>
+              {/* Card 4 — Pekerjaan Selesai 100% */}
+              <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2 min-w-0">
+                <div className="flex items-start justify-between gap-1.5">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8] flex items-center gap-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#22C55E] shrink-0" />
+                    <span>Pekerjaan Selesai 100%</span>
+                  </span>
+                </div>
+                <p className="text-2xl sm:text-3xl lg:text-[26px] xl:text-[30px] font-bold dark-metallic-number tracking-tight leading-tight">
+                  {completedJobs.length}
+                </p>
+                <p className="text-[11px] text-[#94A3B8]">
+                  Armada siap {activeFleetReady}/{(data.armada || []).length} · Tim hadir {kinerjaStats.tepatWaktuHariIni}/{kinerjaStats.list.length}
+                </p>
+              </div>
+            </section>
+          );
+        })()
       ) : (
         <section
           aria-label="8 Kartu KPI Utama"
@@ -1052,42 +1010,42 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
         aria-label="Visualisasi Keuangan dan Anggaran Proyek"
         className="w-full grid grid-cols-1 gap-5"
       >
-        {isDirtek && (
-          <div className="w-full dark-metallic-card !rounded-[32px] p-5 sm:p-6 flex flex-col gap-3">
-            <div className="relative z-10 flex flex-col gap-3">
+        {isManagerTeknik ? (
+          <div className="w-full dark-metallic-card !rounded-[32px] p-5 sm:p-6 flex flex-col gap-4">
+            <div className="relative z-10 flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <h2 className="text-base sm:text-lg font-extrabold text-[#F8FAFC]">
-                    Chart Progres Fisik Proyek
+                    Progres &amp; Distribusi Pekerjaan Teknis
                   </h2>
                   <p className="text-xs text-[#94A3B8]">
-                    Rata-rata progres {proyekSummary.avgPct}% dari {proyekSummary.count} proyek aktif
+                    Rata-rata progres {proyekSummary.avgPct}% dari {proyekSummary.count} pekerjaan terdaftar · Pemantauan armada &amp; tim lapangan
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => onNavigate('proyek')}
-                  className="btn-silver-neu-3d min-h-[34px] px-3.5 py-1.5 text-xs font-extrabold cursor-pointer shrink-0"
+                  className="btn-silver-neu-3d min-h-[36px] px-4 py-1.5 text-xs font-extrabold cursor-pointer shrink-0"
                 >
-                  Buka Proyek
+                  Buka Penambahan Pekerjaan
                 </button>
               </div>
 
               {budgetBars.items.length === 0 ? (
-                <div className="neu-inset rounded-2xl min-h-[220px] p-6 flex flex-col items-center justify-center text-center gap-2">
+                <div className="neu-inset rounded-2xl min-h-[200px] p-6 flex flex-col items-center justify-center text-center gap-2">
                   <Gauge className="w-8 h-8 text-[#94A3B8]" />
                   <p className="text-sm font-extrabold text-[#F8FAFC]">
-                    Belum Ada Proyek Aktif (0%)
+                    Belum Ada Pekerjaan Terdaftar
                   </p>
-                  <p className="text-xs text-[#94A3B8] max-w-xs">
-                    Ajukan proyek baru pada Panel Pengajuan Proyek Tahap 1 di bawah untuk mulai memantau progres fisik lapangan.
+                  <p className="text-xs text-[#94A3B8] max-w-sm">
+                    Klik tombol Buka Penambahan Pekerjaan untuk mencatat pekerjaan PLN UP3 Pekalongan, Key Point, Pelanggan, atau mitra lainnya.
                   </p>
                 </div>
               ) : (
                 <div className="neu-inset rounded-2xl p-4 flex flex-col gap-3">
                   <div className="flex items-center justify-between text-xs text-[#94A3B8] font-bold">
-                    <span>Progres Real-Time per Proyek</span>
-                    <span className="dark-metallic-number text-xs">{budgetBars.items.length} Proyek</span>
+                    <span>Progres Real-Time per Pekerjaan</span>
+                    <span className="dark-metallic-number text-xs">{budgetBars.items.length} Pekerjaan</span>
                   </div>
                   <div className="space-y-3 overflow-y-auto max-h-[260px] pr-1">
                     {budgetBars.items.map((row) => (
@@ -1113,20 +1071,20 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
               )}
             </div>
           </div>
+        ) : (
+          <FinancialChartsWideStack
+            data={data}
+            bulan={bulan}
+            tahun={tahun}
+            totalSaldo={totalSaldo}
+            pengeluaranBulan={pengeluaranBulan}
+            budgetDistributionSlices={budgetDistributionSlices}
+            selectedCategory={selectedExpenseCategory}
+            onSelectCategory={setSelectedExpenseCategory}
+            onNavigateProyek={() => onNavigate('proyek')}
+            onNavigatePengeluaran={() => onNavigate('pengeluaran')}
+          />
         )}
-
-        <FinancialChartsWideStack
-          data={data}
-          bulan={bulan}
-          tahun={tahun}
-          totalSaldo={totalSaldo}
-          pengeluaranBulan={pengeluaranBulan}
-          budgetDistributionSlices={budgetDistributionSlices}
-          selectedCategory={selectedExpenseCategory}
-          onSelectCategory={setSelectedExpenseCategory}
-          onNavigateProyek={() => onNavigate('proyek')}
-          onNavigatePengeluaran={() => onNavigate('pengeluaran')}
-        />
       </section>
 
       {/* BARIS 3: PANEL TINDAK LANJUT & MONITORING TERPADU DALAM TAB */}
@@ -1139,8 +1097,8 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm sm:text-base font-extrabold text-[#F8FAFC]">
-                {isDirtek
-                  ? 'Tindak Lanjut Teknis & Pengajuan Proyek Terpadu'
+                {isManagerTeknik
+                  ? 'Tindak Lanjut Teknis & Penambahan Pekerjaan Terpadu'
                   : isDirkeu
                     ? 'Tindak Lanjut Keuangan, ACC & Arus Kas Terpadu'
                     : isAdminKantor
@@ -1148,12 +1106,12 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
                       : 'Tindak Lanjut & Monitoring Operasional Terpadu'}
               </h2>
               <p className="text-[11px] text-[#94A3B8]">
-                {isDirtek
-                  ? 'Ajukan proyek baru & estimasi biaya ke Dirkeu, pantau progres lapangan, armada CAD, dan pengajuan teknis.'
+                {isManagerTeknik
+                  ? 'Kelola penambahan pekerjaan teknis, material PLN, progres lapangan, armada CAD, dan pengajuan teknis.'
                   : isDirkeu
                     ? 'Validasi proyek Tahap 2A, pantau 3 rekening kas, ACC pembelian alat/servis, gaji/BBM, serta peringatan servis H-7.'
                     : isAdminKantor
-                      ? 'Pantau rekap proyek, pengeluaran, pengajuan divisi, gudang, tim & absensi, serta armada sebelum ekspor laporan PDF/Excel.'
+                      ? 'Pantau rekap pekerjaan, pengeluaran, pengajuan divisi, gudang, tim & absensi, serta armada sebelum ekspor laporan PDF/Excel.'
                       : 'Pilih tab di bawah untuk meninjau persetujuan, armada, laporan lapangan, audit & kinerja tanpa scroll panjang.'}
               </p>
             </div>
@@ -1207,7 +1165,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
                 onRefresh={onRefresh}
                 onNotify={onNotify}
                 compact
-                defaultOpenForm={isDirtek}
+                defaultOpenForm={isManagerTeknik}
                 onOpenProyek={() => onNavigate('proyek')}
               />
             ) : (
@@ -1450,7 +1408,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
                   onClick={() => onNavigate('proyek')}
                   className="btn-silver-neu-3d min-h-[34px] px-3 py-1.5 text-xs font-extrabold cursor-pointer"
                 >
-                  Buka Proyek &amp; Progres
+                  Buka Penambahan Pekerjaan
                 </button>
               </div>
               {recentLaden.length === 0 ? (
@@ -1486,8 +1444,8 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
                 data={data}
                 user={user}
                 token={token}
-                canCreate={isAdminApp || isDirtek}
-                canUpdateStatus={isAdminApp || isDirtek}
+                canCreate={isAdminApp || isManagerTeknik}
+                canUpdateStatus={isAdminApp || isManagerTeknik}
                 compact
                 title="Manifest Keberangkatan Hari Ini"
                 subtitle="Pantauan real-time pergerakan tim Driver, Mandor & Laden di lapangan."
@@ -1627,6 +1585,15 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
           )}
         </div>
       </section>
+
+      {/* Feed Real-Time Laporan Persiapan Keberangkatan (Laden -> Staf Teknik, Manager Teknik, Admin Kantor, Admin Aplikasi) */}
+      <div className="no-print">
+        <PersiapanKeberangkatanFeedCard
+          items={data.persiapan_keberangkatan || []}
+          maxItems={4}
+          onOpenAll={() => onNavigate('persiapan_keberangkatan')}
+        />
+      </div>
 
       {/* Blok Tanda Tangan Resmi Direktur PT SMSI (khusus cetak/PDF) */}
       <div className="print-only pt-10">

@@ -56,7 +56,7 @@ export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
   canUpdateStatus = false,
   compact = false,
   title = 'Manifest Keberangkatan Tim Lapangan',
-  subtitle = 'Tersinkronisasi real-time antara Driver, Mandor, Laden, Kepala Mandor & Manajemen.',
+  subtitle = 'Tersinkronisasi real-time antara Driver, Mandor, Laden, Staf Teknik & Manajemen.',
   onRefresh,
   onToast,
 }) => {
@@ -394,7 +394,7 @@ export const ManifestTimPanel: React.FC<ManifestTimPanelProps> = ({
             <ClipboardList className="w-6 h-6 text-[#94A3B8] mx-auto mb-2" />
             <p className="text-xs font-bold text-[#CBD5E1]">Belum ada manifest keberangkatan tercatat</p>
             <p className="text-[11px] text-[#94A3B8] mt-1">
-              Driver, Mandor, atau Kepala Mandor dapat mencatat manifest armada &amp; tim melalui tombol Buat Manifest.
+              Driver, Mandor, atau Staf Teknik dapat mencatat manifest armada &amp; tim melalui tombol Buat Manifest.
             </p>
           </div>
         ) : (

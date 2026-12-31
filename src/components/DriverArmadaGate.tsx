@@ -83,7 +83,7 @@ export const DriverArmadaGate: React.FC<DriverArmadaGateProps> = ({
             tanggal_armada_aktif: res.tanggal_armada_aktif || todayWib,
           };
       onNotify(
-        `Armada ${unit.kode_unit} (${unit.plat_nomor}) aktif dipakai hari ini. Notifikasi dikirim ke Kepala Mandor & Direktur Teknik.`
+        `Armada ${unit.kode_unit} (${unit.plat_nomor}) aktif dipakai hari ini. Notifikasi dikirim ke Staf Teknik & Manager Teknik.`
       );
       await onSelected(updatedUser, res.armada_aktif_id || unit.id);
     } catch (err) {
@@ -115,8 +115,8 @@ export const DriverArmadaGate: React.FC<DriverArmadaGateProps> = ({
                 <p className="text-xs text-[#94A3B8] leading-relaxed max-w-2xl">
                   Halo <strong className="text-[#F8FAFC]">{user.nama_lengkap}</strong>. Sebelum masuk ke
                   Dashboard Driver, silakan pilih 1 unit armada yang Anda operasikan hari ini.
-                  Pilihan akan dicatat di Log Pemakaian Armada &amp; dikirim ke Kepala Mandor serta
-                  Direktur Teknik.
+                  Pilihan akan dicatat di Log Pemakaian Armada &amp; dikirim ke Staf Teknik serta
+                  Manager Teknik.
                 </p>
               </div>
             </div>
@@ -269,7 +269,7 @@ export const DriverArmadaGate: React.FC<DriverArmadaGateProps> = ({
             <Truck className="w-8 h-8 text-[#94A3B8] mx-auto" />
             <p className="text-sm font-bold text-[#F8FAFC]">Belum ada unit armada terdaftar.</p>
             <p className="text-xs text-[#94A3B8]">
-              Hubungi Admin Aplikasi atau Direktur Teknik untuk menambahkan unit armada.
+              Hubungi Admin Aplikasi atau Manager Teknik untuk menambahkan unit armada.
             </p>
           </div>
         )}

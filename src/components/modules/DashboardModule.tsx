@@ -28,6 +28,7 @@ import {
   isGlobalViewerRole,
   isOfficeOrSuperAdmin,
 } from '../../types';
+import { PersiapanKeberangkatanFeedCard } from '../PersiapanKeberangkatanFeedCard';
 import {
   exportLaporanBulananExcel,
   exportLaporanBulananPdf,
@@ -299,7 +300,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
   if (
     user.role === 'direktur_utama' ||
     user.role === 'admin_aplikasi' ||
-    user.role === 'direktur_teknik' ||
+    user.role === 'manager_teknik' ||
     user.role === 'direktur_keuangan'
   ) {
     return (
@@ -935,7 +936,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
               {[
-                { id: 'proyek' as ModuleId, label: 'Proyek & Progres', icon: Briefcase, badge: `${proyekSummary.count} Proyek` },
+                { id: 'proyek' as ModuleId, label: 'Penambahan Pekerjaan', icon: Briefcase, badge: `${proyekSummary.count} Pekerjaan` },
                 { id: 'payroll' as ModuleId, label: 'Gaji, Makan & BBM', icon: ClipboardList, badge: `${(data.payroll || []).length + (data.makan_bbm || []).length} Data` },
                 { id: 'rotasi_mandor' as ModuleId, label: 'Tim & Absensi', icon: RefreshCcw, badge: `${(data.pekerja_lapangan || []).length || (data.rotasi_mandor?.anggota || []).length} Personel` },
                 { id: 'gudang_pengajuan' as ModuleId, label: 'Pengajuan', icon: PackagePlus, badge: `${(data.pengajuan_alat || []).filter((a) => a.status === 'Menunggu Persetujuan').length} Baru` },
@@ -1013,13 +1014,13 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
         </BentoCard>
       )}
 
-      {/* Panel Alur Persetujuan Proyek Berjenjang (Dirtek -> Dirkeu -> Dirut -> Kepala Mandor -> Mandor -> Laden) */}
+      {/* Panel Alur Persetujuan Proyek Berjenjang (Manager Teknik -> Dirkeu -> Dirut -> Staf Teknik -> Mandor) */}
       {token &&
         onRefresh &&
         onNotify &&
         (isDirectorRole(user.role) ||
           isOfficeOrSuperAdmin(user.role) ||
-          user.role === 'kepala_mandor' ||
+          user.role === 'staf_teknik' ||
           user.role === 'mandor') && (
           <div id="approval-dirut-section" className="no-print scroll-mt-6">
             <BentoCard>
@@ -1037,6 +1038,19 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           </div>
         )}
 
+      {/* Feed Real-Time Laporan Persiapan Keberangkatan (Laden -> Staf Teknik, Manager Teknik, Admin Kantor, Admin Aplikasi) */}
+      {(isDirectorRole(user.role) ||
+        isOfficeOrSuperAdmin(user.role) ||
+        user.role === 'staf_teknik') && (
+        <BentoCard className="no-print">
+          <PersiapanKeberangkatanFeedCard
+            items={data.persiapan_keberangkatan || []}
+            maxItems={4}
+            onOpenAll={() => onNavigate('persiapan_keberangkatan')}
+          />
+        </BentoCard>
+      )}
+
       {/* Peringatan Armada H-7 & Kondisi Crane (3 Direktur + Admin Aplikasi & Admin Kantor) */}
       {(isDirectorRole(user.role) || isOfficeOrSuperAdmin(user.role)) && fleetAlerts.length > 0 && (
         <BentoCard className="silver-frame-3d no-print">
@@ -1049,7 +1063,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                     Peringatan Armada H-7 &amp; Crane ({fleetAlerts.length} Unit)
                   </p>
                   <p className="text-[11px] text-[#94A3B8]">
-                    Dikirim otomatis ke Direktur Keuangan, Direktur Utama &amp; Direktur Teknik
+                    Dikirim otomatis ke Direktur Keuangan, Direktur Utama &amp; Manager Teknik
                   </p>
                 </div>
               </div>
@@ -1092,7 +1106,7 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
                 onClick={() => onNavigate('proyek')}
                 className="btn-neu px-3 py-1.5 !rounded-xl text-xs font-bold cursor-pointer"
               >
-                Buka Proyek &amp; Progres
+                Buka Penambahan Pekerjaan
               </button>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">

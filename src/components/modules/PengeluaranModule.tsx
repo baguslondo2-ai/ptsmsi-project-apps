@@ -34,10 +34,10 @@ export const PengeluaranModule: React.FC<PengeluaranModuleProps> = ({
     user.role === 'admin_kantor';
 
   const isExecutiveReadOnly =
-    user.role === 'direktur_utama' || user.role === 'direktur_teknik';
+    user.role === 'direktur_utama' || user.role === 'manager_teknik';
 
   const [showForm, setShowForm] = useState(
-    user.role === 'kepala_mandor' || user.role === 'mandor'
+    user.role === 'staf_teknik' || user.role === 'mandor'
   );
   const [showNewCat, setShowNewCat] = useState(false);
 

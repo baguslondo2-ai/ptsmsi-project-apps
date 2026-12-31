@@ -65,7 +65,7 @@ export const GudangFasilitasModule: React.FC<GudangFasilitasModuleProps> = ({
   onRefresh,
   onNotify,
 }) => {
-  const isSupervisorOnly = user.role === 'kepala_mandor' || user.role === 'mandor';
+  const isSupervisorOnly = user.role === 'staf_teknik' || user.role === 'mandor';
   const isReadOnly = isExecutiveReportOnly(user.role);
   const canManageMaster = !isSupervisorOnly && !isReadOnly;
   const canTransaksiMaterial = !isReadOnly;

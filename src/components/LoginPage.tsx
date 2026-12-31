@@ -81,9 +81,9 @@ const DEMO_ROLES: DemoRoleOption[] = [
     icon: Crown,
   },
   {
-    role: 'direktur_teknik',
-    title: ROLE_LABELS.direktur_teknik,
-    subtitle: ROLE_DESCRIPTIONS.direktur_teknik,
+    role: 'manager_teknik',
+    title: ROLE_LABELS.manager_teknik,
+    subtitle: ROLE_DESCRIPTIONS.manager_teknik,
     icon: Compass,
   },
   {
@@ -111,9 +111,9 @@ const DEMO_ROLES: DemoRoleOption[] = [
     icon: Package,
   },
   {
-    role: 'kepala_mandor',
-    title: ROLE_LABELS.kepala_mandor,
-    subtitle: ROLE_DESCRIPTIONS.kepala_mandor,
+    role: 'staf_teknik',
+    title: ROLE_LABELS.staf_teknik,
+    subtitle: ROLE_DESCRIPTIONS.staf_teknik,
     icon: HardHat,
   },
   {
@@ -408,10 +408,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                 role: 'admin_aplikasi',
                 peran_hari_ini: undefined,
               }
-            : role === 'direktur_teknik'
+            : role === 'manager_teknik'
               ? {
                   ...res.user,
-                  role: 'direktur_teknik',
+                  role: 'manager_teknik',
                   peran_hari_ini: undefined,
                 }
               : shouldSelfAssign && overrideDailyRole

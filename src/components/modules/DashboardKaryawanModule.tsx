@@ -716,7 +716,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                       className="btn-neu min-h-[40px] px-3.5 py-2 !rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer"
                     >
                       <ClipboardList className="w-4 h-4 text-amber-400 shrink-0" />
-                      <span>Proyek &amp; Progres</span>
+                      <span>Penambahan Pekerjaan</span>
                     </button>
                   </>
                 )}
@@ -727,7 +727,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                     className="btn-silver-neu-3d min-h-[40px] px-3.5 py-2 !rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
                   >
                     <ClipboardList className="w-4 h-4 shrink-0" />
-                    <span>Proyek &amp; Progres Lapangan</span>
+                    <span>Penambahan Pekerjaan</span>
                   </button>
                 )}
                 {activeDailyRole === 'driver' && (
@@ -952,7 +952,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                     Peran Tugas Hari Ini (Self-Assign)
                   </p>
                   <p className="text-[10px] text-[#94A3B8]">
-                    Default mengikuti penugasan Kepala Mandor · dapat disesuaikan jika ada pergantian mendadak
+                    Default mengikuti penugasan Staf Teknik · dapat disesuaikan jika ada pergantian mendadak
                   </p>
                 </div>
                 {selectedDailyRole !== activeDailyRole && (
@@ -1197,16 +1197,25 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                 </span>
               </h3>
               <p className="text-[11px] text-[#94A3B8]">
-                Terdistribusi dari Kepala Mandor &amp; Mandor Aktif · tersinkronisasi dengan progres Laden real-time
+                Terdistribusi dari Staf Teknik &amp; Mandor Aktif · tersinkronisasi dengan progres Mandor real-time
               </p>
             </div>
-            {onNavigate && (activeDailyRole === 'laden' || activeDailyRole === 'mandor') && (
+            {onNavigate && activeDailyRole === 'laden' && (
               <button
                 type="button"
-                onClick={() => onNavigate('proyek')}
+                onClick={() => onNavigate('persiapan_keberangkatan')}
                 className="btn-silver-neu-3d px-3 py-1.5 !rounded-xl text-[11px] font-extrabold cursor-pointer"
               >
-                Update Progres Proyek
+                Persiapan Keberangkatan
+              </button>
+            )}
+            {onNavigate && activeDailyRole === 'mandor' && (
+              <button
+                type="button"
+                onClick={() => onNavigate('progres_pekerjaan')}
+                className="btn-silver-neu-3d px-3 py-1.5 !rounded-xl text-[11px] font-extrabold cursor-pointer"
+              >
+                Update Progres Pekerjaan
               </button>
             )}
           </div>
@@ -1231,7 +1240,7 @@ export const DashboardKaryawanModule: React.FC<DashboardKaryawanModuleProps> = (
                   <p className="text-[11px] text-[#94A3B8]">
                     Mandor:{' '}
                     <strong className="text-[#F8FAFC]">
-                      {pry.mandor_ditugaskan || 'Kepala Mandor'}
+                      {pry.mandor_ditugaskan || 'Staf Teknik'}
                     </strong>
                     {pry.lokasi ? ` · ${pry.lokasi}` : ''}
                   </p>

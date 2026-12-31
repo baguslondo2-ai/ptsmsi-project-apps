@@ -42,7 +42,9 @@ interface KelolaPenggunaModuleProps {
 
 const MODULE_LABELS: Record<OperationalModuleId, string> = {
   dashboard: 'Dashboard & Laporan',
-  proyek: 'Proyek & Sub-Pekerjaan',
+  proyek: 'Penambahan Pekerjaan',
+  progres_pekerjaan: 'Progres Pekerjaan',
+  persiapan_keberangkatan: 'Persiapan Keberangkatan',
   arus_kas: 'Arus Kas Rekening',
   pengeluaran: 'Pengeluaran',
   material: 'Gudang & Fasilitas',

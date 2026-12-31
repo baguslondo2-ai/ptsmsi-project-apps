@@ -12,8 +12,8 @@ import {
 
 export const DAILY_ROLE_DESCRIPTIONS: Record<DailyFieldRole, string> = {
   karyawan_lapangan: 'Dashboard standar: Absensi Harian GPS, Uang Makan & Gaji Bulanan',
-  mandor: 'Fitur aktif: Kelola Tim (8 Orang) & Laporan Mandor terhubung ke Kepala Mandor',
-  laden: 'Fitur aktif: Laporan Progres Proyek Real-Time ke Kepala Mandor & Direktur Teknik',
+  mandor: 'Fitur aktif: Input Progres Pekerjaan (0–100%), Kelola Tim & Laporan ke Staf Teknik',
+  laden: 'Fitur aktif: Laporan Persiapan Keberangkatan, Material & Alat Lapangan',
   driver: 'Fitur aktif: Pilih Armada & Cek Oli/Ban/Crane (notifikasi H-7 ke 3 Direktur)',
 };
 
@@ -26,7 +26,7 @@ export const DAILY_ROLE_BADGE_STYLES: Record<DailyFieldRole, string> = {
 
 export const DAILY_ROLE_SOURCE_LABELS: Record<PenugasanHarianEntry['source'], string> = {
   admin_aplikasi: 'Admin Aplikasi',
-  kepala_mandor: 'Kepala Mandor',
+  staf_teknik: 'Staf Teknik',
   admin_kantor: 'Admin Kantor',
   direktur_utama: 'Direktur Utama',
   mandor: 'Mandor Aktif',

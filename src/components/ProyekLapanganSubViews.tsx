@@ -68,16 +68,26 @@ export const ProyekLapanganSubViews: React.FC<ProyekLapanganSubViewsProps> = ({
   }, [allProyek]);
   const reports = useMemo(() => data.laporan_laden || [], [data.laporan_laden]);
 
-  // Role Laden, Admin Aplikasi, Kepala Mandor, dan Mandor dapat mengirim laporan progres cepat
-  const canInputProgres =
-    user.role === 'laden' ||
-    isFullAccessRole(user.role) ||
-    user.role === 'mandor' ||
-    user.role === 'kepala_mandor' ||
-    user.peran_hari_ini === 'laden' ||
-    user.peran_hari_ini === 'mandor';
+  // Pelaporan progres pekerjaan & persentase dilakukan oleh Mandor, Staf Teknik, atau Admin Aplikasi (bukan Laden)
+  const isLadenOnly =
+    (user.role === 'laden' || user.peran_hari_ini === 'laden') &&
+    !isFullAccessRole(user.role) &&
+    user.role !== 'mandor' &&
+    user.role !== 'staf_teknik' &&
+    user.peran_hari_ini !== 'mandor';
 
-  const canInputAlat = canInputProgres;
+  const canInputProgres =
+    !isLadenOnly &&
+    (isFullAccessRole(user.role) ||
+      user.role === 'mandor' ||
+      user.role === 'staf_teknik' ||
+      user.role === 'manager_teknik' ||
+      user.peran_hari_ini === 'mandor');
+
+  const canInputAlat =
+    canInputProgres ||
+    user.role === 'laden' ||
+    user.peran_hari_ini === 'laden';
 
   // State Input Progres 1-Klik (tanpa pengetikan panjang)
   const [selectedProyekId, setSelectedProyekId] = useState(proyekList[0]?.id || '');
@@ -205,7 +215,7 @@ export const ProyekLapanganSubViews: React.FC<ProyekLapanganSubViewsProps> = ({
     const mandorAktif =
       proyek.mandor_ditugaskan ||
       data.rotasi_mandor?.anggota?.find((a) => a.is_mandor_aktif)?.nama ||
-      'Kepala Mandor';
+      'Staf Teknik';
 
     setSavingAlat(true);
     try {
@@ -512,7 +522,7 @@ export const ProyekLapanganSubViews: React.FC<ProyekLapanganSubViewsProps> = ({
                   <span className="text-[#94A3B8]">
                     Mandor:{' '}
                     <strong className="text-[#F8FAFC]">
-                      {selectedProyek.mandor_ditugaskan || 'Kepala Mandor'}
+                      {selectedProyek.mandor_ditugaskan || 'Staf Teknik'}
                     </strong>
                   </span>
                   <span className="font-mono-num font-extrabold dark-metallic-number">
@@ -607,7 +617,7 @@ export const ProyekLapanganSubViews: React.FC<ProyekLapanganSubViewsProps> = ({
 
         {reports.length === 0 ? (
           <div className="relative z-10 neu-inset rounded-2xl p-8 text-center text-xs text-[#94A3B8]">
-            Belum ada laporan progres lapangan yang masuk dari Laden atau Mandor.
+            Belum ada laporan progres lapangan yang masuk dari Mandor.
           </div>
         ) : (
           <div className="relative z-10 space-y-3">

@@ -302,8 +302,8 @@ async function startServer() {
       const domain = cleanEmail.split('@')[1] || 'smsi.co.id';
       const roleTemplates: Array<{ prefix: string; nama: string; role: UserRole; jabatan: string }> = [
         { prefix: 'dirkeu', nama: 'Rina Wijaya', role: 'direktur_keuangan', jabatan: 'Direktur Keuangan' },
-        { prefix: 'dirtek', nama: 'Ir. Bagus Pratama', role: 'direktur_teknik', jabatan: 'Direktur Teknik' },
-        { prefix: 'kapmandor', nama: 'Budi Santoso', role: 'kepala_mandor', jabatan: 'Kepala Mandor' },
+        { prefix: 'dirtek', nama: 'Ir. Bagus Pratama', role: 'manager_teknik', jabatan: 'Manager Teknik' },
+        { prefix: 'kapmandor', nama: 'Budi Santoso', role: 'staf_teknik', jabatan: 'Staf Teknik' },
         { prefix: 'kapgudang', nama: 'Siti Aminah', role: 'kepala_gudang', jabatan: 'Kepala Gudang' },
       ];
       for (const tpl of roleTemplates) {
@@ -417,12 +417,12 @@ async function startServer() {
     > = {
       admin_aplikasi: { email: 'superadmin@smsi.co.id', nama: 'Super Admin PT SMSI', jabatan: 'Admin Aplikasi (Super Admin)' },
       direktur_utama: { email: 'dirut@smsi.co.id', nama: 'Adib Setiawan', jabatan: 'Direktur Utama (Executive Report View)' },
-      direktur_teknik: { email: 'dirtek@smsi.co.id', nama: 'Ir. Bagus Pratama', jabatan: 'Direktur Teknik' },
+      manager_teknik: { email: 'dirtek@smsi.co.id', nama: 'Ir. Bagus Pratama', jabatan: 'Manager Teknik' },
       direktur_keuangan: { email: 'dirkeu@smsi.co.id', nama: 'Rina Wijaya', jabatan: 'Direktur Keuangan' },
       admin_kantor: { email: 'admin@smsi.co.id', nama: 'Admin Kantor PT SMSI', jabatan: 'Admin Kantor (Rekap Laporan)' },
       kepala_gudang: { email: 'kapgudang@smsi.co.id', nama: 'Siti Aminah', jabatan: 'Kepala Gudang' },
       staf_gudang: { email: 'stafgudang@smsi.co.id', nama: 'Rizky Maulana', jabatan: 'Staf Gudang' },
-      kepala_mandor: { email: 'kapmandor@smsi.co.id', nama: 'Budi Santoso', jabatan: 'Kepala Mandor' },
+      staf_teknik: { email: 'kapmandor@smsi.co.id', nama: 'Budi Santoso', jabatan: 'Staf Teknik' },
       mandor: { email: 'mandor@smsi.co.id', nama: 'Eko Saputra', jabatan: 'Mandor Lapangan' },
       laden: { email: 'laden@smsi.co.id', nama: 'Joko Susilo', jabatan: 'Laden Lapangan' },
       karyawan_lapangan: { email: 'karyawan@smsi.co.id', nama: 'Rahmat Hidayat', jabatan: 'Karyawan Lapangan', karyawan_id: 'kar-02' },
@@ -889,8 +889,8 @@ async function startServer() {
           isFullAccessRole(role) ||
           role === 'admin_kantor' ||
           role === 'direktur_utama' ||
-          role === 'kepala_mandor' ||
-          role === 'direktur_teknik' ||
+          role === 'staf_teknik' ||
+          role === 'manager_teknik' ||
           role === 'mandor' ||
           role === 'driver';
         const penugasanMap = db.rotasi_mandor?.penugasan_harian || {};
@@ -1048,7 +1048,7 @@ async function startServer() {
     res.status(201).json(kat);
   });
 
-  app.post('/api/pengeluaran', requireModuleAccess('pengeluaran', ['direktur_utama', 'direktur_keuangan', 'kepala_mandor', 'mandor']), (req: AuthedRequest, res) => {
+  app.post('/api/pengeluaran', requireModuleAccess('pengeluaran', ['direktur_utama', 'direktur_keuangan', 'staf_teknik', 'mandor']), (req: AuthedRequest, res) => {
     const { tanggal, kategori, uraian, lokasi_proyek, nominal, foto_nota_url } = req.body as {
       tanggal?: string;
       kategori?: string;
@@ -1458,7 +1458,7 @@ async function startServer() {
     res.status(201).json(mat);
   });
 
-  app.post('/api/material/transaksi', requireModuleAccess('material', ['direktur_utama', 'direktur_keuangan', 'kepala_gudang', 'staf_gudang', 'kepala_mandor', 'mandor']), (req: AuthedRequest, res) => {
+  app.post('/api/material/transaksi', requireModuleAccess('material', ['direktur_utama', 'direktur_keuangan', 'kepala_gudang', 'staf_gudang', 'staf_teknik', 'mandor']), (req: AuthedRequest, res) => {
     const { tanggal, material_id, tipe, qty, harga_satuan, proyek_jaringan, pembeli_supplier, rekening_id, keterangan } = req.body as {
       tanggal?: string;
       material_id?: string;
@@ -1471,8 +1471,8 @@ async function startServer() {
       keterangan?: string;
     };
 
-    if ((req.currentUser!.role === 'kepala_mandor' || req.currentUser!.role === 'mandor') && tipe !== 'PEMAKAIAN') {
-      res.status(403).json({ error: 'Kepala Mandor / Mandor hanya dapat mencatat pemakaian material proyek.' });
+    if ((req.currentUser!.role === 'staf_teknik' || req.currentUser!.role === 'mandor') && tipe !== 'PEMAKAIAN') {
+      res.status(403).json({ error: 'Staf Teknik / Mandor hanya dapat mencatat pemakaian material proyek.' });
       return;
     }
 
@@ -1575,7 +1575,7 @@ async function startServer() {
   });
 
   // --- MODUL 6: PERAWATAN ARMADA & ALAT KERJA ---
-  app.post('/api/armada', requireAuth(['admin_aplikasi', 'direktur_teknik']), (req: AuthedRequest, res) => {
+  app.post('/api/armada', requireAuth(['admin_aplikasi', 'manager_teknik']), (req: AuthedRequest, res) => {
     const { kode_unit, nama_unit, jenis, plat_nomor, pemegang, kondisi, foto_url } = req.body as {
       kode_unit?: string;
       nama_unit?: string;
@@ -1607,7 +1607,7 @@ async function startServer() {
     res.status(201).json(item);
   });
 
-  app.post('/api/servis-armada', requireModuleAccess('driver_armada', ['direktur_utama', 'direktur_keuangan', 'direktur_teknik', 'kepala_gudang', 'staf_gudang', 'driver', 'admin_kantor']), (req: AuthedRequest, res) => {
+  app.post('/api/servis-armada', requireModuleAccess('driver_armada', ['direktur_utama', 'direktur_keuangan', 'manager_teknik', 'kepala_gudang', 'staf_gudang', 'driver', 'admin_kantor']), (req: AuthedRequest, res) => {
     const { tanggal, armada_id, jenis_servis, bengkel_vendor, biaya, keterangan, foto_nota_url, rekening_id, kondisi_terbaru } = req.body as {
       tanggal?: string;
       armada_id?: string;
@@ -2464,13 +2464,13 @@ async function startServer() {
       );
     const isManager =
       current.role === 'admin_aplikasi' ||
-      current.role === 'kepala_mandor' ||
+      current.role === 'staf_teknik' ||
       current.role === 'admin_kantor' ||
       current.role === 'mandor' ||
       isActiveDailyMandor;
     if (mode === 'assign' && !isManager) {
       res.status(403).json({
-        error: 'Hanya Admin Aplikasi, Kepala Mandor, Admin Kantor, atau Mandor Aktif yang dapat mengatur penugasan harian.',
+        error: 'Hanya Admin Aplikasi, Staf Teknik, Admin Kantor, atau Mandor Aktif yang dapat mengatur penugasan harian.',
       });
       return;
     }
@@ -2491,8 +2491,8 @@ async function startServer() {
         ? 'self_assign'
         : current.role === 'admin_aplikasi'
           ? 'admin_aplikasi'
-          : current.role === 'kepala_mandor'
-            ? 'kepala_mandor'
+          : current.role === 'staf_teknik'
+            ? 'staf_teknik'
             : current.role === 'admin_kantor'
               ? 'admin_kantor'
               : 'mandor';

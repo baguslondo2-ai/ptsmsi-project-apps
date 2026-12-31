@@ -71,15 +71,15 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
 
   const role = user.role;
   const isSuperAdmin = isFullAccessRole(role);
-  const canCreateProposal = isSuperAdmin || role === 'direktur_teknik';
+  const canCreateProposal = isSuperAdmin || role === 'manager_teknik';
   const canFinanceApprove = isSuperAdmin || role === 'direktur_keuangan';
   const canDirutApprove = isSuperAdmin || role === 'direktur_utama';
-  const canConfirmComplete = isSuperAdmin || role === 'direktur_teknik';
+  const canConfirmComplete = isSuperAdmin || role === 'manager_teknik';
   const canDistribute =
     isSuperAdmin ||
-    role === 'kepala_mandor' ||
+    role === 'staf_teknik' ||
     role === 'mandor' ||
-    role === 'direktur_teknik';
+    role === 'manager_teknik';
 
   const [showForm, setShowForm] = useState(defaultOpenForm && canCreateProposal);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -96,8 +96,8 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
   const initialStage = useMemo(() => {
     if (role === 'direktur_keuangan' && counts.menungguDirkeu > 0) return 'dirkeu';
     if (role === 'direktur_utama' && counts.menungguDirut > 0) return 'dirut';
-    if ((role === 'kepala_mandor' || role === 'mandor') && counts.lapangan > 0) return 'lapangan';
-    if (role === 'direktur_teknik' && counts.perluRevisi > 0) return 'revisi';
+    if ((role === 'staf_teknik' || role === 'mandor') && counts.lapangan > 0) return 'lapangan';
+    if (role === 'manager_teknik' && counts.perluRevisi > 0) return 'revisi';
     return 'semua';
   }, [role, counts.menungguDirkeu, counts.menungguDirut, counts.lapangan, counts.perluRevisi]);
 
@@ -128,9 +128,9 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
   const [targetSelesai, setTargetSelesai] = useState('');
   const [catatanDirtek, setCatatanDirtek] = useState('');
   const [subRows, setSubRows] = useState<SubDraftRow[]>([
-    { nama_sub: 'Survey, Perizinan & Stake-Out Jalur', bobot_persen: '20', anggaran_alokasi: '', penanggung_jawab: 'Kepala Mandor' },
+    { nama_sub: 'Survey, Perizinan & Stake-Out Jalur', bobot_persen: '20', anggaran_alokasi: '', penanggung_jawab: 'Staf Teknik' },
     { nama_sub: 'Pekerjaan Konstruksi & Pemasangan Utama', bobot_persen: '55', anggaran_alokasi: '', penanggung_jawab: 'Mandor Lapangan' },
-    { nama_sub: 'Pengujian, Komisioning & Serah Terima', bobot_persen: '25', anggaran_alokasi: '', penanggung_jawab: 'Direktur Teknik' },
+    { nama_sub: 'Pengujian, Komisioning & Serah Terima', bobot_persen: '25', anggaran_alokasi: '', penanggung_jawab: 'Manager Teknik' },
   ]);
 
   // Inline note inputs per project
@@ -226,15 +226,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
     e.preventDefault();
     const cleanedSubs = subRows.filter((r) => r.nama_sub.trim());
     if (!namaProyek.trim() || !lokasi.trim()) {
-      onNotify('Nama proyek dan lokasi wajib diisi.', 'error');
-      return;
-    }
-    if (!Number.isFinite(numericKontrak) || numericKontrak <= 0) {
-      onNotify('Nilai kontrak (Rp) wajib lebih dari 0.', 'error');
-      return;
-    }
-    if (!Number.isFinite(numericEstimasi) || numericEstimasi <= 0) {
-      onNotify('Pengajuan estimasi biaya operasional (Rp) wajib diisi.', 'error');
+      onNotify('Nama pekerjaan dan lokasi wajib diisi.', 'error');
       return;
     }
     if (cleanedSubs.length === 0) {
@@ -250,13 +242,14 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
         body: {
           nama_proyek: namaProyek.trim(),
           sumber_klien: sumberKlien,
-          klien: namaKlien.trim() || (sumberKlien === 'PLN' ? 'PT PLN (Persero)' : 'Perusahaan Swasta'),
+          klien: namaKlien.trim() || (sumberKlien === 'PLN' ? 'PLN UP3 Pekalongan' : 'Perusahaan Swasta'),
           skema_pembayaran: skemaPembayaran.trim() || DEFAULT_SKEMA_PEMBAYARAN,
           lokasi: lokasi.trim(),
-          nilai_kontrak: numericKontrak,
-          estimasi_biaya_operasional: numericEstimasi,
+          nilai_kontrak: Number.isFinite(numericKontrak) && numericKontrak > 0 ? numericKontrak : 0,
+          estimasi_biaya_operasional: Number.isFinite(numericEstimasi) && numericEstimasi > 0 ? numericEstimasi : 0,
           target_selesai: targetSelesai || undefined,
           catatan_dirtek: catatanDirtek.trim() || undefined,
+          is_technical_job: true,
           sub_pekerjaan: cleanedSubs.map((s) => ({
             nama_sub: s.nama_sub.trim(),
             bobot_persen: Math.max(1, Math.min(100, Number(s.bobot_persen) || 10)),
@@ -303,7 +296,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
         decision === 'approve'
           ? 'Estimasi biaya disetujui! Proyek otomatis naik ke antrean Direktur Utama (Menunggu Dirut).'
           : decision === 'revisi'
-            ? 'Permintaan revisi terkirim ke Direktur Teknik.'
+            ? 'Permintaan revisi terkirim ke Manager Teknik.'
             : 'Proyek ditolak oleh Direktur Keuangan.'
       );
     } catch (err) {
@@ -316,7 +309,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
   const handleDirutAction = async (proyek: Proyek, decision: 'approve' | 'revisi' | 'tolak') => {
     if (decision === 'approve' && (!isFinanceApproved(proyek) || proyek.status !== 'Menunggu Dirut')) {
       onNotify(
-        'Proyek belum disetujui Direktur Keuangan. Validasi biaya wajib selesai sebelum diserahkan ke Kepala Mandor.',
+        'Proyek belum disetujui Direktur Keuangan. Validasi biaya wajib selesai sebelum diserahkan ke Staf Teknik.',
         'error'
       );
       return;
@@ -337,9 +330,9 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
       await onRefresh();
       onNotify(
         decision === 'approve'
-          ? 'Approval final selesai! Proyek resmi diserahkan ke Kepala Mandor untuk distribusi lapangan.'
+          ? 'Approval final selesai! Proyek resmi diserahkan ke Staf Teknik untuk distribusi lapangan.'
           : decision === 'revisi'
-            ? 'Permintaan revisi dikirim kembali ke Direktur Teknik.'
+            ? 'Permintaan revisi dikirim kembali ke Manager Teknik.'
             : 'Proyek ditolak oleh Direktur Utama.'
       );
     } catch (err) {
@@ -453,7 +446,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
             </h2>
           </div>
           <p className="text-xs text-[#94A3B8]">
-            Dir. Teknik Ajukan → Validasi Dir. Keuangan → Approval Final Dir. Utama → Kepala Mandor &amp; Mandor → Laporan Real-Time Laden
+            Manager Teknik Ajukan → Validasi Dir. Keuangan → Approval Final Dir. Utama → Staf Teknik &amp; Mandor → Laporan Real-Time Mandor
           </p>
         </div>
 
@@ -565,7 +558,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
         </button>
       </div>
 
-      {/* Tahap 1 — Form Terima & Ajukan Proyek Baru (Dirtek & Super Admin) */}
+      {/* Tahap 1 — Form Terima & Ajukan Proyek Baru (Manager Teknik & Super Admin) */}
       {showForm && canCreateProposal && (
         <form
           onSubmit={handleSubmitProyekBaru}
@@ -574,7 +567,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-extrabold text-[#F8FAFC]">
-                Tahap 1 · Form Terima &amp; Ajukan Proyek Baru (Direktur Teknik)
+                Tahap 1 · Form Terima &amp; Ajukan Pekerjaan Baru (Manager Teknik)
               </h3>
               <p className="text-[11px] text-[#94A3B8]">
                 Saat disimpan, status otomatis menjadi <strong className="text-amber-300">Menunggu Dirkeu</strong> dan muncul real-time di Dashboard Direktur Keuangan &amp; Direktur Utama.
@@ -646,43 +639,6 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
                 placeholder={DEFAULT_SKEMA_PEMBAYARAN}
                 className="w-full min-h-[42px] px-3 py-2 neu-surface-sm rounded-xl text-xs font-semibold text-[#F8FAFC] placeholder:text-[#94A3B8]/60 outline-none border border-slate-600/40"
               />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold text-[#94A3B8]">Nilai Kontrak (Rp) *</label>
-              <input
-                type="number"
-                min={1}
-                required
-                value={nilaiKontrak}
-                onChange={(e) => setNilaiKontrak(e.target.value)}
-                placeholder="6400000000"
-                className="w-full min-h-[42px] px-3 py-2 neu-surface-sm rounded-xl text-xs font-mono-num font-bold text-[#F8FAFC] placeholder:text-[#94A3B8]/60 outline-none border border-slate-600/40"
-              />
-              {numericKontrak > 0 && (
-                <p className="text-[10px] text-sky-300 font-semibold">{formatMiliar(numericKontrak)}</p>
-              )}
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[11px] font-bold text-[#94A3B8]">
-                Estimasi Biaya Operasional (Rp) *
-              </label>
-              <input
-                type="number"
-                min={1}
-                required
-                value={estimasiBiaya}
-                onChange={(e) => setEstimasiBiaya(e.target.value)}
-                placeholder="4200000000"
-                className="w-full min-h-[42px] px-3 py-2 neu-surface-sm rounded-xl text-xs font-mono-num font-bold text-[#F8FAFC] placeholder:text-[#94A3B8]/60 outline-none border border-slate-600/40"
-              />
-              {numericEstimasi > 0 && (
-                <p className="text-[10px] text-amber-300 font-semibold">
-                  {formatMiliar(numericEstimasi)}
-                  {rasioBiaya !== null ? ` (${rasioBiaya}% dari nilai kontrak)` : ''}
-                </p>
-              )}
             </div>
 
             <div className="space-y-1">
@@ -778,7 +734,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
 
           <div className="space-y-1">
             <label className="text-[11px] font-bold text-[#94A3B8]">
-              Catatan Teknis Direktur Teknik (Opsional)
+              Catatan Teknis Manager Teknik (Opsional)
             </label>
             <textarea
               rows={2}
@@ -1109,7 +1065,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
                         onChange={(e) =>
                           setNoteById((prev) => ({ ...prev, [proyek.id]: e.target.value }))
                         }
-                        placeholder="Arahan / catatan final untuk Kepala Mandor..."
+                        placeholder="Arahan / catatan final untuk Staf Teknik..."
                         className="flex-1 min-h-[40px] px-3 py-2 neu-inset rounded-xl text-xs text-[#F8FAFC] placeholder:text-[#94A3B8]/60 outline-none"
                       />
                       <button
@@ -1119,7 +1075,7 @@ export const ProjectApprovalWorkflowPanel: React.FC<ProjectApprovalWorkflowPanel
                         className="btn-silver-neu-3d min-h-[40px] px-4 py-2 !rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
                       >
                         <ClipboardCheck className="w-4 h-4" />
-                        <span>Approve Final &amp; Serahkan ke Kepala Mandor</span>
+                        <span>Approve Final &amp; Serahkan ke Staf Teknik</span>
                         <ArrowRight className="w-3.5 h-3.5" />
                       </button>
                       <button

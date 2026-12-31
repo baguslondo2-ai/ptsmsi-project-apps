@@ -147,7 +147,7 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
 
   const readOnlyExec = isExecutiveReportOnly(user.role);
   const isFieldOnly =
-    user.role === 'kepala_mandor' || user.role === 'mandor' || isDriver;
+    user.role === 'staf_teknik' || user.role === 'mandor' || isDriver;
   const canUseRekening = !readOnlyExec && !isFieldOnly;
   const canManageFleet =
     !isDriver &&
@@ -166,15 +166,15 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
     !isDriver &&
     (canManageFleet ||
       roleNorm === 'direktur_utama' ||
-      roleNorm === 'direktur_teknik' ||
+      roleNorm === 'manager_teknik' ||
       roleNorm === 'admin_aplikasi' ||
       dailyNorm === 'direktur_utama' ||
-      dailyNorm === 'direktur_teknik' ||
+      dailyNorm === 'manager_teknik' ||
       dailyNorm === 'admin_aplikasi' ||
-      /direktur[\s_-]*utama|direktur[\s_-]*teknik|admin[\s_-]*aplikasi/.test(jabatanNorm));
+      /direktur[\s_-]*utama|manager[\s_-]*teknik|direktur[\s_-]*teknik|admin[\s_-]*aplikasi/.test(jabatanNorm));
   const canViewUsageLog =
     !isDriver &&
-    ['admin_aplikasi', 'admin_kantor', 'direktur_teknik', 'kepala_mandor'].includes(
+    ['admin_aplikasi', 'admin_kantor', 'manager_teknik', 'staf_teknik'].includes(
       user.role
     );
 
@@ -288,7 +288,7 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
     e.stopPropagation();
     if (!canManageFleet) {
       onNotify(
-        'Akses ditolak. Hanya Admin Aplikasi dan Direktur Teknik yang dapat menambah armada.',
+        'Akses ditolak. Hanya Admin Aplikasi dan Manager Teknik yang dapat menambah armada.',
         'error'
       );
       return;
@@ -534,6 +534,7 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
   const handleQuickFleetUpdate = async (
     overrides: Partial<{
       tgl_ganti_oli_mesin: string;
+      tgl_ganti_oli_matic: string;
       tgl_ganti_oli_gardan: string;
       tgl_ganti_ban: string;
       kondisi_crane: CraneCondition;
@@ -548,6 +549,12 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
         body: {
           tgl_ganti_oli_mesin:
             overrides.tgl_ganti_oli_mesin || active.oliMesin.lastReplacedDate,
+          ...(overrides.tgl_ganti_oli_matic || active.isInnovaMaticFormat
+            ? {
+                tgl_ganti_oli_matic:
+                  overrides.tgl_ganti_oli_matic || active.oliMatic.lastReplacedDate,
+              }
+            : {}),
           tgl_ganti_oli_gardan:
             overrides.tgl_ganti_oli_gardan || active.oliGardan.lastReplacedDate,
           tgl_ganti_ban: overrides.tgl_ganti_ban || active.ban.lastReplacedDate,
@@ -1357,7 +1364,7 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
         />
       )}
 
-      {/* Peta Live GPS Tracking Khusus Direktur Utama & Direktur Teknik */}
+      {/* Peta Live GPS Tracking Khusus Direktur Utama & Manager Teknik */}
       {canViewLiveGpsMap && activeSubView === 'MONITOR' && (
         <BentoCard>
           <FleetLiveGpsMap
@@ -1548,7 +1555,7 @@ export const ArmadaPerawatanModule: React.FC<ArmadaPerawatanModuleProps> = ({
         </div>
       )}
 
-      {/* BARIS BAWAH 4 — Sub-Tampilan LOG PEMAKAIAN ARMADA (khusus admin_aplikasi, admin_kantor, direktur_teknik, kepala_mandor) */}
+      {/* BARIS BAWAH 4 — Sub-Tampilan LOG PEMAKAIAN ARMADA (khusus admin_aplikasi, admin_kantor, manager_teknik, staf_teknik) */}
       {activeSubView === 'LOG_PEMAKAIAN' && canViewUsageLog && (
         <BentoCard>
           <div className="dark-metallic-card p-4 sm:p-5 space-y-4">

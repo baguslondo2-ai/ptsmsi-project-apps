@@ -137,13 +137,13 @@ export const DirectorPersetujuanView: React.FC<DirectorPersetujuanViewProps> = (
   const canApprove = isFullAccessRole(user.role) || user.role === 'direktur_keuangan';
   const canSubmit =
     isFullAccessRole(user.role) ||
-    ['kepala_gudang', 'direktur_teknik', 'driver', 'admin_kantor'].includes(user.role);
+    ['kepala_gudang', 'manager_teknik', 'driver', 'admin_kantor'].includes(user.role);
   const canMarkBought =
     isFullAccessRole(user.role) ||
     ['kepala_gudang', 'direktur_keuangan', 'admin_kantor'].includes(user.role);
 
   const defaultSubmitType: SubmitType =
-    user.role === 'driver' || user.role === 'direktur_teknik' ? 'servis_kendaraan' : 'beli_alat';
+    user.role === 'driver' || user.role === 'manager_teknik' ? 'servis_kendaraan' : 'beli_alat';
   const [showForm, setShowForm] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitType, setSubmitType] = useState<SubmitType>(defaultSubmitType);
@@ -550,7 +550,7 @@ export const DirectorPersetujuanView: React.FC<DirectorPersetujuanViewProps> = (
         </div>
       </div>
 
-      {/* Form Pengajuan Lintas Divisi (Kepala Gudang, Driver, Direktur Teknik, Admin Kantor) */}
+      {/* Form Pengajuan Lintas Divisi (Kepala Gudang, Driver, Manager Teknik, Admin Kantor) */}
       {showForm && canSubmit && (
         <form onSubmit={handleSubmitRequest} className="dark-metallic-card rounded-2xl p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">

@@ -130,7 +130,7 @@ export const GajiMakanBbmModule: React.FC<GajiMakanBbmModuleProps> = ({
     user.role === 'admin_kantor';
 
   const isFieldClaimRole =
-    user.role === 'kepala_mandor' || user.role === 'mandor' || user.role === 'driver';
+    user.role === 'staf_teknik' || user.role === 'mandor' || user.role === 'driver';
 
   const todayWib = useMemo(() => getTodayWibDateStr(), []);
   const curYear = Number(todayWib.slice(0, 4)) || new Date().getFullYear();
