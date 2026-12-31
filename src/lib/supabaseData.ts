@@ -1422,7 +1422,6 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
     return {
       id: String(a.id),
       kode_unit: String(a.kode_unit || a.code_unit || ''),
-      code_unit: a.code_unit ? String(a.code_unit) : a.kode_unit ? String(a.kode_unit) : undefined,
       nama_unit: String(a.nama_unit || a.nama_kendaraan || ''),
       jenis: (a.jenis as Armada['jenis']) || 'Kendaraan Operasional',
       kategori_armada: a.kategori_armada ? (String(a.kategori_armada) as FleetCategory) : undefined,
@@ -1432,7 +1431,6 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
       kondisi: (a.kondisi as Armada['kondisi']) || 'Baik',
       foto_url: a.foto_url ? String(a.foto_url) : undefined,
       tgl_ganti_oli_mesin: a.tgl_ganti_oli_mesin ? String(a.tgl_ganti_oli_mesin) : undefined,
-      tgl_ganti_oli_matic: a.tgl_ganti_oli_matic ? String(a.tgl_ganti_oli_matic) : undefined,
       tgl_ganti_oli_gardan: a.tgl_ganti_oli_gardan ? String(a.tgl_ganti_oli_gardan) : undefined,
       tgl_ganti_ban: a.tgl_ganti_ban ? String(a.tgl_ganti_ban) : undefined,
       kondisi_crane: kondisiCrane,
@@ -1961,7 +1959,6 @@ async function fetchFullDatasetForUser(currentUser: UserProfile): Promise<AppDat
       kategori_armada: dbUnit.kategori_armada || base.kategori_armada,
       punya_crane: dbUnit.punya_crane ?? base.punya_crane,
       tgl_ganti_oli_mesin: dbUnit.tgl_ganti_oli_mesin || base.tgl_ganti_oli_mesin,
-      tgl_ganti_oli_matic: dbUnit.tgl_ganti_oli_matic || base.tgl_ganti_oli_matic,
       tgl_ganti_oli_gardan: dbUnit.tgl_ganti_oli_gardan || base.tgl_ganti_oli_gardan,
       tgl_ganti_ban: dbUnit.tgl_ganti_ban || base.tgl_ganti_ban,
       kondisi_crane: dbUnit.kondisi_crane || base.kondisi_crane,
@@ -3637,10 +3634,7 @@ export async function handleSupabaseRequest<T>(
         }
       }
       if (/oli mesin/i.test(jenisServis)) metaUnit.tgl_ganti_oli_mesin = cleanDate;
-      if (/oli matic|transmisi matic|atf/i.test(jenisServis)) metaUnit.tgl_ganti_oli_matic = cleanDate;
-      if (/oli gardan|transmisi/i.test(jenisServis) && !/matic|atf/i.test(jenisServis)) {
-        metaUnit.tgl_ganti_oli_gardan = cleanDate;
-      }
+      if (/oli gardan|transmisi/i.test(jenisServis)) metaUnit.tgl_ganti_oli_gardan = cleanDate;
       if (/\bban\b/i.test(jenisServis)) metaUnit.tgl_ganti_ban = cleanDate;
       metaUnit.updated_driver_at = new Date().toISOString();
       await saveCloudDoc('armada_meta', fleetMeta);
@@ -6838,7 +6832,6 @@ export async function handleSupabaseRequest<T>(
       updated_driver_at: now,
     };
     if (body.tgl_ganti_oli_mesin) dbUpdates.tgl_ganti_oli_mesin = String(body.tgl_ganti_oli_mesin);
-    if (body.tgl_ganti_oli_matic) dbUpdates.tgl_ganti_oli_matic = String(body.tgl_ganti_oli_matic);
     if (body.tgl_ganti_oli_gardan) dbUpdates.tgl_ganti_oli_gardan = String(body.tgl_ganti_oli_gardan);
     if (body.tgl_ganti_ban) dbUpdates.tgl_ganti_ban = String(body.tgl_ganti_ban);
     if (body.kondisi_crane) dbUpdates.kondisi_crane = body.kondisi_crane as CraneCondition;
@@ -6872,9 +6865,6 @@ export async function handleSupabaseRequest<T>(
       tgl_ganti_oli_mesin:
         (dbUpdates.tgl_ganti_oli_mesin as string | undefined) ||
         (updatedDbRow.tgl_ganti_oli_mesin ? String(updatedDbRow.tgl_ganti_oli_mesin) : fleet[metaIdx]?.tgl_ganti_oli_mesin),
-      tgl_ganti_oli_matic:
-        (dbUpdates.tgl_ganti_oli_matic as string | undefined) ||
-        (updatedDbRow.tgl_ganti_oli_matic ? String(updatedDbRow.tgl_ganti_oli_matic) : fleet[metaIdx]?.tgl_ganti_oli_matic),
       tgl_ganti_oli_gardan:
         (dbUpdates.tgl_ganti_oli_gardan as string | undefined) ||
         (updatedDbRow.tgl_ganti_oli_gardan ? String(updatedDbRow.tgl_ganti_oli_gardan) : fleet[metaIdx]?.tgl_ganti_oli_gardan),
@@ -6895,10 +6885,8 @@ export async function handleSupabaseRequest<T>(
     };
     if (metaIdx >= 0) {
       fleet[metaIdx] = syncedUnit;
-    } else {
-      fleet.push(syncedUnit);
+      await saveCloudDoc('armada_meta', fleet);
     }
-    await saveCloudDoc('armada_meta', fleet);
 
     // Jika Driver input Kondisi Crane Perlu Servis/Kritis, langsung buat notifikasi ke 3 Direktur + Super Admin!
     const kondisiCraneVal = syncedUnit.kondisi_crane;

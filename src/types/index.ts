@@ -483,7 +483,6 @@ export type GpsStatus = 'Standby' | 'Dalam Perjalanan' | 'Tiba di Lokasi';
 export interface Armada {
   id: string;
   kode_unit: string;
-  code_unit?: string;
   nama_unit: string;
   jenis: 'Kendaraan Operasional' | 'Alat Kerja Jaringan';
   plat_nomor: string;
@@ -495,7 +494,6 @@ export interface Armada {
   kategori_armada?: FleetCategory;
   punya_crane?: boolean;
   tgl_ganti_oli_mesin?: string;
-  tgl_ganti_oli_matic?: string;
   tgl_ganti_oli_gardan?: string;
   tgl_ganti_ban?: string;
   kondisi_crane?: CraneCondition;

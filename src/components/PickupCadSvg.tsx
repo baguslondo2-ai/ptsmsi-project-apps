@@ -236,7 +236,7 @@ export const PickupCadSvg: React.FC<PickupCadSvgProps> = ({
           fontFamily="Space Grotesk, ui-monospace, monospace"
           letterSpacing="0.6"
         >
-          {kodeUnit} · MITSUBISHI COLT L300 · {platNomor} · SKALA 1:50
+          {kodeUnit} · PICK UP BAK TERBUKA · {platNomor} · SKALA 1:50
         </text>
       </g>
 
