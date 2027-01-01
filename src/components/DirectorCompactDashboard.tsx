@@ -41,6 +41,7 @@ import { AnimatedRupiahCounter } from './AnimatedRupiahCounter';
 import type { CategorySlice } from './charts/FinancialCharts3D';
 import { FinancialChartsWideStack } from './charts/FinancialChartsWideStack';
 import { CompanyLogo } from './CompanyLogo';
+import { ExcelImportModalButton } from './ExcelImportModalButton';
 import { FeatureHeader } from './FeatureHeader';
 import { ManifestTimPanel } from './ManifestTimPanel';
 import { PersiapanKeberangkatanFeedCard } from './PersiapanKeberangkatanFeedCard';
@@ -368,7 +369,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
         },
         {
           id: 'rekening',
-          label: 'Arus Kas 3 Rekening',
+          label: 'Arus Kas 5 Rekening',
           shortLabel: 'Arus Kas',
           icon: Wallet,
           badge: data.rekening.length,
@@ -561,7 +562,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
     }
     if (isDirkeu) {
       return [
-        { id: 'arus_kas', label: 'Arus Kas 3 Rekening', icon: Wallet },
+        { id: 'arus_kas', label: 'Arus Kas 5 Rekening', icon: Wallet },
         { id: 'pengeluaran', label: 'Pengeluaran', icon: FileText },
         { id: 'gudang_pengajuan', label: 'Pengajuan & ACC', icon: PackagePlus },
         { id: 'payroll', label: 'Gaji, Makan & BBM', icon: Fuel },
@@ -667,6 +668,13 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <ExcelImportModalButton
+              user={user}
+              token={token}
+              onRefresh={onRefresh}
+              onNotify={onNotify}
+              compact
+            />
             <button
               type="button"
               onClick={() => exportLaporanBulananExcel(data, bulan, tahun, 'xlsx')}
@@ -1200,7 +1208,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
                   onClick={() => onNavigate('arus_kas')}
                   className="btn-silver-neu-3d min-h-[34px] px-3 py-1.5 text-xs font-extrabold cursor-pointer"
                 >
-                  Buka Arus Kas 3 Rekening
+                  Buka Arus Kas 5 Rekening
                 </button>
               </div>
               {data.rekening.length === 0 ? (

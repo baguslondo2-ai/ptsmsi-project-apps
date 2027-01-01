@@ -26,6 +26,7 @@ export const REALTIME_SYNC_TABLES = [
   'kategori_pengeluaran',
   // 2. Proyek & Sub-Pekerjaan
   'proyek',
+  'log_progres_pekerjaan',
   'operasional_lapangan',
   'sub_pekerjaan',
   'proyek_sub_pekerjaan',
@@ -88,7 +89,7 @@ function buildDatasetFingerprints(dataset: AppDataset): { proyek: string; all: s
       const subsSig = (p.sub_pekerjaan || [])
         .map((s) => `${s.id}:${s.progres_persen}:${s.dana_terpakai}`)
         .join(';');
-      return `${p.id}:${p.status}:${p.updated_at || ''}:${p.progres_total_persen || 0}:${subsSig}`;
+      return `${p.id}:${p.status}:${p.updated_at || ''}:${p.progres_persen ?? p.progres_total_persen ?? 0}:${p.catatan_progres_terakhir || ''}:${p.dikonfirmasi_selesai_at || ''}:${subsSig}`;
     })
     .join(',');
 
@@ -113,6 +114,7 @@ function buildDatasetFingerprints(dataset: AppDataset): { proyek: string; all: s
     (dataset.material || []).map((m) => `${m.id}:${m.stok_saat_ini}:${m.updated_at || ''}`).join(','),
     (dataset.karyawan || []).length,
     (dataset.laporan_laden || []).length,
+    (dataset.log_progres_pekerjaan || []).length,
     (dataset.notifikasi || []).length,
   ].join('|');
 

@@ -966,6 +966,7 @@ export default function App() {
                   token={token}
                   user={user}
                   onRefresh={() => fetchData(token)}
+                  onNotify={showToast}
                 />
               )}
               {activeModule === 'pengeluaran' && (

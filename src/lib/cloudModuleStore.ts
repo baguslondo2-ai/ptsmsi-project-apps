@@ -12,7 +12,8 @@ export type CloudDocKey =
   | 'armada_meta'
   | 'armada_deleted_ids'
   | 'log_pemakaian_armada'
-  | 'notifikasi';
+  | 'notifikasi'
+  | 'pt_smsi_seed_30_staff_v1';
 
 const LEGACY_DUMMY_PROYEK_IDS = new Set(['pry-001', 'pry-002', 'pry-003', 'pry-004']);
 const LEGACY_DUMMY_LADEN_IDS = new Set(['lpl-001', 'lpl-002']);

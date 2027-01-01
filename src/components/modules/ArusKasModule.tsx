@@ -10,8 +10,13 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import type { AppDataset, UserProfile } from '../../types';
+import {
+  PT_SMSI_CANONICAL_REKENING,
+  matchCanonicalRekeningKey,
+} from '../../utils/excelImportParser';
 import { formatRupiah, formatTanggal } from '../../utils/format';
 import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
+import { ExcelImportModalButton } from '../ExcelImportModalButton';
 import { FeatureHeader } from '../FeatureHeader';
 
 interface ArusKasModuleProps {
@@ -19,6 +24,7 @@ interface ArusKasModuleProps {
   token: string;
   user: UserProfile;
   onRefresh: () => Promise<void>;
+  onNotify?: (msg: string, type?: 'success' | 'error') => void;
 }
 
 export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
@@ -26,6 +32,7 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
   token,
   user,
   onRefresh,
+  onNotify,
 }) => {
   const [selectedRekening, setSelectedRekening] = useState<string>('ALL');
   const [filterTipe, setFilterTipe] = useState<'ALL' | 'MASUK' | 'KELUAR'>('ALL');
@@ -50,17 +57,66 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const accountStats = useMemo(() => {
-    return data.rekening.map((rek) => {
-      const mutasi = data.arus_kas.filter((a) => a.rekening_id === rek.id);
+    const matchedIds = new Set<string>();
+    const canonicalCards = PT_SMSI_CANONICAL_REKENING.map((spec) => {
+      const matched = data.rekening.find((r) => {
+        const key =
+          matchCanonicalRekeningKey(r.nomor_rekening) ||
+          matchCanonicalRekeningKey(r.nama_bank);
+        return key === spec.key;
+      });
+      if (matched) matchedIds.add(matched.id);
+      const mutasi = matched
+        ? data.arus_kas.filter((a) => a.rekening_id === matched.id)
+        : [];
       const totalMasuk = mutasi
         .filter((m) => m.tipe === 'MASUK')
         .reduce((s, m) => s + m.nominal, 0);
       const totalKeluar = mutasi
         .filter((m) => m.tipe === 'KELUAR')
         .reduce((s, m) => s + m.nominal, 0);
-      return { ...rek, totalMasuk, totalKeluar, count: mutasi.length };
+      return {
+        id: matched ? matched.id : `virtual-${spec.key}`,
+        isVirtual: !matched,
+        urutan: spec.urutan,
+        nama_bank: matched?.nama_bank || spec.nama_bank,
+        nomor_rekening: matched?.nomor_rekening || spec.nomor_rekening,
+        saldo_awal: matched?.saldo_awal || 0,
+        saldo_berjalan: matched?.saldo_berjalan || 0,
+        created_at: matched?.created_at || '',
+        totalMasuk,
+        totalKeluar,
+        count: mutasi.length,
+      };
     });
+
+    const extraCards = data.rekening
+      .filter((r) => !matchedIds.has(r.id))
+      .map((rek, idx) => {
+        const mutasi = data.arus_kas.filter((a) => a.rekening_id === rek.id);
+        const totalMasuk = mutasi
+          .filter((m) => m.tipe === 'MASUK')
+          .reduce((s, m) => s + m.nominal, 0);
+        const totalKeluar = mutasi
+          .filter((m) => m.tipe === 'KELUAR')
+          .reduce((s, m) => s + m.nominal, 0);
+        return {
+          ...rek,
+          isVirtual: false,
+          urutan: PT_SMSI_CANONICAL_REKENING.length + idx + 1,
+          totalMasuk,
+          totalKeluar,
+          count: mutasi.length,
+        };
+      });
+
+    return [...canonicalCards, ...extraCards];
   }, [data.rekening, data.arus_kas]);
+
+  const totalSaldoSemuaRekening = useMemo(
+    () => accountStats.reduce((sum, r) => sum + Number(r.saldo_berjalan || 0), 0),
+    [accountStats]
+  );
 
   const filteredKas = useMemo(() => {
     return data.arus_kas.filter((k) => {
@@ -145,10 +201,21 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
       {/* Toolbar Aksi */}
       <BentoCard className="silver-frame-3d">
         <div className="neu-surface p-4 flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs font-bold text-[#94A3B8]">
-            Total {data.rekening.length} rekening aktif · {data.arus_kas.length} mutasi tercatat
-          </p>
+          <div>
+            <p className="text-xs font-bold text-[#94A3B8]">
+              {accountStats.length} Rekening Pusat &amp; Kas · {data.arus_kas.length} mutasi tercatat
+            </p>
+            <p className="text-lg font-bold dark-metallic-number font-mono-num">
+              Total Saldo: {formatRupiah(totalSaldoSemuaRekening)}
+            </p>
+          </div>
           <div className="flex flex-wrap items-center gap-2.5">
+            <ExcelImportModalButton
+              user={user}
+              token={token}
+              onRefresh={onRefresh}
+              onNotify={onNotify}
+            />
             <button
               type="button"
               onClick={() => setShowAddRekening((s) => !s)}
@@ -342,30 +409,39 @@ export const ArusKasModule: React.FC<ArusKasModuleProps> = ({
         </BentoCard>
       )}
 
-      {/* Kartu Multi-Rekening dalam Metallic Silver Outer Frame */}
+      {/* Kartu 5 Rekening Bank & Kas Pusat dalam Metallic Silver Outer Frame (grid-cols-1 di HP) */}
       <BentoFrameGroup className="silver-frame-3d">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 items-stretch">
           {accountStats.map((rek) => {
             const isSelected = selectedRekening === rek.id;
             return (
               <BentoCard key={rek.id} className="h-full">
                 <button
                   type="button"
-                  onClick={() => setSelectedRekening(isSelected ? 'ALL' : rek.id)}
+                  onClick={() => {
+                    if (rek.isVirtual) return;
+                    setSelectedRekening(isSelected ? 'ALL' : rek.id);
+                  }}
                   className={`w-full text-left dark-metallic-card neu-surface h-full p-5 flex flex-col justify-between gap-3 transition-transform cursor-pointer ${
                     isSelected ? 'ring-2 ring-white/80' : ''
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-bold text-[#F8FAFC]">{rek.nama_bank}</p>
-                      <p className="text-[11px] text-[#94A3B8] font-mono-num">{rek.nomor_rekening}</p>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-[#F8FAFC] truncate">
+                        {rek.urutan <= 5 ? `${rek.urutan}. ${rek.nama_bank}` : rek.nama_bank}
+                      </p>
+                      <p className="text-[11px] text-[#94A3B8] font-mono-num truncate">
+                        {rek.nomor_rekening}
+                      </p>
                     </div>
                     <Wallet className="w-5 h-5 text-[#CBD5E1] shrink-0" />
                   </div>
 
                   <div>
-                    <p className="text-[11px] text-[#94A3B8]">Saldo Berjalan</p>
+                    <p className="text-[11px] text-[#94A3B8]">
+                      {rek.isVirtual ? 'Menunggu Sinkron Excel / Input Awal' : 'Saldo Berjalan'}
+                    </p>
                     <p className="text-2xl sm:text-3xl font-bold dark-metallic-number tracking-tight font-mono-num">
                       {formatRupiah(rek.saldo_berjalan)}
                     </p>

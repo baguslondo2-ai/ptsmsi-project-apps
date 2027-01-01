@@ -32,6 +32,7 @@ import {
   type LaporanLaden,
   type LogPemakaianArmada,
   type LogPemakaianStatus,
+  type LogProgresPekerjaan,
   type MakanBbm,
   type ManifestKeberangkatan,
   type ManifestStatus,
@@ -67,6 +68,12 @@ import {
   createInitialRotasiMandor,
 } from '../utils/divisionSeeds';
 import { calcProjectProgress, DEFAULT_SKEMA_PEMBAYARAN } from '../utils/projectWorkflow';
+import {
+  PT_SMSI_CANONICAL_REKENING,
+  matchCanonicalRekeningKey,
+  type CanonicalRekeningKey,
+  type ParsedSmsiWorkbook,
+} from '../utils/excelImportParser';
 import { buildFleetAlerts } from '../utils/fleetMaintenance';
 import { formatJamWib } from '../utils/format';
 import { calculateHaversineDistanceMeters } from '../utils/geofencing';
@@ -89,6 +96,39 @@ export const DEMO_EMAIL_HINTS: Record<UserRole, string> = {
   karyawan_lapangan: 'karyawan@smsi.co.id',
   driver: 'driver@smsi.co.id',
 };
+
+export const PT_SMSI_FIELD_STAFF_NAMES: readonly string[] = [
+  'ADITYA',
+  'AFIF',
+  'ARDIAN',
+  'ARIF',
+  'BAGIO',
+  'BUDI',
+  'EDY P',
+  'FATKHUL',
+  'FERI',
+  'GOMBLOH',
+  'HASYIM',
+  'HERI',
+  'IFFAN',
+  'INDRA',
+  'KAMAL',
+  'KHUDZIL',
+  'NUR KHOLIS',
+  'PAWIT',
+  'PURWANTO A',
+  'SARIJO',
+  'SEPTA',
+  'SLAMET',
+  'SODIKIN',
+  'SUPAR',
+  'SUTRISNO',
+  'TUMIRIN',
+  'WAHYONO',
+  'WO SLAMET',
+  'RESTU',
+  'ADIB',
+];
 
 export function buildDefaultDemoProfile(
   role: UserRole,
@@ -159,6 +199,7 @@ export function createEmptyAppDataset(
       updated_at: new Date().toISOString(),
     },
     laporan_laden: [],
+    log_progres_pekerjaan: [],
     manifest_keberangkatan: [],
     persiapan_keberangkatan: [],
     alat_dibawa: [],
@@ -540,9 +581,29 @@ function mapProyekTableRow(
     progres_total_persen:
       row.progres_total_persen !== undefined && row.progres_total_persen !== null
         ? Number(row.progres_total_persen) || 0
-        : row.progres !== undefined && row.progres !== null
-          ? Number(row.progres) || 0
-          : undefined,
+        : row.progres_persen !== undefined && row.progres_persen !== null
+          ? Number(row.progres_persen) || 0
+          : row.progres !== undefined && row.progres !== null
+            ? Number(row.progres) || 0
+            : undefined,
+    progres_persen:
+      row.progres_persen !== undefined && row.progres_persen !== null
+        ? Number(row.progres_persen) || 0
+        : row.progres_total_persen !== undefined && row.progres_total_persen !== null
+          ? Number(row.progres_total_persen) || 0
+          : row.progres !== undefined && row.progres !== null
+            ? Number(row.progres) || 0
+            : undefined,
+    catatan_progres_terakhir: row.catatan_progres_terakhir
+      ? String(row.catatan_progres_terakhir)
+      : undefined,
+    mandor_pelapor: row.mandor_pelapor ? String(row.mandor_pelapor) : undefined,
+    dikonfirmasi_selesai_at: row.dikonfirmasi_selesai_at
+      ? String(row.dikonfirmasi_selesai_at)
+      : undefined,
+    dikonfirmasi_selesai_by: row.dikonfirmasi_selesai_by
+      ? String(row.dikonfirmasi_selesai_by)
+      : undefined,
     tanggal_mulai: String(row.tanggal_mulai || createdAt.slice(0, 10)),
     target_selesai: String(row.target_selesai || createdAt.slice(0, 10)),
     status: (row.status ? String(row.status) : 'Menunggu Dirkeu') as Proyek['status'],
@@ -570,6 +631,9 @@ function mapProyekTableRow(
   };
   if (mapped.progres_total_persen === undefined) {
     mapped.progres_total_persen = calcProjectProgress(mapped);
+  }
+  if (mapped.progres_persen === undefined) {
+    mapped.progres_persen = mapped.progres_total_persen;
   }
   return mapped;
 }
@@ -619,7 +683,12 @@ async function syncProyekToSupabaseTable(proyek: Proyek, throwOnError = true): P
     dana_terpakai: proyek.dana_terpakai ?? 0,
     realisasi: proyek.dana_terpakai ?? 0,
     progres_total_persen: progresPct,
+    progres_persen: proyek.progres_persen ?? progresPct,
     progres: progresPct,
+    catatan_progres_terakhir: proyek.catatan_progres_terakhir || null,
+    mandor_pelapor: proyek.mandor_pelapor || null,
+    dikonfirmasi_selesai_at: proyek.dikonfirmasi_selesai_at || null,
+    dikonfirmasi_selesai_by: proyek.dikonfirmasi_selesai_by || null,
     tanggal_mulai: proyek.tanggal_mulai,
     target_selesai: proyek.target_selesai,
     status: proyek.status,
@@ -928,6 +997,62 @@ async function safeUpsertRow(
   throw new Error(`Gagal memperbarui ${table}`);
 }
 
+async function safeBulkUpsertRows(
+  candidates: string[],
+  rows: Record<string, unknown>[],
+  onConflict = 'id'
+): Promise<number> {
+  if (!rows || rows.length === 0) return 0;
+  const sb = getSb();
+  const table = await resolveTable(candidates);
+
+  // Deduplikasi berdasarkan key onConflict agar PostgreSQL upsert massal tidak bentrok
+  const dedupedMap = new Map<string, Record<string, unknown>>();
+  const passthrough: Record<string, unknown>[] = [];
+  for (const r of rows) {
+    const k = r[onConflict];
+    if (k !== undefined && k !== null && k !== '') {
+      dedupedMap.set(String(k), { ...r });
+    } else {
+      passthrough.push({ ...r });
+    }
+  }
+  const cleanRows = [...Array.from(dedupedMap.values()), ...passthrough];
+  if (cleanRows.length === 0) return 0;
+
+  let workingRows = cleanRows;
+  const maxAttempts = Math.max(12, Object.keys(workingRows[0] || {}).length + 2);
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const { error } = await sb.from(table).upsert(workingRows, { onConflict });
+    if (!error) {
+      return workingRows.length;
+    }
+    const missingCol = extractMissingColumn(error);
+    if (missingCol && workingRows.some((r) => missingCol in r)) {
+      workingRows = workingRows.map((r) => {
+        if (!(missingCol in r)) return r;
+        const copy = { ...r };
+        delete copy[missingCol];
+        return copy;
+      });
+      continue;
+    }
+    // Jika ada konflik unik sekunder pada sebagian baris (misal email duplikat di profiles), fallback per-chunk kecil tanpa memblokir
+    if (error.code === '23505' && workingRows.length > 1) {
+      const settled = await Promise.allSettled(
+        workingRows.map((singleRow) => sb.from(table).upsert(singleRow, { onConflict }))
+      );
+      return settled.filter(
+        (res) => res.status === 'fulfilled' && !res.value.error
+      ).length;
+    }
+    console.warn(`[PT SMSI] Bulk upsert ${table}: ${extractErrorMessage(error)}`);
+    return 0;
+  }
+  return 0;
+}
+
 async function safeUpdateRow(
   candidates: string[],
   matchColumn: string,
@@ -1184,6 +1309,110 @@ async function fetchOrderedProfiles(): Promise<Record<string, unknown>[]> {
     { column: 'created_at', ascending: true },
     { columns: 'id,email,nama_lengkap,role,jabatan,status_akun,peran_hari_ini,karyawan_id,no_hp,created_at' }
   );
+}
+
+let fieldStaffSeedPromise: Promise<number> | null = null;
+async function ensureSeededFieldStaffProfiles(force = false): Promise<number> {
+  if (!isSupabaseConfigured || !supabase) return 0;
+  if (!force && fieldStaffSeedPromise) return fieldStaffSeedPromise;
+
+  const task = (async () => {
+    try {
+      const seedMarker = await loadCloudDoc<{ done?: boolean }>('pt_smsi_seed_30_staff_v1', () => ({}));
+      const [existingProfiles, existingKaryawan] = await Promise.all([
+        fetchOrderedProfiles(),
+        safeSelectAll(['karyawan']),
+      ]);
+
+      const existingNames = new Set(
+        existingProfiles.map((p) => String(p.nama_lengkap || '').trim().toUpperCase())
+      );
+      const existingEmails = new Set(
+        existingProfiles.map((p) => String(p.email || '').trim().toLowerCase())
+      );
+      const karByName = new Map(
+        existingKaryawan.map((k) => [String(k.nama || '').trim().toUpperCase(), String(k.id)])
+      );
+
+      const missingNames = PT_SMSI_FIELD_STAFF_NAMES.filter((name) => {
+        const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '.')}.smsi@smsi.co.id`;
+        const altSlug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '.')}@smsi.co.id`;
+        return (
+          !existingNames.has(name.toUpperCase()) &&
+          !existingEmails.has(slug) &&
+          !existingEmails.has(altSlug)
+        );
+      });
+
+      if (!force && seedMarker?.done && missingNames.length < 25) {
+        return 0;
+      }
+      if (missingNames.length === 0) {
+        await saveCloudDoc('pt_smsi_seed_30_staff_v1', { done: true }).catch(() => {});
+        return 0;
+      }
+
+      const nowIso = new Date().toISOString();
+      let insertedCount = 0;
+
+      for (let i = 0; i < missingNames.length; i += 8) {
+        const slice = missingNames.slice(i, i + 8);
+        const settled = await Promise.allSettled(
+          slice.map(async (rawName) => {
+            const upperName = rawName.toUpperCase();
+            const seqIdx = PT_SMSI_FIELD_STAFF_NAMES.indexOf(rawName) + 1;
+            const slug = rawName.toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '');
+            const email = `${slug}@smsi.co.id`;
+            const karId =
+              karByName.get(upperName) || toDeterministicUuid(`pt-smsi-kar-${upperName.toLowerCase()}`);
+
+            if (!karByName.has(upperName)) {
+              await safeUpsertRow(['karyawan'], {
+                id: karId,
+                nik: `SMSI-${String(seqIdx).padStart(3, '0')}`,
+                nik_karyawan: `SMSI-${String(seqIdx).padStart(3, '0')}`,
+                nama: upperName,
+                jabatan: 'Teknisi Lapangan',
+                divisi: 'Operasional Jaringan',
+                no_hp: '-',
+                gaji_pokok: 4500000,
+                status_aktif: true,
+                created_at: nowIso,
+              });
+            }
+
+            const profId = toDeterministicUuid(`pt-smsi-prof-${upperName.toLowerCase()}`);
+            await safeUpsertRow(['profiles'], {
+              id: profId,
+              email,
+              nama_lengkap: upperName,
+              role: 'karyawan_lapangan',
+              jabatan: 'Teknisi Lapangan',
+              peran_hari_ini: 'karyawan_lapangan',
+              status_akun: 'Aktif',
+              password_plain: 'smsi1234',
+              karyawan_id: karId,
+              izin_modul: ['dashboard_karyawan'],
+              created_at: nowIso,
+            });
+          })
+        );
+        for (const r of settled) {
+          if (r.status === 'fulfilled') insertedCount += 1;
+        }
+      }
+
+      await saveCloudDoc('pt_smsi_seed_30_staff_v1', { done: true }).catch(() => {});
+      return insertedCount;
+    } catch {
+      return 0;
+    }
+  })();
+
+  if (!force) {
+    fieldStaffSeedPromise = task;
+  }
+  return task;
 }
 
 export async function preloadSupabaseProfiles(): Promise<UserProfile[]> {
@@ -1628,17 +1857,17 @@ async function fetchFullDatasetForUser(
 
   const settled = await Promise.allSettled([
     needFinance ? safeSelectAll(['rekening'], { column: 'created_at', ascending: true }) : emptyRows(),
-    needFinance ? safeSelectAll(['arus_kas'], { column: 'created_at', ascending: false }, { limit: 100 }) : emptyRows(),
+    needFinance ? safeSelectAll(['arus_kas'], { column: 'created_at', ascending: false }, { limit: 250 }) : emptyRows(),
     needFinance ? safeSelectAll(['kategori_pengeluaran'], { column: 'nama', ascending: true }) : emptyRows(),
-    needFinance ? safeSelectAll(['pengeluaran'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needFinance ? safeSelectAll(['pengeluaran'], { column: 'created_at', ascending: false }, { limit: 250 }) : emptyRows(),
     needHr || needProjects ? safeSelectAll(['karyawan'], { column: 'created_at', ascending: true }) : emptyRows(),
-    needHr ? safeSelectMergedTables(['makan_bbm', 'klaim_makan_bbm'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needHr ? safeSelectMergedTables(['makan_bbm', 'klaim_makan_bbm'], { column: 'created_at', ascending: false }, { limit: 200 }) : emptyRows(),
     needWarehouse ? safeSelectAll(['material', 'material_stok', 'material_jaringan'], { column: 'nama_material', ascending: true }) : emptyRows(),
-    needWarehouse ? safeSelectAll(['material_transaksi'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needWarehouse ? safeSelectAll(['material_transaksi'], { column: 'created_at', ascending: false }, { limit: 150 }) : emptyRows(),
     needFleet ? safeSelectAll(['armada'], { column: 'created_at', ascending: true }) : emptyRows(),
-    needFleet ? safeSelectAll(['servis_armada', 'perawatan_armada'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
-    needHr || needFinance ? safeSelectMergedTables(['payroll', 'gaji_karyawan'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
-    needFinance ? safeSelectAll(['piutang'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
+    needFleet ? safeSelectAll(['servis_armada', 'perawatan_armada'], { column: 'created_at', ascending: false }, { limit: 200 }) : emptyRows(),
+    needHr || needFinance ? safeSelectMergedTables(['payroll', 'gaji_karyawan'], { column: 'created_at', ascending: false }, { limit: 200 }) : emptyRows(),
+    needFinance ? safeSelectAll(['piutang'], { column: 'created_at', ascending: false }, { limit: 200 }) : emptyRows(),
     needAudit ? safeSelectMergedTables(['audit_logs', 'audit_trail'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
     needHr ? safeSelectMergedTables(['pengaturan_absensi', 'lokasi_perusahaan']) : emptyRows(),
     needHr ? safeSelectAll(['absensi', 'absensi_karyawan'], { column: 'created_at', ascending: false }, { limit: 50 }) : emptyRows(),
@@ -1658,9 +1887,10 @@ async function fetchFullDatasetForUser(
     needFleet ? loadCloudDoc<LogPemakaianArmada[]>('log_pemakaian_armada', () => []) : Promise.resolve([] as LogPemakaianArmada[]),
     loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []),
     needWarehouse ? safeSelectOptionalTable('gudang_alat') : emptyRows(),
-    needProjects ? safeSelectOptionalTable('operasional_lapangan', { limit: 50 }) : emptyRows(),
+    needProjects ? safeSelectOptionalTable('operasional_lapangan', { limit: 100 }) : emptyRows(),
     needProjects || needHr ? safeSelectOptionalTable('tim_lapangan') : emptyRows(),
     needFleet ? safeSelectOptionalTable('log_pemakaian_armada', { limit: 50 }) : emptyRows(),
+    needProjects ? safeSelectOptionalTable('log_progres_pekerjaan', { limit: 200 }) : emptyRows(),
   ]);
 
   const rawRekening = safeArray(settledValue(settled[0] as PromiseSettledResult<Record<string, unknown>[]>, []));
@@ -1700,6 +1930,7 @@ async function fetchFullDatasetForUser(
   const rawOperasionalLapangan = safeArray(settledValue(settled[31] as PromiseSettledResult<Record<string, unknown>[]>, []));
   const rawTimLapangan = safeArray(settledValue(settled[32] as PromiseSettledResult<Record<string, unknown>[]>, []));
   const rawLogPemakaian = safeArray(settledValue(settled[33] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const rawLogProgresPekerjaan = safeArray(settledValue(settled[34] as PromiseSettledResult<Record<string, unknown>[]>, []));
 
   const profileMap = new Map<string, UserProfile>();
   for (const row of rawProfiles) {
@@ -2223,7 +2454,7 @@ async function fetchFullDatasetForUser(
         catatan: String(op.catatan || op.keterangan || ''),
         foto_url: op.foto_url ? String(op.foto_url) : undefined,
         pelapor_nama: String(op.pelapor_nama || op.nama_pelapor || 'Tim Lapangan'),
-        pelapor_role: normalizeRole(op.pelapor_role || 'laden'),
+        pelapor_role: normalizeRole(op.pelapor_role || 'mandor'),
         created_at: createdAtStr,
       });
     }
@@ -2428,6 +2659,76 @@ async function fetchFullDatasetForUser(
     }
   }
 
+  // Gabungkan feed real-time public.log_progres_pekerjaan & laporan_laden
+  const proyekById = new Map(proyekList.map((p) => [p.id, p]));
+  const mergedLogProgresMap = new Map<string, LogProgresPekerjaan>();
+  for (const row of rawLogProgresPekerjaan) {
+    const id = String(row.id || '');
+    const proyekId = String(row.proyek_id || '');
+    if (!id || !proyekId) continue;
+    const createdAtStr = String(row.created_at || new Date().toISOString());
+    const matchedProyek = proyekById.get(proyekId);
+    const entry: LogProgresPekerjaan = {
+      id,
+      proyek_id: proyekId,
+      kode_proyek: row.kode_proyek ? String(row.kode_proyek) : matchedProyek?.kode_proyek,
+      nama_proyek: String(row.nama_proyek || matchedProyek?.nama_pelanggan || matchedProyek?.nama_proyek || 'Pekerjaan PT SMSI'),
+      tanggal: String(row.tanggal || createdAtStr.slice(0, 10)).slice(0, 10),
+      waktu: String(row.waktu || `${createdAtStr.slice(11, 16)} WIB`),
+      progres_persen: Math.max(0, Math.min(100, Number(row.progres_persen ?? row.persentase ?? 0) || 0)),
+      catatan: String(row.catatan || row.uraian || row.keterangan || ''),
+      foto_url: row.foto_url ? String(row.foto_url) : undefined,
+      mandor_nama: row.mandor_nama ? String(row.mandor_nama) : row.pelapor_nama ? String(row.pelapor_nama) : undefined,
+      pelapor_nama: String(row.pelapor_nama || row.mandor_nama || 'Mandor Lapangan'),
+      pelapor_role: normalizeRole(row.pelapor_role || 'mandor'),
+      created_at: createdAtStr,
+    };
+    mergedLogProgresMap.set(id, entry);
+    if (!laporanLadenList.some((r) => r.id === id)) {
+      laporanLadenList.unshift({
+        id,
+        tanggal: entry.tanggal,
+        waktu: entry.waktu,
+        proyek_id: entry.proyek_id,
+        nama_proyek: entry.nama_proyek,
+        sub_pekerjaan_id: 'umum',
+        nama_sub: matchedProyek?.jenis_pekerjaan || entry.nama_proyek,
+        progres_persen: entry.progres_persen,
+        catatan: entry.catatan,
+        foto_url: entry.foto_url,
+        pelapor_nama: entry.pelapor_nama,
+        pelapor_role: entry.pelapor_role,
+        created_at: entry.created_at,
+      });
+    }
+  }
+  for (const r of laporanLadenList) {
+    if (!r?.id || !r.proyek_id || mergedLogProgresMap.has(r.id)) continue;
+    const matchedProyek = proyekById.get(r.proyek_id);
+    mergedLogProgresMap.set(r.id, {
+      id: r.id,
+      proyek_id: r.proyek_id,
+      kode_proyek: matchedProyek?.kode_proyek,
+      nama_proyek: r.nama_proyek,
+      tanggal: r.tanggal,
+      waktu: r.waktu,
+      progres_persen: r.progres_persen,
+      catatan: r.catatan,
+      foto_url: r.foto_url,
+      mandor_nama:
+        r.pelapor_role === 'mandor'
+          ? r.pelapor_nama
+          : matchedProyek?.mandor_pelapor || matchedProyek?.mandor_ditugaskan || r.pelapor_nama,
+      pelapor_nama: r.pelapor_nama,
+      pelapor_role: r.pelapor_role,
+      created_at: r.created_at,
+    });
+  }
+  const finalLogProgresPekerjaan = Array.from(mergedLogProgresMap.values()).sort((a, b) =>
+    (b.created_at || '').localeCompare(a.created_at || '')
+  );
+  laporanLadenList.sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+
   return {
     rekening: isEmployeeScopedOnly ? [] : rekeningList,
     arus_kas: canView('dashboard') || canView('arus_kas') ? arusKasList : [],
@@ -2478,6 +2779,7 @@ async function fetchFullDatasetForUser(
     inventaris_fasilitas: finalInventarisList,
     rotasi_mandor: rotasiMandorState,
     laporan_laden: laporanLadenList,
+    log_progres_pekerjaan: finalLogProgresPekerjaan,
     manifest_keberangkatan: manifestKeberangkatanList,
     persiapan_keberangkatan: Array.from(persiapanMap.values()).sort((a, b) =>
       (b.created_at || '').localeCompare(a.created_at || '')
@@ -2770,6 +3072,7 @@ export async function handleSupabaseRequest<T>(
 
   // 5. KELOLA PENGGUNA (profiles) & RBAC -> 100% langsung ke public.profiles Supabase
   if (url === '/api/users' && method === 'GET') {
+    await ensureSeededFieldStaffProfiles(false);
     const [rawProfiles, rolePermissions] = await Promise.all([
       fetchOrderedProfiles(),
       fetchRolePermissionsFromSupabase(),
@@ -2777,6 +3080,23 @@ export async function handleSupabaseRequest<T>(
     return {
       users: rawProfiles.map(mapProfileRow),
       role_permissions: rolePermissions,
+    } as T;
+  }
+
+  if (url === '/api/users/seed-field-staff' && method === 'POST') {
+    const insertedCount = await ensureSeededFieldStaffProfiles(true);
+    const rawProfiles = await fetchOrderedProfiles();
+    await insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Kelola Pengguna & RBAC',
+      'seed-30-karyawan',
+      `Sinkron ${PT_SMSI_FIELD_STAFF_NAMES.length} akun karyawan lapangan PT SMSI (${insertedCount} baru ditambahkan)`
+    );
+    return {
+      insertedCount,
+      totalCatalog: PT_SMSI_FIELD_STAFF_NAMES.length,
+      users: rawProfiles.map(mapProfileRow),
     } as T;
   }
 
@@ -3092,6 +3412,482 @@ export async function handleSupabaseRequest<T>(
       `Catat kas ${trx.tipe} ${trx.kategori} sebesar Rp ${trx.nominal.toLocaleString('id-ID')}`
     );
     return trx as T;
+  }
+
+  // 7B. IMPORT SPREADSHEET EXCEL/CSV PUSAT -> BULK BATCH UPSERT PARALEL (< 1 DETIK)
+  if (url === '/api/import/excel' && method === 'POST') {
+    const allowedImportRoles: UserRole[] = [
+      'admin_aplikasi',
+      'admin_kantor',
+      'direktur_keuangan',
+    ];
+    if (!allowedImportRoles.includes(currentUser.role)) {
+      throw new Error(
+        'Akses ditolak. Fitur Import Spreadsheet Excel hanya tersedia untuk Admin Aplikasi, Admin Kantor, dan Direktur Keuangan.'
+      );
+    }
+
+    const payload = body as unknown as ParsedSmsiWorkbook;
+    if (!payload || typeof payload !== 'object') {
+      throw new Error('Data hasil pembacaan spreadsheet tidak valid.');
+    }
+
+    const nowIso = new Date().toISOString();
+    const bulan = Number(payload.bulan || new Date().getMonth() + 1);
+    const tahun = Number(payload.tahun || new Date().getFullYear());
+    const defaultDate = `${tahun}-${String(bulan).padStart(2, '0')}-01`;
+    const createdByUuid = toNullableUuid(currentUser.id);
+
+    // 1. Ambil seluruh tabel referensi sekaligus secara paralel (1 round-trip)
+    const [
+      rekRes,
+      matRes,
+      matJarRes,
+      armadaRes,
+      metaArmadaRes,
+      karyawanRes,
+      profilesRes,
+    ] = await Promise.allSettled([
+      safeSelectAll(['rekening']),
+      safeSelectOptionalTable('material'),
+      safeSelectOptionalTable('material_jaringan'),
+      safeSelectAll(['armada']),
+      loadCloudDoc<Armada[]>('armada_meta', () => []),
+      safeSelectAll(['karyawan']),
+      safeSelectAll(['profiles']),
+    ]);
+
+    const existingRekening = rekRes.status === 'fulfilled' ? rekRes.value : [];
+    const existingMatPrimary = matRes.status === 'fulfilled' ? matRes.value : [];
+    const existingMatJaringan = matJarRes.status === 'fulfilled' ? matJarRes.value : [];
+    const dbArmadaRows = armadaRes.status === 'fulfilled' ? armadaRes.value : [];
+    const metaArmadaRows = metaArmadaRes.status === 'fulfilled' ? metaArmadaRes.value : [];
+    const existingKaryawan = karyawanRes.status === 'fulfilled' ? karyawanRes.value : [];
+    const existingProfiles = profilesRes.status === 'fulfilled' ? profilesRes.value : [];
+
+    // 2. Kumpulkan seluruh array batch per tabel di memori (0 await)
+    const rekIdByKey = new Map<CanonicalRekeningKey, string>();
+    const existingRekById = new Map<string, Record<string, unknown>>();
+    for (const r of existingRekening) {
+      if (r.id) existingRekById.set(String(r.id), r);
+      const matchedKey =
+        matchCanonicalRekeningKey(String(r.nomor_rekening || '')) ||
+        matchCanonicalRekeningKey(String(r.nama_bank || r.nama_rekening || ''));
+      if (matchedKey && !rekIdByKey.has(matchedKey)) {
+        rekIdByKey.set(matchedKey, String(r.id));
+      }
+    }
+
+    const parsedRekMap = new Map(
+      (payload.rekeningBalances || []).map((r) => [r.key, r])
+    );
+    const hasParsedPositiveBalance = Array.from(parsedRekMap.values()).some(
+      (r) => Number(r.saldo_berjalan || 0) > 0
+    );
+
+    const rekeningBatch: Record<string, unknown>[] = [];
+    for (const spec of PT_SMSI_CANONICAL_REKENING) {
+      const existingId = rekIdByKey.get(spec.key);
+      const parsedBal = parsedRekMap.get(spec.key);
+      const saldoBerjalan = Number(parsedBal?.saldo_berjalan || 0);
+      const saldoAwal = Number(parsedBal?.saldo_awal || saldoBerjalan || 0);
+
+      if (existingId) {
+        if (hasParsedPositiveBalance && parsedBal && saldoBerjalan > 0) {
+          const prevRow = existingRekById.get(existingId);
+          rekeningBatch.push({
+            id: existingId,
+            nama_bank: spec.nama_bank,
+            nama_rekening: spec.nama_bank,
+            nomor_rekening: spec.nomor_rekening,
+            jenis: spec.jenis,
+            saldo_awal: saldoAwal,
+            saldo_berjalan: saldoBerjalan,
+            created_at: String(prevRow?.created_at || nowIso),
+          });
+        }
+      } else {
+        const newRekId = toDeterministicUuid(`pt-smsi-rek-${spec.key}`);
+        rekIdByKey.set(spec.key, newRekId);
+        rekeningBatch.push({
+          id: newRekId,
+          nama_bank: spec.nama_bank,
+          nama_rekening: spec.nama_bank,
+          nomor_rekening: spec.nomor_rekening,
+          jenis: spec.jenis,
+          saldo_awal: saldoAwal,
+          saldo_berjalan: saldoBerjalan,
+          created_at: nowIso,
+        });
+      }
+    }
+
+    const defaultRekId =
+      rekIdByKey.get('bni_direct') ||
+      Array.from(rekIdByKey.values())[0] ||
+      toDeterministicUuid('pt-smsi-rek-bni_direct');
+
+    // Batch Arus Kas (Saldo Awal + Pemasukan)
+    const arusKasBatch: Record<string, unknown>[] = [];
+    for (const spec of PT_SMSI_CANONICAL_REKENING) {
+      const parsedBal = parsedRekMap.get(spec.key);
+      const saldoAwal = Number(parsedBal?.saldo_awal || 0);
+      if (saldoAwal > 0) {
+        const rekId = rekIdByKey.get(spec.key) || defaultRekId;
+        arusKasBatch.push({
+          id: toDeterministicUuid(`imp-sa-${tahun}-${bulan}-${spec.key}`),
+          tanggal: defaultDate,
+          rekening_id: rekId,
+          tipe: 'MASUK',
+          kategori: 'Saldo Awal Rekening',
+          nominal: saldoAwal,
+          keterangan: `Saldo Awal ${spec.nama_bank} (${spec.nomor_rekening})`,
+          referensi_modul: 'Import Excel',
+          created_by: createdByUuid,
+          created_at: `${defaultDate}T08:00:00.000Z`,
+        });
+      }
+    }
+    (payload.arusKasRows || []).forEach((row, idx) => {
+      const nominal = Number(row.nominal || 0);
+      if (nominal <= 0) return;
+      const tgl = row.tanggal || defaultDate;
+      const rekId = rekIdByKey.get(row.rekening_key) || defaultRekId;
+      arusKasBatch.push({
+        id: toDeterministicUuid(
+          `imp-ak-${tgl}-${row.rekening_key}-${row.tipe}-${nominal}-${row.keterangan}-${idx}`
+        ),
+        tanggal: tgl,
+        rekening_id: rekId,
+        tipe: row.tipe || 'MASUK',
+        kategori: row.kategori || 'Pemasukan Operasional',
+        nominal,
+        keterangan: row.keterangan || 'Import Spreadsheet PT SMSI',
+        referensi_modul: 'Import Excel',
+        created_by: createdByUuid,
+        created_at: `${tgl}T09:00:00.000Z`,
+      });
+    });
+
+    // Batch Pengeluaran (tanggal akurat sesuai isi spreadsheet)
+    const pengeluaranBatch: Record<string, unknown>[] = [];
+    (payload.pengeluaranRows || []).forEach((row, idx) => {
+      const nominal = Number(row.nominal || 0);
+      if (nominal <= 0) return;
+      const tgl = row.tanggal || defaultDate;
+      const rekId = row.rekening_key
+        ? rekIdByKey.get(row.rekening_key) || defaultRekId
+        : defaultRekId;
+      const rowTs = `${tgl}T09:00:00.000Z`;
+      pengeluaranBatch.push({
+        id: toDeterministicUuid(
+          `imp-exp-${tgl}-${row.kategori}-${row.uraian}-${nominal}-${idx}`
+        ),
+        tanggal: tgl,
+        kategori: row.kategori || 'Jaringan',
+        uraian: row.uraian || 'Pengeluaran Operasional',
+        keterangan: row.keterangan || row.uraian || 'Import Spreadsheet PT SMSI',
+        lokasi_proyek: row.lokasi_proyek || 'Kantor & Lapangan PT SMSI',
+        nominal,
+        status: row.status || 'Dibayar',
+        rekening_id: rekId,
+        catatan_approval: `Sinkron Excel (${payload.fileName || 'Spreadsheet'})`,
+        created_by: createdByUuid,
+        approved_by: createdByUuid,
+        approved_at: rowTs,
+        paid_at: rowTs,
+        created_at: rowTs,
+      });
+    });
+
+    // Batch Piutang
+    const piutangBatch: Record<string, unknown>[] = [];
+    (payload.piutangRows || []).forEach((row, idx) => {
+      const total = Number(row.total_piutang || 0);
+      if (total <= 0) return;
+      const tgl = row.tanggal || defaultDate;
+      piutangBatch.push({
+        id: toDeterministicUuid(`imp-piu-${row.nomor_invoice}-${row.nama_pihak}-${idx}`),
+        tanggal: tgl,
+        nama_pihak: row.nama_pihak,
+        nomor_invoice: row.nomor_invoice,
+        proyek: row.proyek || 'Proyek PLN PT SMSI',
+        total_piutang: total,
+        terbayar: Number(row.terbayar || 0),
+        sisa_piutang: Number(row.sisa_piutang ?? total),
+        jatuh_tempo: row.jatuh_tempo || tgl,
+        status: row.status || 'Belum Lunas',
+        keterangan: row.keterangan || 'Import Spreadsheet PT SMSI',
+        created_by: createdByUuid,
+        created_at: `${tgl}T09:00:00.000Z`,
+      });
+    });
+
+    // Batch Material PLN
+    const existingMatByName = new Map<string, string>();
+    const existingMatByCode = new Map<string, string>();
+    for (const m of [...existingMatJaringan, ...existingMatPrimary]) {
+      const nameKey = String(m.nama_material || m.nama || '').trim().toLowerCase();
+      const codeKey = String(m.kode_material || m.kode || '').trim().toUpperCase();
+      if (nameKey && m.id && !existingMatByName.has(nameKey)) {
+        existingMatByName.set(nameKey, String(m.id));
+      }
+      if (codeKey && m.id && !existingMatByCode.has(codeKey)) {
+        existingMatByCode.set(codeKey, String(m.id));
+      }
+    }
+    const materialBatch: Record<string, unknown>[] = (payload.materialRows || []).map((mat) => {
+      const nameKey = mat.nama_material.trim().toLowerCase();
+      const codeKey = mat.kode_material.trim().toUpperCase();
+      const targetId =
+        existingMatByName.get(nameKey) ||
+        existingMatByCode.get(codeKey) ||
+        toDeterministicUuid(`pt-smsi-mat-${nameKey}`);
+      return {
+        id: targetId,
+        kode_material: mat.kode_material,
+        kode: mat.kode_material,
+        nama_material: mat.nama_material,
+        nama: mat.nama_material,
+        satuan: mat.satuan || 'Pcs',
+        stok_saat_ini: Math.max(0, Number(mat.stok_saat_ini || 0)),
+        stok_tersedia: Math.max(0, Number(mat.stok_saat_ini || 0)),
+        stok: Math.max(0, Number(mat.stok_saat_ini || 0)),
+        stok_minimum: Math.max(0, Number(mat.stok_minimum || 0)),
+        stok_min: Math.max(0, Number(mat.stok_minimum || 0)),
+        harga_satuan_terakhir: Math.max(0, Number(mat.harga_satuan_terakhir || 0)),
+        lokasi_gudang: mat.lokasi_gudang || 'Gudang Utama PT SMSI',
+        updated_at: nowIso,
+      };
+    });
+
+    // Batch Servis Armada
+    const allUnits = [...dbArmadaRows, ...metaArmadaRows];
+    const resolveArmadaId = (unitCode: string): string => {
+      const codeUp = unitCode.trim().toUpperCase();
+      const aliases = [codeUp];
+      if (codeUp === 'H5T' || codeUp === 'HST') aliases.push('H5T', 'HST');
+      if (codeUp === 'K5T' || codeUp === 'KST') aliases.push('K5T', 'KST');
+      if (codeUp === 'NY' || codeUp === 'NEW YELLOW') aliases.push('NY', 'NEW YELLOW');
+
+      const matched = allUnits.find((u) => {
+        const rec = u as Record<string, unknown>;
+        const k1 = String(rec.kode_unit || '').toUpperCase();
+        const k2 = String(rec.code_unit || '').toUpperCase();
+        const nm = String(rec.nama_unit || rec.nama_kendaraan || '').toUpperCase();
+        return aliases.some((al) => k1 === al || k2 === al || nm.includes(al));
+      }) as Record<string, unknown> | undefined;
+      if (matched?.id) return String(matched.id);
+      return toDeterministicUuid(`pt-smsi-armada-${codeUp}`);
+    };
+    const servisBatch: Record<string, unknown>[] = (payload.servisArmadaRows || []).map(
+      (srv, idx) => {
+        const armadaId = resolveArmadaId(srv.unit_code);
+        return {
+          id: toDeterministicUuid(
+            `imp-srv-${srv.unit_code}-${srv.tanggal}-${srv.jenis_servis}-${srv.biaya}-${idx}`
+          ),
+          tanggal: srv.tanggal || defaultDate,
+          armada_id: toNullableUuid(armadaId),
+          nama_unit: srv.unit_code,
+          jenis_servis: srv.jenis_servis,
+          bengkel_vendor: srv.bengkel_vendor || 'Bengkel Mitra PT SMSI',
+          biaya: Math.max(0, Number(srv.biaya || 0)),
+          keterangan: srv.keterangan || srv.jenis_servis,
+          rekening_id: defaultRekId,
+          created_by: createdByUuid,
+          created_at: `${srv.tanggal || defaultDate}T09:00:00.000Z`,
+        };
+      }
+    );
+
+    // Batch Karyawan, Profiles, Payroll & Klaim Makan/BBM
+    const karByName = new Map<string, string>();
+    for (const k of existingKaryawan) {
+      const nm = String(k.nama || '').trim().toLowerCase();
+      if (nm && k.id) karByName.set(nm, String(k.id));
+    }
+    const profileByName = new Map<string, Record<string, unknown>>();
+    const profileByEmail = new Map<string, Record<string, unknown>>();
+    for (const p of existingProfiles) {
+      const nm = String(p.nama_lengkap || '').trim().toLowerCase();
+      const em = String(p.email || '').trim().toLowerCase();
+      if (nm) profileByName.set(nm, p);
+      if (em) profileByEmail.set(em, p);
+    }
+
+    const inferRoleFromJabatan = (jab: string): UserRole => {
+      const jl = jab.toLowerCase();
+      if (jl.includes('mandor')) return 'mandor';
+      if (jl.includes('driver') || jl.includes('sopir')) return 'driver';
+      if (jl.includes('laden')) return 'laden';
+      if (jl.includes('gudang')) return 'staf_gudang';
+      if (jl.includes('admin')) return 'admin_kantor';
+      return 'karyawan_lapangan';
+    };
+
+    const karyawanBatch: Record<string, unknown>[] = [];
+    const profilesBatch: Record<string, unknown>[] = [];
+    const payrollBatch: Record<string, unknown>[] = [];
+    const makanBbmBatch: Record<string, unknown>[] = [];
+
+    for (const emp of payload.karyawanGajiRows || []) {
+      const nameKey = emp.nama.trim().toLowerCase();
+      const karId =
+        karByName.get(nameKey) || toDeterministicUuid(`pt-smsi-kar-${nameKey}`);
+      karByName.set(nameKey, karId);
+
+      karyawanBatch.push({
+        id: karId,
+        nik: emp.nik,
+        nik_karyawan: emp.nik,
+        nama: emp.nama,
+        jabatan: emp.jabatan || 'Teknisi Lapangan',
+        divisi: emp.divisi || 'Operasional Jaringan',
+        no_hp: emp.no_hp || '-',
+        gaji_pokok: Math.max(0, Number(emp.gaji_pokok || 0)),
+        status_aktif: true,
+        created_at: nowIso,
+      });
+
+      const slugEmail = `${nameKey.replace(/[^a-z0-9]+/g, '.').replace(/^\.+|\.+$/g, '') || 'staf'}@smsi.co.id`;
+      if (!profileByName.has(nameKey) && !profileByEmail.has(slugEmail)) {
+        const inferredRole = inferRoleFromJabatan(emp.jabatan);
+        profilesBatch.push({
+          id: toDeterministicUuid(`pt-smsi-prof-${nameKey}`),
+          email: slugEmail,
+          nama_lengkap: emp.nama,
+          role: inferredRole,
+          jabatan: emp.jabatan || 'Teknisi Lapangan',
+          status_akun: 'Aktif',
+          password_plain: 'smsi1234',
+          karyawan_id: karId,
+          created_at: nowIso,
+        });
+        profileByEmail.set(slugEmail, { email: slugEmail });
+      }
+
+      if (emp.gaji_pokok > 0 || emp.total_bersih > 0) {
+        payrollBatch.push({
+          id: toDeterministicUuid(`imp-pay-${tahun}-${bulan}-${karId}`),
+          bulan,
+          tahun,
+          karyawan_id: karId,
+          gaji_pokok: Math.max(0, Number(emp.gaji_pokok || 0)),
+          lembur: Math.max(0, Number(emp.lembur || 0)),
+          tunjangan: Math.max(0, Number(emp.tunjangan || 0)),
+          potongan: Math.max(0, Number(emp.potongan || 0)),
+          total_bersih: Math.max(0, Number(emp.total_bersih || emp.gaji_pokok || 0)),
+          status: emp.status_gaji || 'Dibayar',
+          rekening_id: defaultRekId,
+          dibayar_at: nowIso,
+          created_by: createdByUuid,
+          created_at: nowIso,
+        });
+      }
+
+      if (emp.uang_makan > 0) {
+        makanBbmBatch.push({
+          id: toDeterministicUuid(`imp-makan-${tahun}-${bulan}-${karId}`),
+          tanggal: defaultDate,
+          karyawan_id: karId,
+          jenis: 'Uang Makan',
+          nominal: emp.uang_makan,
+          lokasi_proyek: emp.divisi || 'Lapangan PT SMSI',
+          keterangan: `Uang Makan Periode ${bulan}/${tahun} (${emp.nama})`,
+          rekening_id: defaultRekId,
+          status_bayar: 'Dibayar',
+          created_by: createdByUuid,
+          created_at: nowIso,
+        });
+      }
+
+      if (emp.bbm > 0) {
+        makanBbmBatch.push({
+          id: toDeterministicUuid(`imp-bbm-${tahun}-${bulan}-${karId}`),
+          tanggal: defaultDate,
+          karyawan_id: karId,
+          jenis: 'BBM',
+          nominal: emp.bbm,
+          lokasi_proyek: emp.divisi || 'Lapangan PT SMSI',
+          keterangan: `Klaim BBM Periode ${bulan}/${tahun} (${emp.nama})`,
+          rekening_id: defaultRekId,
+          status_bayar: 'Dibayar',
+          created_by: createdByUuid,
+          created_at: nowIso,
+        });
+      }
+    }
+
+    // 3. Eksekusi SELURUH bulk upsert per tabel secara paralel dalam 1 gelombang (< 1 detik)
+    const [
+      bulkRekRes,
+      bulkArusRes,
+      bulkPengeluaranRes,
+      bulkPiutangRes,
+      bulkMaterialRes,
+      bulkServisRes,
+      bulkKaryawanRes,
+      bulkProfilesRes,
+      bulkPayrollRes,
+      bulkMakanBbmRes,
+    ] = await Promise.allSettled([
+      safeBulkUpsertRows(['rekening'], rekeningBatch),
+      safeBulkUpsertRows(['arus_kas'], arusKasBatch),
+      safeBulkUpsertRows(['pengeluaran'], pengeluaranBatch),
+      safeBulkUpsertRows(['piutang'], piutangBatch),
+      safeBulkUpsertRows(['material_jaringan', 'material', 'material_stok'], materialBatch),
+      safeBulkUpsertRows(['servis_armada', 'perawatan_armada'], servisBatch),
+      safeBulkUpsertRows(['karyawan'], karyawanBatch),
+      safeBulkUpsertRows(['profiles'], profilesBatch),
+      safeBulkUpsertRows(['gaji_karyawan', 'payroll'], payrollBatch),
+      safeBulkUpsertRows(['klaim_makan_bbm', 'makan_bbm'], makanBbmBatch),
+    ]);
+
+    const settledNum = (r: PromiseSettledResult<number>): number =>
+      r.status === 'fulfilled' ? r.value : 0;
+
+    const syncedRekeningCount = Math.max(
+      PT_SMSI_CANONICAL_REKENING.length,
+      settledNum(bulkRekRes)
+    );
+    const syncedArusKasCount = settledNum(bulkArusRes);
+    const syncedPengeluaranCount = settledNum(bulkPengeluaranRes);
+    const syncedPiutangCount = settledNum(bulkPiutangRes);
+    const syncedMaterialCount = settledNum(bulkMaterialRes);
+    const syncedServisCount = settledNum(bulkServisRes);
+    const syncedKaryawanCount = settledNum(bulkKaryawanRes);
+    const syncedProfilesCount = settledNum(bulkProfilesRes);
+    const syncedPayrollCount = settledNum(bulkPayrollRes);
+    const syncedMakanBbmCount = settledNum(bulkMakanBbmRes);
+
+    const summary = {
+      rekening: syncedRekeningCount,
+      arus_kas: syncedArusKasCount,
+      pengeluaran: syncedPengeluaranCount,
+      piutang: syncedPiutangCount,
+      material_jaringan: syncedMaterialCount,
+      servis_armada: syncedServisCount,
+      karyawan: syncedKaryawanCount,
+      profiles: syncedProfilesCount,
+      gaji_karyawan: syncedPayrollCount,
+      klaim_makan_bbm: syncedMakanBbmCount,
+    };
+
+    void insertAuditLog(
+      currentUser,
+      'CREATE',
+      'Import Spreadsheet Pusat',
+      `import-${tahun}-${bulan}`,
+      `Bulk Import Excel "${payload.fileName || 'Spreadsheet'}" (${syncedRekeningCount} rekening, ${syncedArusKasCount} arus kas, ${syncedPengeluaranCount} pengeluaran, ${syncedMaterialCount} material, ${syncedServisCount} servis armada, ${syncedPayrollCount} gaji)`
+    );
+
+    return {
+      ok: true,
+      summary,
+      bulan,
+      tahun,
+    } as T;
   }
 
   // 8. MODUL 3: KATEGORI & PENGELUARAN
@@ -6554,7 +7350,7 @@ export async function handleSupabaseRequest<T>(
 
     const confirmSelesai = Boolean(body.confirm_selesai);
     if (confirmSelesai && currentUser.role !== 'manager_teknik' && !isFullAccessRole(currentUser.role)) {
-      throw new Error('Hanya Manager Teknik atau Admin Aplikasi yang dapat mengonfirmasi pekerjaan Selesai 100%.');
+      throw new Error('Hanya Manager Teknik atau Admin Aplikasi yang dapat mengonfirmasi pekerjaan Selesai.');
     }
 
     const progres = confirmSelesai
@@ -6568,24 +7364,41 @@ export async function handleSupabaseRequest<T>(
     const now = new Date().toISOString();
     const { tanggal, jam } = getWibNow();
     const waktuStr = `${jam.slice(0, 5)} WIB`;
+    const mandorPelapor = String(
+      body.mandor_nama ||
+        (currentUser.role === 'mandor' || effectiveRole === 'mandor'
+          ? currentUser.nama_lengkap
+          : proyek.mandor_pelapor || proyek.mandor_ditugaskan || currentUser.nama_lengkap)
+    ).trim();
 
     proyek.progres_total_persen = progres;
+    proyek.progres_persen = progres;
+    proyek.catatan_progres_terakhir = catatan;
+    if (!confirmSelesai) {
+      proyek.mandor_pelapor = mandorPelapor;
+    } else if (!proyek.mandor_pelapor) {
+      proyek.mandor_pelapor = proyek.mandor_ditugaskan || mandorPelapor;
+    }
+
     if (confirmSelesai) {
       proyek.status = 'Selesai';
-    } else if (proyek.status !== 'Selesai' && progres > 0 && progres < 100) {
+      proyek.dikonfirmasi_selesai_at = now;
+      proyek.dikonfirmasi_selesai_by = currentUser.nama_lengkap;
+    } else if (proyek.status !== 'Selesai' && progres > 0) {
       proyek.status = 'Berjalan';
     }
     proyek.updated_at = now;
     const savedProyek = (await saveProyekListSynced(list, proyek)) || proyek;
 
+    const logId = newUuid();
     const report: LaporanLaden = {
-      id: `lpl-${newUuid().slice(0, 8)}`,
+      id: logId,
       tanggal,
       waktu: waktuStr,
-      proyek_id: proyek.id,
-      nama_proyek: proyek.nama_pelanggan || proyek.nama_proyek,
+      proyek_id: savedProyek.id,
+      nama_proyek: savedProyek.nama_pelanggan || savedProyek.nama_proyek,
       sub_pekerjaan_id: 'umum',
-      nama_sub: proyek.jenis_pekerjaan || proyek.nama_proyek,
+      nama_sub: savedProyek.jenis_pekerjaan || savedProyek.nama_proyek,
       progres_persen: progres,
       catatan,
       foto_url: body.foto_url ? String(body.foto_url) : undefined,
@@ -6596,12 +7409,33 @@ export async function handleSupabaseRequest<T>(
 
     const reports = await loadCloudDoc<LaporanLaden[]>('laporan_laden', createInitialLaporanLaden);
     reports.unshift(report);
-    await saveCloudDoc('laporan_laden', reports.slice(0, 150));
+    await saveCloudDoc('laporan_laden', reports.slice(0, 180));
+
+    // Best-effort simpan langsung ke tabel public.log_progres_pekerjaan Supabase
+    try {
+      await safeInsertRow(['log_progres_pekerjaan'], {
+        id: logId,
+        proyek_id: savedProyek.id,
+        kode_proyek: savedProyek.kode_proyek,
+        nama_proyek: savedProyek.nama_pelanggan || savedProyek.nama_proyek,
+        tanggal: report.tanggal,
+        waktu: report.waktu,
+        progres_persen: progres,
+        catatan,
+        foto_url: report.foto_url || null,
+        mandor_nama: savedProyek.mandor_pelapor || mandorPelapor,
+        pelapor_nama: currentUser.nama_lengkap,
+        pelapor_role: currentUser.role,
+        created_at: now,
+      });
+    } catch {
+      // Tetap aman karena sudah tersimpan di doc:laporan_laden dan public.proyek
+    }
 
     // Best-effort simpan juga ke tabel public.operasional_lapangan bila tersedia
     try {
       await safeInsertRow(['operasional_lapangan'], {
-        id: toDeterministicUuid(report.id),
+        id: toDeterministicUuid(`op-${logId}`),
         tanggal: report.tanggal,
         waktu: report.waktu,
         jenis_laporan: 'PROGRES',
@@ -6615,19 +7449,21 @@ export async function handleSupabaseRequest<T>(
         created_at: now,
       });
     } catch {
-      // Sudah tersimpan permanen di doc:laporan_laden dan public.proyek
+      // Sudah tersimpan permanen di log_progres_pekerjaan, doc:laporan_laden, dan public.proyek
     }
 
     try {
       const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
       notifs.unshift({
-        id: `notif-prog-${report.id}`,
+        id: `notif-prog-${logId.slice(0, 12)}`,
         tipe: 'PROGRES_LAPANGAN',
         judul: confirmSelesai
-          ? `Pekerjaan Selesai 100% · ${savedProyek.kode_proyek}`
-          : `Update Progres ${progres}% · ${savedProyek.kode_proyek}`,
-        pesan: `${currentUser.nama_lengkap} (${report.nama_proyek}): ${catatan}`,
-        severity: confirmSelesai ? 'info' : 'info',
+          ? `Pekerjaan Selesai 100% (ACC Manager Teknik) · ${savedProyek.kode_proyek}`
+          : `Laporan Progres Mandor ${progres}% · ${savedProyek.kode_proyek}`,
+        pesan: confirmSelesai
+          ? `${currentUser.nama_lengkap} mengonfirmasi selesai: ${savedProyek.nama_pelanggan || savedProyek.nama_proyek} (${catatan}). Masuk ke Log Pekerjaan Selesai Admin Kantor.`
+          : `${currentUser.nama_lengkap} (${savedProyek.nama_pelanggan || savedProyek.nama_proyek}): ${catatan}`,
+        severity: 'info',
         target_roles: [
           'admin_aplikasi',
           'direktur_utama',
@@ -6652,8 +7488,8 @@ export async function handleSupabaseRequest<T>(
       'Proyek',
       savedProyek.id,
       confirmSelesai
-        ? `Konfirmasi Selesai 100% pekerjaan ${savedProyek.kode_proyek}`
-        : `Update progres ${progres}% pekerjaan ${savedProyek.kode_proyek}: ${catatan}`
+        ? `Konfirmasi Pekerjaan Selesai 100% ${savedProyek.kode_proyek} oleh ${currentUser.nama_lengkap}`
+        : `Laporan progres ${progres}% pekerjaan ${savedProyek.kode_proyek} oleh ${currentUser.nama_lengkap}: ${catatan}`
     );
 
     return { proyek: savedProyek, laporan: report } as T;

@@ -69,7 +69,9 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
   );
   const [loading, setLoading] = useState(true);
   const [savingRbac, setSavingRbac] = useState(false);
+  const [syncingStaffSeed, setSyncingStaffSeed] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [userSearch, setUserSearch] = useState('');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -187,10 +189,48 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
     [users]
   );
 
-  const managedUsers = useMemo(
-    () => users.filter((u) => u.status_akun !== 'Pending'),
-    [users]
-  );
+  const managedUsers = useMemo(() => {
+    const base = users.filter((u) => u.status_akun !== 'Pending');
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (u) =>
+        u.nama_lengkap.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (ROLE_LABELS[u.role] || '').toLowerCase().includes(q)
+    );
+  }, [users, userSearch]);
+
+  const handleSeedFieldStaff = async () => {
+    setError(null);
+    setFeedback(null);
+    setSyncingStaffSeed(true);
+    try {
+      const res = await apiFetch<{
+        insertedCount: number;
+        totalCatalog: number;
+        users: UserProfile[];
+      }>('/api/users/seed-field-staff', {
+        method: 'POST',
+        token,
+      });
+      if (Array.isArray(res.users)) {
+        setUsers(res.users);
+      } else {
+        await fetchAll();
+      }
+      await onUsersChanged();
+      setFeedback(
+        res.insertedCount > 0
+          ? `${res.insertedCount} akun karyawan lapangan PT SMSI berhasil ditambahkan ke tab Pengguna & RBAC.`
+          : `Seluruh ${res.totalCatalog} akun karyawan lapangan PT SMSI sudah tersinkron di tab Pengguna & RBAC.`
+      );
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setSyncingStaffSeed(false);
+    }
+  };
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -384,6 +424,15 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
             {managedUsers.length} akun aktif/terkelola · {pendingUsers.length} menunggu persetujuan
           </p>
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleSeedFieldStaff}
+              disabled={syncingStaffSeed || loading}
+              className="btn-neu min-h-[42px] px-3.5 py-2 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <UserCheck className={`w-3.5 h-3.5 text-[#CBD5E1] ${syncingStaffSeed ? 'animate-pulse' : ''}`} />
+              <span>{syncingStaffSeed ? 'Menyinkronkan...' : 'Sinkron 30 Karyawan'}</span>
+            </button>
             <button
               type="button"
               onClick={() => fetchAll()}
@@ -622,16 +671,26 @@ export const KelolaPenggunaModule: React.FC<KelolaPenggunaModuleProps> = ({
       {/* 3. Tabel Daftar Pengguna (Termasuk Akun Demo Termigrasi) */}
       <BentoCard className="silver-frame-3d">
         <div className="neu-surface p-5 space-y-4">
-          <div className="flex items-center gap-2.5">
-            <Users className="w-5 h-5 text-[#CBD5E1] shrink-0" />
-            <div>
-              <h3 className="text-base font-bold text-[#F8FAFC]">
-                Daftar Pengguna Sistem ({managedUsers.length})
-              </h3>
-              <p className="text-xs text-[#94A3B8]">
-                Seluruh akun operasional &amp; akun demo (termasuk Direktur Utama) dapat diedit peran dan status aktifnya secara dinamis
-              </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <Users className="w-5 h-5 text-[#CBD5E1] shrink-0" />
+              <div>
+                <h3 className="text-base font-bold text-[#F8FAFC]">
+                  Daftar Pengguna Sistem ({managedUsers.length})
+                </h3>
+                <p className="text-xs text-[#94A3B8]">
+                  Seluruh akun operasional, 30 karyawan lapangan &amp; akun demo dapat diedit peran dan status aktifnya secara dinamis
+                </p>
+              </div>
             </div>
+            <input
+              type="text"
+              value={userSearch}
+              onChange={(e) => setUserSearch(e.target.value)}
+              placeholder="Cari nama / email / peran..."
+              aria-label="Cari pengguna sistem"
+              className="neu-inset px-3.5 py-2 text-xs text-[#F8FAFC] placeholder:text-slate-500 outline-none w-full sm:w-64"
+            />
           </div>
 
           <div className="overflow-x-auto">

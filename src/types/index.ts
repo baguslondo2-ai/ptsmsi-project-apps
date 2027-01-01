@@ -746,6 +746,11 @@ export interface Proyek {
   estimasi_biaya_operasional?: number;
   dana_terpakai: number;
   progres_total_persen?: number;
+  progres_persen?: number;
+  catatan_progres_terakhir?: string;
+  mandor_pelapor?: string;
+  dikonfirmasi_selesai_at?: string;
+  dikonfirmasi_selesai_by?: string;
   tanggal_mulai: string;
   target_selesai: string;
   status: ProyekStatus;
@@ -891,6 +896,22 @@ export interface LaporanLaden {
   progres_persen: number;
   catatan: string;
   foto_url?: string;
+  pelapor_nama: string;
+  pelapor_role: UserRole;
+  created_at: string;
+}
+
+export interface LogProgresPekerjaan {
+  id: string;
+  proyek_id: string;
+  kode_proyek?: string;
+  nama_proyek: string;
+  tanggal: string;
+  waktu: string;
+  progres_persen: number;
+  catatan: string;
+  foto_url?: string;
+  mandor_nama?: string;
   pelapor_nama: string;
   pelapor_role: UserRole;
   created_at: string;
@@ -1052,6 +1073,7 @@ export interface AppDataset {
   inventaris_fasilitas: InventarisFasilitas[];
   rotasi_mandor: RotasiMandorState;
   laporan_laden: LaporanLaden[];
+  log_progres_pekerjaan?: LogProgresPekerjaan[];
   manifest_keberangkatan?: ManifestKeberangkatan[];
   persiapan_keberangkatan?: PersiapanKeberangkatan[];
   alat_dibawa?: AlatDibawaLog[];

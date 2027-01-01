@@ -29,12 +29,16 @@ import { matchesExpenseCategory } from '../utils/expenseCategory';
 import { formatJamWib, formatRupiah, formatTanggal } from '../utils/format';
 import { BentoCard, BentoContainer } from './BentoMotion';
 import { FinancialChartsWideStack } from './charts/FinancialChartsWideStack';
+import { CompletedJobsLogSection } from './CompletedJobsLogSection';
+import { ExcelImportModalButton } from './ExcelImportModalButton';
 import { FeatureHeader } from './FeatureHeader';
 import { PersiapanKeberangkatanFeedCard } from './PersiapanKeberangkatanFeedCard';
 
 interface AdminKantorDashboardProps {
   data: AppDataset;
   user: UserProfile;
+  token?: string;
+  onRefresh?: () => Promise<void>;
   onNavigate: (mod: ModuleId) => void;
   onNotify?: (msg: string, type?: 'success' | 'error') => void;
 }
@@ -90,6 +94,8 @@ function statusBadgeClass(status: string): string {
 export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
   data,
   user,
+  token,
+  onRefresh,
   onNavigate,
   onNotify,
 }) => {
@@ -233,8 +239,15 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
               </div>
             </div>
 
-            {/* 4 Tombol Putih 3D Utama Ekspor Laporan */}
+            {/* Tombol Putih 3D Import & Ekspor Laporan */}
             <div className="flex flex-wrap items-center gap-2">
+              <ExcelImportModalButton
+                user={user}
+                token={token}
+                onRefresh={onRefresh}
+                onNotify={onNotify}
+                className="!rounded-full"
+              />
               <button
                 type="button"
                 onClick={handlePrintPdf}
@@ -458,6 +471,10 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
         </div>
       )}
 
+      {activeTab === 'SEMUA' && (
+        <CompletedJobsLogSection data={data} user={user} onNotify={onNotify} />
+      )}
+
       {/* TAB 1: PROYEK */}
       {activeTab === 'PROYEK' && (
         <BentoCard>
@@ -563,6 +580,10 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
             )}
           </div>
         </BentoCard>
+      )}
+
+      {activeTab === 'PROYEK' && (
+        <CompletedJobsLogSection data={data} user={user} onNotify={onNotify} />
       )}
 
       {/* TAB 2: PENGELUARAN */}

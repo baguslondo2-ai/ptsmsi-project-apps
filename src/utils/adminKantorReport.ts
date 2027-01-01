@@ -125,6 +125,13 @@ function matchesPeriod(
 }
 
 export function getProyekProgres(p: Proyek): number {
+  if (p.status === 'Selesai') return 100;
+  if (typeof p.progres_persen === 'number' && Number.isFinite(p.progres_persen)) {
+    return Math.max(0, Math.min(100, Math.round(p.progres_persen)));
+  }
+  if (typeof p.progres_total_persen === 'number' && Number.isFinite(p.progres_total_persen)) {
+    return Math.max(0, Math.min(100, Math.round(p.progres_total_persen)));
+  }
   const subs = p.sub_pekerjaan || [];
   if (subs.length > 0) {
     const totalBobot = subs.reduce((s, x) => s + Number(x.bobot_persen || 0), 0);
@@ -137,7 +144,7 @@ export function getProyekProgres(p: Proyek): number {
       );
     }
   }
-  return Math.round(Number(p.progres_total_persen || 0));
+  return 0;
 }
 
 export function buildAdminReportDataset(
@@ -1077,3 +1084,397 @@ export function exportAdminKantorPdf(
   const fileName = `Laporan-Resmi-PT-SMSI-${safeSlug(ADMIN_TAB_LABELS[activeTab])}-${safeSlug(report.periodLabel)}-${report.todayWib}.pdf`;
   doc.save(fileName);
 }
+
+export interface CompletedJobLogRow {
+  no: number;
+  id: string;
+  kodeProyek: string;
+  tanggalSelesaiIso: string;
+  tanggalSelesaiFormatted: string;
+  pemberiKerjaDanSub: string;
+  namaPelanggan: string;
+  jenisPekerjaan: string;
+  namaMandor: string;
+  materialPlnList: string[];
+  materialPlnText: string;
+  progresAkhir: string;
+  statusKonfirmasi: string;
+  catatanTerakhir: string;
+  dikonfirmasiOleh: string;
+}
+
+function resolvePemberiKerja(p: Proyek): string {
+  if (p.pemberi_kerja && p.pemberi_kerja.trim()) return p.pemberi_kerja.trim();
+  const k = String(p.klien || '').toLowerCase();
+  if (k.includes('pekalongan') || p.sumber_klien === 'PLN') return 'PLN UP3 Pekalongan';
+  if (k.includes('key point')) return 'Key Point';
+  if (k.includes('pelanggan')) return 'Pelanggan';
+  if (k.includes('kautsar')) return 'Al-Kautsar';
+  if (k.includes('jaya terang')) return 'Jaya Terang Restu';
+  return p.klien || 'PLN UP3 Pekalongan';
+}
+
+export function buildCompletedJobsLogRows(data: AppDataset): CompletedJobLogRow[] {
+  const proyekList = data.proyek || [];
+  const logs = data.log_progres_pekerjaan || [];
+  const laporan = data.laporan_laden || [];
+
+  const completed = proyekList
+    .filter((p) => p.status === 'Selesai')
+    .slice()
+    .sort((a, b) =>
+      String(b.dikonfirmasi_selesai_at || b.updated_at || b.created_at || '').localeCompare(
+        String(a.dikonfirmasi_selesai_at || a.updated_at || a.created_at || '')
+      )
+    );
+
+  return completed.map((p, idx) => {
+    const rawDoneDate =
+      getDateOnly(p.dikonfirmasi_selesai_at || p.updated_at || p.created_at) ||
+      new Date().toISOString().slice(0, 10);
+    const pemberi = resolvePemberiKerja(p);
+    const pemberiKerjaDanSub = p.sub_kategori ? `${pemberi} · ${p.sub_kategori}` : pemberi;
+
+    const latestLog =
+      logs.find(
+        (l) =>
+          l.proyek_id === p.id &&
+          (l.pelapor_role === 'mandor' || Boolean(l.mandor_nama))
+      ) ||
+      logs.find((l) => l.proyek_id === p.id);
+    const latestLaporan =
+      laporan.find((r) => r.proyek_id === p.id && r.pelapor_role === 'mandor') ||
+      laporan.find((r) => r.proyek_id === p.id);
+
+    const namaMandor =
+      (p.mandor_pelapor && p.mandor_pelapor.trim()) ||
+      (p.mandor_ditugaskan && p.mandor_ditugaskan.trim()) ||
+      (latestLog?.mandor_nama && latestLog.mandor_nama.trim()) ||
+      (latestLog?.pelapor_nama && latestLog.pelapor_nama.trim()) ||
+      (latestLaporan?.pelapor_nama && latestLaporan.pelapor_nama.trim()) ||
+      'Mandor Lapangan';
+
+    const mats = Array.isArray(p.material_pln) ? p.material_pln : [];
+    const materialPlnList = mats.map(
+      (m) => `${m.nama_material || '-'} (${m.jumlah || '-'}) [${m.status_barang || '-'}]`
+    );
+    const materialPlnText = materialPlnList.length > 0 ? materialPlnList.join('; ') : '-';
+    const dikonfirmasiOleh =
+      (p.dikonfirmasi_selesai_by && p.dikonfirmasi_selesai_by.trim()) || 'Manager Teknik';
+
+    return {
+      no: idx + 1,
+      id: p.id,
+      kodeProyek: p.kode_proyek || '-',
+      tanggalSelesaiIso: rawDoneDate,
+      tanggalSelesaiFormatted: formatTanggal(rawDoneDate),
+      pemberiKerjaDanSub,
+      namaPelanggan: p.nama_pelanggan || p.nama_proyek || '-',
+      jenisPekerjaan: p.jenis_pekerjaan || p.nama_proyek || '-',
+      namaMandor,
+      materialPlnList,
+      materialPlnText,
+      progresAkhir: '100%',
+      statusKonfirmasi: `Terkonfirmasi (${dikonfirmasiOleh})`,
+      catatanTerakhir:
+        (p.catatan_progres_terakhir && p.catatan_progres_terakhir.trim()) ||
+        latestLog?.catatan ||
+        latestLaporan?.catatan ||
+        'Pekerjaan selesai 100%',
+      dikonfirmasiOleh,
+    };
+  });
+}
+
+export function exportCompletedJobsWord(data: AppDataset, printedByName: string) {
+  const rows = buildCompletedJobsLogRows(data);
+  const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const managerSigner = rows[0]?.dikonfirmasiOleh || 'Manager Teknik';
+
+  const tableHtml = buildHtmlTable(
+    [
+      'No',
+      'Tanggal Selesai',
+      'Pemberi Kerja & Sub-Kategori',
+      'Nama Pelanggan',
+      'Jenis Pekerjaan',
+      'Nama Mandor',
+      'Daftar Material PLN',
+      'Progres Akhir',
+      'Status Konfirmasi',
+    ],
+    rows.map((r) => [
+      String(r.no),
+      r.tanggalSelesaiFormatted,
+      r.pemberiKerjaDanSub,
+      r.namaPelanggan,
+      r.jenisPekerjaan,
+      r.namaMandor,
+      r.materialPlnText,
+      r.progresAkhir,
+      r.statusKonfirmasi,
+    ])
+  );
+
+  const html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8" />
+<title>Log Pekerjaan Selesai PT SMSI</title>
+</head>
+<body style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;margin:24px;">
+  <div style="background:#0c1017;color:#ffffff;padding:16px 20px;border:2px solid #94a3b8;margin-bottom:18px;">
+    <h1 style="margin:0;font-size:15pt;letter-spacing:0.5px;">${escapeHtml(COMPANY_FULL_NAME.toUpperCase())}</h1>
+    <p style="margin:4px 0 0;font-size:9.5pt;color:#cbd5e1;">Vendor &amp; Kontraktor Konstruksi Jaringan Distribusi PLN</p>
+    <p style="margin:6px 0 0;font-size:9.5pt;color:#e2e8f0;">
+      <strong>Dokumen:</strong> Log Pekerjaan Selesai (Terkonfirmasi Manager Teknik) &nbsp;|&nbsp;
+      <strong>Total Pekerjaan Selesai:</strong> ${rows.length} &nbsp;|&nbsp;
+      <strong>Tanggal Cetak:</strong> ${escapeHtml(formatTanggal(todayWib))}
+    </p>
+  </div>
+  ${tableHtml}
+  <table style="width:100%;margin-top:28px;border-top:1px solid #94a3b8;padding-top:14px;">
+    <tr>
+      <td style="width:50%;text-align:center;vertical-align:top;font-size:10pt;">
+        <p style="margin:0;">Disusun / Dicetak Oleh,</p>
+        <div style="height:56px;"></div>
+        <p style="margin:0;border-top:1px solid #0f172a;display:inline-block;padding-top:4px;min-width:190px;"><strong>${escapeHtml(printedByName)}</strong></p>
+        <p style="margin:2px 0 0;font-size:9pt;color:#475569;">Admin Kantor · PT SMSI</p>
+      </td>
+      <td style="width:50%;text-align:center;vertical-align:top;font-size:10pt;">
+        <p style="margin:0;">Dikonfirmasi Selesai Oleh,</p>
+        <div style="height:56px;"></div>
+        <p style="margin:0;border-top:1px solid #0f172a;display:inline-block;padding-top:4px;min-width:190px;"><strong>${escapeHtml(managerSigner)}</strong></p>
+        <p style="margin:2px 0 0;font-size:9pt;color:#475569;">Manager Teknik · ${escapeHtml(COMPANY_FULL_NAME)}</p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Log-Pekerjaan-Selesai-PT-SMSI-${todayWib}.doc`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function exportCompletedJobsPdf(data: AppDataset, printedByName: string) {
+  const rows = buildCompletedJobsLogRows(data);
+  const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const managerSigner = rows[0]?.dikonfirmasiOleh || 'Manager Teknik';
+
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const pageWidth = 297;
+  const pageHeight = 210;
+  const marginX = 12;
+  const contentWidth = pageWidth - marginX * 2;
+  let y = 12;
+
+  const drawHeader = () => {
+    doc.setFillColor(12, 16, 23);
+    doc.rect(marginX, 10, contentWidth, 22, 'F');
+    doc.setDrawColor(148, 163, 184);
+    doc.setLineWidth(0.5);
+    doc.rect(marginX, 10, contentWidth, 22);
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(12.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text(COMPANY_FULL_NAME.toUpperCase(), marginX + 5, 17.5);
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(203, 213, 225);
+    doc.text(
+      `LOG PEKERJAAN SELESAI (TERKONFIRMASI MANAGER TEKNIK)  |  Total: ${rows.length} Pekerjaan`,
+      marginX + 5,
+      23.5
+    );
+    doc.text('Vendor & Kontraktor Konstruksi Jaringan Distribusi PLN', marginX + 5, 28.5);
+
+    doc.setFontSize(8);
+    doc.text(`Tanggal Cetak: ${formatTanggal(todayWib)}`, pageWidth - marginX - 4, 18, {
+      align: 'right',
+    });
+    doc.text(`Dicetak Oleh: ${printedByName}`, pageWidth - marginX - 4, 23.5, {
+      align: 'right',
+    });
+
+    y = 39;
+    doc.setTextColor(15, 23, 42);
+  };
+
+  const cols: Array<{ header: string; width: number; align?: 'left' | 'right' }> = [
+    { header: 'No', width: 9 },
+    { header: 'Tgl Selesai', width: 25 },
+    { header: 'Pemberi Kerja & Sub', width: 42 },
+    { header: 'Nama Pelanggan', width: 42 },
+    { header: 'Jenis Pekerjaan', width: 44 },
+    { header: 'Nama Mandor', width: 28 },
+    { header: 'Daftar Material PLN', width: 43 },
+    { header: 'Progres', width: 15, align: 'right' },
+    { header: 'Status Konfirmasi', width: 25, align: 'right' },
+  ];
+
+  const drawTableHeader = () => {
+    doc.setFillColor(30, 41, 59);
+    doc.rect(marginX, y - 4, contentWidth, 7, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.4);
+    let x = marginX + 1.5;
+    for (const c of cols) {
+      if (c.align === 'right') {
+        doc.text(c.header, x + c.width - 2, y, { align: 'right' });
+      } else {
+        doc.text(c.header, x, y);
+      }
+      x += c.width;
+    }
+    y += 5.5;
+  };
+
+  const ensureSpace = (needed: number) => {
+    if (y + needed > pageHeight - 16) {
+      doc.addPage();
+      drawHeader();
+      drawTableHeader();
+    }
+  };
+
+  drawHeader();
+  drawTableHeader();
+
+  if (rows.length === 0) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Belum ada pekerjaan yang dikonfirmasi Selesai 100% oleh Manager Teknik.', marginX + 2, y + 3);
+    y += 10;
+  } else {
+    for (const r of rows) {
+      const cells = [
+        String(r.no),
+        r.tanggalSelesaiFormatted,
+        r.pemberiKerjaDanSub,
+        r.namaPelanggan,
+        r.jenisPekerjaan,
+        r.namaMandor,
+        r.materialPlnText,
+        r.progresAkhir,
+        r.statusKonfirmasi,
+      ];
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.2);
+      const wrappedCells = cells.map((val, idx) =>
+        doc.splitTextToSize(val, Math.max(8, cols[idx].width - 2.5)) as string[]
+      );
+      const maxLines = Math.max(1, ...wrappedCells.map((arr) => arr.length));
+      const rowHeight = maxLines * 3.6 + 3.2;
+
+      ensureSpace(rowHeight + 2);
+
+      doc.setTextColor(15, 23, 42);
+      let x = marginX + 1.5;
+      for (let idx = 0; idx < cols.length; idx++) {
+        const col = cols[idx];
+        const lines = wrappedCells[idx];
+        if (col.align === 'right') {
+          doc.text(lines[0] || '', x + col.width - 2, y, { align: 'right' });
+        } else {
+          doc.text(lines, x, y);
+        }
+        x += col.width;
+      }
+
+      y += rowHeight - 1.5;
+      doc.setDrawColor(226, 232, 240);
+      doc.line(marginX, y, marginX + contentWidth, y);
+      y += 3.2;
+    }
+  }
+
+  if (y + 34 > pageHeight - 10) {
+    doc.addPage();
+    drawHeader();
+  }
+  y += 6;
+  doc.setDrawColor(148, 163, 184);
+  doc.line(marginX, y, marginX + contentWidth, y);
+  y += 6;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text('Disusun / Dicetak Oleh,', marginX + 36, y, { align: 'center' });
+  doc.text('Dikonfirmasi Selesai Oleh,', pageWidth - marginX - 40, y, { align: 'center' });
+
+  y += 16;
+  doc.line(marginX + 10, y, marginX + 62, y);
+  doc.line(pageWidth - marginX - 66, y, pageWidth - marginX - 14, y);
+  y += 4.5;
+  doc.text(printedByName, marginX + 36, y, { align: 'center' });
+  doc.text(managerSigner, pageWidth - marginX - 40, y, { align: 'center' });
+  y += 4;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(71, 85, 105);
+  doc.text('Admin Kantor · PT SMSI', marginX + 36, y, { align: 'center' });
+  doc.text(`Manager Teknik · ${COMPANY_FULL_NAME}`, pageWidth - marginX - 40, y, {
+    align: 'center',
+  });
+
+  doc.save(`Log-Pekerjaan-Selesai-PT-SMSI-${todayWib}.pdf`);
+}
+
+export function exportCompletedJobsExcel(data: AppDataset, printedByName: string) {
+  const rows = buildCompletedJobsLogRows(data);
+  const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const sheetData: Array<Array<string | number>> = [
+    [COMPANY_FULL_NAME.toUpperCase()],
+    ['LOG PEKERJAAN SELESAI (TERKONFIRMASI MANAGER TEKNIK)'],
+    [`Dicetak oleh: ${printedByName} | Tanggal: ${formatTanggal(todayWib)}`],
+    [],
+    [
+      'No',
+      'Tanggal Selesai',
+      'Pemberi Kerja & Sub-Kategori',
+      'Nama Pelanggan',
+      'Jenis Pekerjaan',
+      'Nama Mandor',
+      'Daftar Material PLN',
+      'Progres Akhir (100%)',
+      'Status Dikonfirmasi Manager Teknik',
+    ],
+    ...rows.map((r) => [
+      r.no,
+      r.tanggalSelesaiFormatted,
+      r.pemberiKerjaDanSub,
+      r.namaPelanggan,
+      r.jenisPekerjaan,
+      r.namaMandor,
+      r.materialPlnText,
+      r.progresAkhir,
+      r.statusKonfirmasi,
+    ]),
+  ];
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(sheetData);
+  ws['!cols'] = [
+    { wch: 6 },
+    { wch: 16 },
+    { wch: 26 },
+    { wch: 26 },
+    { wch: 28 },
+    { wch: 20 },
+    { wch: 42 },
+    { wch: 18 },
+    { wch: 30 },
+  ];
+  XLSX.utils.book_append_sheet(wb, ws, 'Log Pekerjaan Selesai');
+  XLSX.writeFile(wb, `Log-Pekerjaan-Selesai-PT-SMSI-${todayWib}.xlsx`);
+}
+

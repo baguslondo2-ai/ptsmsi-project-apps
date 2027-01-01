@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Building2,
   Camera,
@@ -15,6 +15,7 @@ import {
   PackageCheck,
   Send,
   TrendingUp,
+  UserCheck,
   X,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
@@ -24,7 +25,7 @@ import {
   ROLE_LABELS,
   isFullAccessRole,
   type AppDataset,
-  type LaporanLaden,
+  type LogProgresPekerjaan,
   type MaterialPlnStatus,
   type PemberiKerjaKategori,
   type PlnSubKategori,
@@ -33,6 +34,7 @@ import {
 } from '../../types';
 import { formatTanggal } from '../../utils/format';
 import { calcProjectProgress } from '../../utils/projectWorkflow';
+import { CompletedJobsLogSection } from '../CompletedJobsLogSection';
 import { FeatureHeader } from '../FeatureHeader';
 
 interface ProgresPekerjaanModuleProps {
@@ -43,9 +45,14 @@ interface ProgresPekerjaanModuleProps {
   onNotify: (msg: string, type?: 'success' | 'error') => void;
 }
 
-const PROGRESS_PRESETS = [0, 25, 50, 75, 100];
+const PROGRESS_PRESETS = [10, 25, 50, 75, 100];
 const MAX_PROOF_BYTES = 4 * 1024 * 1024;
 const MAX_PROOF_WIDTH = 1080;
+
+function clampPct(raw: number): number {
+  if (!Number.isFinite(raw)) return 0;
+  return Math.max(0, Math.min(100, Math.round(raw)));
+}
 
 function compressProofImage(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -119,10 +126,13 @@ function getMaterialBadgeClass(status: MaterialPlnStatus): string {
 
 function getJobProgressPct(p: Proyek): number {
   if (p.status === 'Selesai') return 100;
-  if (typeof p.progres_total_persen === 'number' && Number.isFinite(p.progres_total_persen)) {
-    return Math.max(0, Math.min(100, Math.round(p.progres_total_persen)));
+  if (typeof p.progres_persen === 'number' && Number.isFinite(p.progres_persen)) {
+    return clampPct(p.progres_persen);
   }
-  return Math.max(0, Math.min(100, Math.round(calcProjectProgress(p))));
+  if (typeof p.progres_total_persen === 'number' && Number.isFinite(p.progres_total_persen)) {
+    return clampPct(p.progres_total_persen);
+  }
+  return clampPct(calcProjectProgress(p));
 }
 
 function AttachmentLink({
@@ -168,11 +178,35 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
   onNotify,
 }) => {
   const proyekList = useMemo(() => data.proyek || [], [data.proyek]);
-  const allReports = useMemo(() => data.laporan_laden || [], [data.laporan_laden]);
+  const allLogs = useMemo<LogProgresPekerjaan[]>(() => {
+    const merged = new Map<string, LogProgresPekerjaan>();
+    for (const lg of data.log_progres_pekerjaan || []) {
+      if (lg?.id) merged.set(lg.id, lg);
+    }
+    for (const r of data.laporan_laden || []) {
+      if (!r?.id || merged.has(r.id)) continue;
+      merged.set(r.id, {
+        id: r.id,
+        proyek_id: r.proyek_id,
+        nama_proyek: r.nama_proyek,
+        tanggal: r.tanggal,
+        waktu: r.waktu,
+        progres_persen: r.progres_persen,
+        catatan: r.catatan,
+        foto_url: r.foto_url,
+        mandor_nama: r.pelapor_role === 'mandor' ? r.pelapor_nama : undefined,
+        pelapor_nama: r.pelapor_nama,
+        pelapor_role: r.pelapor_role,
+        created_at: r.created_at,
+      });
+    }
+    return Array.from(merged.values()).sort((a, b) =>
+      (b.created_at || '').localeCompare(a.created_at || '')
+    );
+  }, [data.log_progres_pekerjaan, data.laporan_laden]);
 
   const effectiveRole = user.peran_hari_ini || user.role;
-  const isLadenRole =
-    user.role === 'laden' || effectiveRole === 'laden';
+  const isLadenRole = user.role === 'laden' || effectiveRole === 'laden';
   const canUpdateProgress =
     !isLadenRole &&
     (isFullAccessRole(user.role) ||
@@ -181,11 +215,52 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
       user.role === 'mandor' ||
       effectiveRole === 'mandor');
 
-  const isManagerTeknik = user.role === 'manager_teknik';
+  const isManagerTeknik = user.role === 'manager_teknik' || isFullAccessRole(user.role);
+  const showCompletedLogTable =
+    user.role === 'admin_kantor' ||
+    user.role === 'manager_teknik' ||
+    isFullAccessRole(user.role);
+
+  const activeJobs = useMemo(
+    () => proyekList.filter((p) => p.status !== 'Selesai'),
+    [proyekList]
+  );
 
   const [filterKategori, setFilterKategori] = useState<'ALL' | PemberiKerjaKategori>('ALL');
   const [filterSub, setFilterSub] = useState<'ALL' | PlnSubKategori>('ALL');
   const [expandedId, setExpandedId] = useState<string | null>(() => proyekList[0]?.id || null);
+
+  // Top Mandor real-time input panel state
+  const [selectedJobId, setSelectedJobId] = useState<string>(() => activeJobs[0]?.id || '');
+  const [panelPct, setPanelPct] = useState<number>(() =>
+    activeJobs[0] ? getJobProgressPct(activeJobs[0]) : 0
+  );
+  const [panelNote, setPanelNote] = useState<string>('');
+  const [panelPhoto, setPanelPhoto] = useState<string>('');
+  const [panelPhotoName, setPanelPhotoName] = useState<string>('');
+  const [panelSubmitting, setPanelSubmitting] = useState<boolean>(false);
+  const [panelUploading, setPanelUploading] = useState<boolean>(false);
+  const panelFileRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (activeJobs.length === 0) {
+      if (selectedJobId) setSelectedJobId('');
+      return;
+    }
+    const stillActive = activeJobs.find((j) => j.id === selectedJobId);
+    if (!stillActive) {
+      setSelectedJobId(activeJobs[0].id);
+      setPanelPct(getJobProgressPct(activeJobs[0]));
+    }
+  }, [activeJobs, selectedJobId]);
+
+  const handleSelectPanelJob = (jobId: string) => {
+    setSelectedJobId(jobId);
+    const job = activeJobs.find((j) => j.id === jobId);
+    if (job) {
+      setPanelPct(getJobProgressPct(job));
+    }
+  };
 
   // Per-job quick progress update state
   const [draftPct, setDraftPct] = useState<Record<string, number>>({});
@@ -209,8 +284,8 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
   }, [proyekList, filterKategori, filterSub]);
 
   const reportsByJobId = useMemo(() => {
-    const map = new Map<string, LaporanLaden[]>();
-    for (const r of allReports) {
+    const map = new Map<string, LogProgresPekerjaan[]>();
+    for (const r of allLogs) {
       const key = r.proyek_id;
       if (!key) continue;
       const arr = map.get(key) || [];
@@ -218,7 +293,7 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
       map.set(key, arr);
     }
     return map;
-  }, [allReports]);
+  }, [allLogs]);
 
   const stats = useMemo(() => {
     const total = proyekList.length;
@@ -241,6 +316,59 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
     return { total, running, readyConfirm, completed, avgPct };
   }, [proyekList]);
 
+  const handleSelectPanelPhoto = async (file?: File) => {
+    if (!file) return;
+    setPanelUploading(true);
+    try {
+      const url = await compressProofImage(file);
+      setPanelPhoto(url);
+      setPanelPhotoName(file.name);
+      onNotify(`Foto bukti "${file.name}" siap dikirim.`);
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setPanelUploading(false);
+    }
+  };
+
+  const handleSubmitTopPanel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const job = activeJobs.find((j) => j.id === selectedJobId);
+    if (!job) {
+      onNotify('Pilih pekerjaan yang sedang dikerjakan terlebih dahulu.', 'error');
+      return;
+    }
+    const pct = clampPct(panelPct);
+    const note = panelNote.trim() || `Laporan progres lapangan oleh ${user.nama_lengkap}: ${pct}%.`;
+
+    setPanelSubmitting(true);
+    try {
+      await apiFetch(`/api/proyek/${job.id}/progres`, {
+        method: 'POST',
+        token,
+        body: {
+          progres_persen: pct,
+          catatan: note,
+          foto_url: panelPhoto || undefined,
+          mandor_nama: user.nama_lengkap,
+        },
+      });
+      setPanelNote('');
+      setPanelPhoto('');
+      setPanelPhotoName('');
+      if (panelFileRef.current) panelFileRef.current.value = '';
+      setExpandedId(job.id);
+      await onRefresh();
+      onNotify(
+        `Laporan progres ${pct}% untuk "${job.nama_pelanggan || job.nama_proyek}" terkirim real-time ke Staf Teknik & Manager Teknik.`
+      );
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setPanelSubmitting(false);
+    }
+  };
+
   const handleSelectPhoto = async (jobId: string, file?: File) => {
     if (!file) return;
     setUploadingId(jobId);
@@ -257,8 +385,9 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
   };
 
   const handleSaveProgress = async (job: Proyek) => {
-    const pct =
-      draftPct[job.id] !== undefined ? draftPct[job.id] : getJobProgressPct(job);
+    const pct = clampPct(
+      draftPct[job.id] !== undefined ? draftPct[job.id] : getJobProgressPct(job)
+    );
     const note = (draftNote[job.id] || '').trim() || `Update progres lapangan menjadi ${pct}%.`;
 
     setSubmittingId(job.id);
@@ -270,6 +399,7 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
           progres_persen: pct,
           catatan: note,
           foto_url: draftPhoto[job.id] || undefined,
+          mandor_nama: user.nama_lengkap,
         },
       });
       setDraftNote((prev) => ({ ...prev, [job.id]: '' }));
@@ -278,7 +408,9 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
       const inputEl = fileInputRefs.current[job.id];
       if (inputEl) inputEl.value = '';
       await onRefresh();
-      onNotify(`Progres "${job.nama_pelanggan || job.nama_proyek}" diperbarui ke ${pct}% secara real-time.`);
+      onNotify(
+        `Laporan progres ${pct}% untuk "${job.nama_pelanggan || job.nama_proyek}" terkirim real-time.`
+      );
     } catch (err) {
       onNotify((err as Error).message, 'error');
     } finally {
@@ -294,12 +426,16 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
         token,
         body: {
           progres_persen: 100,
-          catatan: 'Dikonfirmasi Selesai 100% oleh Manager Teknik.',
+          catatan:
+            job.catatan_progres_terakhir ||
+            'Dikonfirmasi Selesai 100% oleh Manager Teknik dan diteruskan ke Log Pekerjaan Selesai Admin Kantor.',
           confirm_selesai: true,
         },
       });
       await onRefresh();
-      onNotify(`Pekerjaan "${job.nama_pelanggan || job.nama_proyek}" resmi dikonfirmasi Selesai 100%.`);
+      onNotify(
+        `Pekerjaan "${job.nama_pelanggan || job.nama_proyek}" resmi dikonfirmasi Selesai 100% dan tercatat di Log Admin Kantor.`
+      );
     } catch (err) {
       onNotify((err as Error).message, 'error');
     } finally {
@@ -307,11 +443,13 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
     }
   };
 
+  const selectedPanelJob = activeJobs.find((j) => j.id === selectedJobId);
+
   return (
     <div className="space-y-5">
       <FeatureHeader
-        title="Progres Pekerjaan"
-        subtitle="Pantau real-time seluruh pekerjaan dari Penambahan Pekerjaan, lampiran dokumen, Material PLN, dan laporan lapangan Laden & Mandor"
+        title="Progres Pekerjaan Real-Time"
+        subtitle="Alur laporan progres lapangan Mandor → pemantauan real-time Staf & Manager Teknik → konfirmasi selesai ke Log Admin Kantor"
         icon={TrendingUp}
         user={user}
       />
@@ -351,7 +489,7 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
         <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2">
           <div className="relative z-10 flex items-center justify-between gap-2">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8]">
-              Menunggu Konfirmasi 100%
+              Siap Konfirmasi 100%
             </span>
             <Clock className="w-4 h-4 text-sky-400 shrink-0" />
           </div>
@@ -359,14 +497,14 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
             {stats.readyConfirm}
           </p>
           <p className="relative z-10 text-[11px] text-[#94A3B8]">
-            Progres 100% siap ACC Manager Teknik
+            Progres 100% menunggu ACC Manager Teknik
           </p>
         </div>
 
         <div className="dark-metallic-card h-full p-4 sm:p-5 flex flex-col justify-between gap-2">
           <div className="relative z-10 flex items-center justify-between gap-2">
             <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8]">
-              Selesai 100%
+              Selesai Terkonfirmasi
             </span>
             <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
           </div>
@@ -374,10 +512,204 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
             {stats.completed}
           </p>
           <p className="relative z-10 text-[11px] text-[#94A3B8]">
-            Terkonfirmasi tuntas di Supabase
+            Masuk arsip Log Pekerjaan Selesai Admin Kantor
           </p>
         </div>
       </section>
+
+      {/* PANEL INPUT PROGRES PEKERJAAN REAL-TIME (KHUSUS MANDOR / TIM TEKNIK AKTIF) */}
+      {canUpdateProgress && (
+        <section className="dark-metallic-card p-4 sm:p-6 space-y-4">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-400/15">
+            <div className="space-y-0.5">
+              <h3 className="text-sm sm:text-base font-extrabold text-[#F8FAFC] flex items-center gap-2">
+                <Gauge className="w-4 h-4 text-sky-300 shrink-0" />
+                <span>Input Laporan Progres Pekerjaan Real-Time</span>
+              </h3>
+              <p className="text-[11px] text-[#94A3B8]">
+                Pilih pekerjaan aktif, ubah angka persentase progres (0%–100%), dan ketik perkembangan lapangan untuk dikirim langsung ke Staf Teknik &amp; Manager Teknik.
+              </p>
+            </div>
+            <span className="dark-metallic-number text-2xl font-extrabold font-mono-num">
+              {clampPct(panelPct)}%
+            </span>
+          </div>
+
+          {activeJobs.length === 0 ? (
+            <div className="relative z-10 neu-inset p-4 rounded-2xl text-xs text-[#94A3B8]">
+              Seluruh pekerjaan saat ini sudah berstatus Selesai. Tambahkan pekerjaan baru pada tab Penambahan Pekerjaan jika ada penugasan baru.
+            </div>
+          ) : (
+            <form onSubmit={(e) => void handleSubmitTopPanel(e)} className="relative z-10 space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {/* Pilihan Pekerjaan Aktif */}
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="mandor-select-proyek"
+                    className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8]"
+                  >
+                    Pilih Pekerjaan Aktif
+                  </label>
+                  <select
+                    id="mandor-select-proyek"
+                    value={selectedJobId}
+                    onChange={(e) => handleSelectPanelJob(e.target.value)}
+                    className="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-slate-900/90 border border-slate-500/40 text-xs sm:text-sm font-bold text-[#F8FAFC] outline-none focus:border-slate-300"
+                  >
+                    {activeJobs.map((j) => (
+                      <option key={j.id} value={j.id}>
+                        {j.kode_proyek} — {j.nama_pelanggan || j.nama_proyek} ({getJobProgressPct(j)}%)
+                      </option>
+                    ))}
+                  </select>
+                  {selectedPanelJob && (
+                    <p className="text-[11px] text-[#94A3B8]">
+                      {getJobCategory(selectedPanelJob)}
+                      {selectedPanelJob.sub_kategori ? ` · ${selectedPanelJob.sub_kategori}` : ''} ·{' '}
+                      {selectedPanelJob.jenis_pekerjaan || selectedPanelJob.nama_proyek} · Lokasi:{' '}
+                      {selectedPanelJob.lokasi}
+                    </p>
+                  )}
+                </div>
+
+                {/* Editable Persentase Progres + Slider + Preset Cepat */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="mandor-pct-input"
+                      className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8]"
+                    >
+                      Edit Persentase Progres (0% – 100%)
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        id="mandor-pct-input"
+                        type="number"
+                        min={0}
+                        max={100}
+                        step={1}
+                        value={panelPct}
+                        onChange={(e) => setPanelPct(clampPct(Number(e.target.value)))}
+                        className="w-20 min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-900/90 border border-slate-500/50 text-center text-sm font-extrabold font-mono-num text-[#F8FAFC] outline-none focus:border-slate-200"
+                      />
+                      <span className="text-sm font-extrabold text-[#CBD5E1]">%</span>
+                    </div>
+                  </div>
+
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={panelPct}
+                    onChange={(e) => setPanelPct(clampPct(Number(e.target.value)))}
+                    aria-label="Slider persentase progres pekerjaan"
+                    className="w-full accent-slate-200 cursor-pointer"
+                  />
+
+                  <div className="grid grid-cols-5 gap-2">
+                    {PROGRESS_PRESETS.map((val) => {
+                      const active = clampPct(panelPct) === val;
+                      return (
+                        <button
+                          key={val}
+                          type="button"
+                          onClick={() => setPanelPct(val)}
+                          className={`min-h-[38px] py-1.5 !rounded-xl text-xs font-extrabold cursor-pointer transition-transform active:scale-[0.97] ${
+                            active ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
+                          }`}
+                        >
+                          {val}%
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {/* Catatan Perkembangan Lapangan */}
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="mandor-progress-note"
+                  className="text-[11px] font-extrabold uppercase tracking-wider text-[#94A3B8]"
+                >
+                  Uraian / Catatan Perkembangan Pekerjaan Lapangan
+                </label>
+                <textarea
+                  id="mandor-progress-note"
+                  rows={2}
+                  value={panelNote}
+                  onChange={(e) => setPanelNote(e.target.value)}
+                  placeholder="Contoh: Penanaman 4 titik tiang JTM selesai, penarikan kabel 350m beres, lanjut pemasangan trafo besok pagi (cuaca cerah)..."
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/85 border border-slate-500/40 text-xs sm:text-sm text-[#F8FAFC] placeholder:text-[#94A3B8]/60 outline-none focus:border-slate-300"
+                />
+              </div>
+
+              {/* Foto Bukti & Tombol Putih 3D Kirim */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    ref={panelFileRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => void handleSelectPanelPhoto(e.target.files?.[0])}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={panelUploading}
+                    onClick={() => panelFileRef.current?.click()}
+                    className="btn-neu min-h-[40px] px-3.5 py-2 !rounded-xl text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
+                  >
+                    <Camera className="w-4 h-4 text-sky-300 shrink-0" />
+                    <span className="truncate max-w-[190px]">
+                      {panelUploading
+                        ? 'Memproses foto...'
+                        : panelPhotoName || 'Unggah Foto Bukti (Opsional)'}
+                    </span>
+                  </button>
+                  {panelPhoto && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPanelPhoto('');
+                        setPanelPhotoName('');
+                        if (panelFileRef.current) panelFileRef.current.value = '';
+                      }}
+                      className="btn-neu min-h-[40px] px-2.5 !rounded-xl text-rose-400 cursor-pointer"
+                      title="Hapus foto bukti"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={panelSubmitting}
+                  className="btn-silver-neu-3d min-h-[42px] px-5 py-2 !rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                >
+                  <Send className="w-4 h-4 shrink-0" />
+                  <span>
+                    {panelSubmitting ? 'Mengirim...' : 'Kirim Laporan Progres Real-Time'}
+                  </span>
+                </button>
+              </div>
+
+              {panelPhoto && (
+                <div className="rounded-xl border border-slate-600/40 bg-slate-950/60 p-2 inline-block">
+                  <img
+                    src={panelPhoto}
+                    alt="Preview foto bukti lapangan"
+                    className="max-h-32 w-auto rounded-lg object-contain"
+                  />
+                </div>
+              )}
+            </form>
+          )}
+        </section>
+      )}
 
       {/* Filter Kategori Pemberi Kerja */}
       <section className="dark-metallic-card p-4 space-y-3">
@@ -442,7 +774,7 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
         )}
       </section>
 
-      {/* Daftar Kartu Progres Pekerjaan */}
+      {/* Daftar Kartu Progres Pekerjaan Real-Time */}
       {filteredJobs.length === 0 ? (
         <div className="dark-metallic-card p-8 text-center space-y-2">
           <TrendingUp className="relative z-10 w-8 h-8 text-[#94A3B8] mx-auto" />
@@ -454,15 +786,24 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="grid grid-cols-1 gap-4">
           {filteredJobs.map((job) => {
             const pct = getJobProgressPct(job);
             const isDone = job.status === 'Selesai';
-            const isReadyToConfirm = isManagerTeknik && pct >= 100 && !isDone;
             const isExpanded = expandedId === job.id;
             const jobReports = reportsByJobId.get(job.id) || [];
+            const latestReport = jobReports[0];
             const mats = Array.isArray(job.material_pln) ? job.material_pln : [];
-            const selectedPct = draftPct[job.id] !== undefined ? draftPct[job.id] : pct;
+            const selectedPct = clampPct(
+              draftPct[job.id] !== undefined ? draftPct[job.id] : pct
+            );
+            const latestMandor =
+              job.mandor_pelapor ||
+              latestReport?.mandor_nama ||
+              latestReport?.pelapor_nama ||
+              job.mandor_ditugaskan ||
+              '-';
+            const latestCat = job.catatan_progres_terakhir || latestReport?.catatan;
 
             return (
               <article key={job.id} className="dark-metallic-card p-4 sm:p-6 space-y-4">
@@ -486,7 +827,11 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                               : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
                         }`}
                       >
-                        {isDone ? 'Selesai 100%' : pct >= 100 ? 'Menunggu Konfirmasi' : job.status}
+                        {isDone
+                          ? 'Selesai 100% (Terkonfirmasi)'
+                          : pct >= 100
+                            ? 'Menunggu Konfirmasi Manager Teknik'
+                            : job.status}
                       </span>
                     </div>
 
@@ -497,7 +842,9 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                       {job.jenis_pekerjaan || job.nama_proyek}
                     </p>
                     <p className="text-[11px] text-[#94A3B8]">
-                      Lokasi: {job.lokasi} · {jobReports.length} laporan lapangan · Update {formatTanggal(job.updated_at || job.created_at)}
+                      Lokasi: {job.lokasi} · Mandor: <strong className="text-[#E2E8F0]">{latestMandor}</strong> ·{' '}
+                      {jobReports.length} laporan real-time · Update{' '}
+                      {formatTanggal(job.updated_at || job.created_at)}
                     </p>
                   </div>
 
@@ -507,7 +854,7 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                       <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#94A3B8]">
                         Progres Fisik
                       </p>
-                      <p className="text-2xl sm:text-3xl font-bold dark-metallic-number leading-none">
+                      <p className="text-2xl sm:text-3xl font-bold dark-metallic-number leading-none font-mono-num">
                         {pct}%
                       </p>
                     </div>
@@ -527,7 +874,7 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                 </div>
 
                 {/* Progress Bar 0-100% */}
-                <div className="relative z-10 space-y-1.5">
+                <div className="relative z-10 space-y-2">
                   <div className="w-full h-3.5 rounded-full bg-slate-900/90 border border-slate-700/60 overflow-hidden p-0.5">
                     <div
                       className={`h-full rounded-full transition-all duration-500 ${
@@ -541,11 +888,30 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                     />
                   </div>
 
-                  {/* Khusus Manager Teknik saat progres mencapai 100% */}
-                  {isReadyToConfirm && (
-                    <div className="pt-2 flex flex-wrap items-center justify-between gap-2">
+                  {/* Ringkasan Laporan Terakhir Mandor (langsung terlihat oleh Staf & Manager Teknik) */}
+                  {latestCat && (
+                    <div className="neu-inset rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                      <div className="min-w-0 flex items-start gap-2">
+                        <UserCheck className="w-3.5 h-3.5 text-sky-300 shrink-0 mt-0.5" />
+                        <p className="text-[#E2E8F0]">
+                          <strong className="text-sky-300">{latestMandor}:</strong> {latestCat}
+                        </p>
+                      </div>
+                      {latestReport && (
+                        <span className="text-[10px] text-[#94A3B8] font-mono-num shrink-0">
+                          {formatTanggal(latestReport.tanggal)} · {latestReport.waktu}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Konfirmasi Pekerjaan Selesai (Khusus Manager Teknik pada pekerjaan aktif) */}
+                  {isManagerTeknik && !isDone && (
+                    <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-bold text-emerald-300">
-                        Progres pekerjaan telah mencapai 100%. Silakan lakukan konfirmasi final.
+                        {pct >= 100
+                          ? 'Progres telah mencapai 100%. Klik untuk konfirmasi pekerjaan selesai & masuk ke Log Admin Kantor.'
+                          : 'Jika pekerjaan lapangan sudah tuntas 100%, Manager Teknik dapat mengonfirmasi selesai.'}
                       </p>
                       <button
                         type="button"
@@ -557,7 +923,7 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                         <span>
                           {confirmingId === job.id
                             ? 'Mengonfirmasi...'
-                            : 'Konfirmasi Pekerjaan Selesai 100%'}
+                            : 'Konfirmasi Pekerjaan Selesai'}
                         </span>
                       </button>
                     </div>
@@ -596,32 +962,62 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                 {/* Detail Expandable: Panel Update Cepat + Material PLN + Feed Laporan Real-Time */}
                 {isExpanded && (
                   <div className="relative z-10 space-y-4 pt-2 border-t border-slate-400/15">
-                    {/* Info untuk akun Laden: pelaporan progres kini dilakukan oleh Mandor */}
                     {isLadenRole && !isDone && (
                       <div className="neu-inset rounded-2xl p-3.5 border border-sky-500/30 bg-sky-500/10 text-xs text-sky-200 leading-relaxed">
-                        Input persentase progres pekerjaan (0%–100%) kini dikelola langsung oleh akun <strong>Mandor</strong>. Tugas utama akun <strong>Laden</strong> adalah mengirim laporan tim, material &amp; alat melalui tab <strong>Persiapan Keberangkatan</strong>.
+                        Input persentase progres pekerjaan (0%–100%) dikelola langsung oleh akun <strong>Mandor</strong>. Tugas utama akun <strong>Laden</strong> adalah mengirim laporan tim, material &amp; alat melalui tab <strong>Persiapan Keberangkatan</strong>.
                       </div>
                     )}
 
-                    {/* Panel Update Progres Cepat (Mandor, Staf Teknik, Manager Teknik, Admin Aplikasi) */}
+                    {/* Panel Update Progres Cepat Inline (Editable % + Slider + Presets 10..100) */}
                     {canUpdateProgress && !isDone && (
                       <div className="neu-inset rounded-2xl p-4 sm:p-5 space-y-3.5 border border-slate-500/35">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <h4 className="text-xs sm:text-sm font-extrabold text-[#F8FAFC] flex items-center gap-1.5">
                               <Gauge className="w-4 h-4 text-sky-300 shrink-0" />
-                              <span>Panel Update Progres Cepat (Real-Time)</span>
+                              <span>Update Progres Pekerjaan Ini (Real-Time)</span>
                             </h4>
                             <p className="text-[11px] text-[#94A3B8]">
-                              Pilih persentase progres, tulis catatan perkembangan, dan lampirkan foto bukti lapangan.
+                              Ketik angka persentase atau pilih preset, tulis catatan perkembangan, dan unggah foto bukti.
                             </p>
                           </div>
-                          <span className="dark-metallic-number text-lg font-extrabold">
-                            {selectedPct}%
-                          </span>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              step={1}
+                              value={selectedPct}
+                              onChange={(e) =>
+                                setDraftPct((prev) => ({
+                                  ...prev,
+                                  [job.id]: clampPct(Number(e.target.value)),
+                                }))
+                              }
+                              aria-label={`Persentase progres ${job.nama_pelanggan || job.nama_proyek}`}
+                              className="w-20 min-h-[36px] px-2.5 py-1 rounded-xl bg-slate-900/90 border border-slate-500/50 text-center text-sm font-extrabold font-mono-num text-[#F8FAFC] outline-none focus:border-slate-200"
+                            />
+                            <span className="text-sm font-extrabold text-[#CBD5E1]">%</span>
+                          </div>
                         </div>
 
-                        {/* Tombol Preset 0%, 25%, 50%, 75%, 100% */}
+                        <input
+                          type="range"
+                          min={0}
+                          max={100}
+                          step={1}
+                          value={selectedPct}
+                          onChange={(e) =>
+                            setDraftPct((prev) => ({
+                              ...prev,
+                              [job.id]: clampPct(Number(e.target.value)),
+                            }))
+                          }
+                          aria-label={`Slider progres ${job.nama_pelanggan || job.nama_proyek}`}
+                          className="w-full accent-slate-200 cursor-pointer"
+                        />
+
+                        {/* Tombol Preset 10%, 25%, 50%, 75%, 100% */}
                         <div className="grid grid-cols-5 gap-2">
                           {PROGRESS_PRESETS.map((val) => {
                             const active = selectedPct === val;
@@ -629,8 +1025,10 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                               <button
                                 key={val}
                                 type="button"
-                                onClick={() => setDraftPct((prev) => ({ ...prev, [job.id]: val }))}
-                                className={`min-h-[40px] py-2 !rounded-xl text-xs font-extrabold cursor-pointer transition-transform active:scale-[0.97] ${
+                                onClick={() =>
+                                  setDraftPct((prev) => ({ ...prev, [job.id]: val }))
+                                }
+                                className={`min-h-[38px] py-1.5 !rounded-xl text-xs font-extrabold cursor-pointer transition-transform active:scale-[0.97] ${
                                   active ? 'btn-silver-neu-3d' : 'btn-neu text-[#CBD5E1]'
                                 }`}
                               >
@@ -707,7 +1105,9 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                           >
                             <Send className="w-3.5 h-3.5 shrink-0" />
                             <span>
-                              {submittingId === job.id ? 'Menyimpan...' : 'Simpan Update Progres'}
+                              {submittingId === job.id
+                                ? 'Mengirim...'
+                                : 'Kirim Laporan Progres Real-Time'}
                             </span>
                           </button>
                         </div>
@@ -747,7 +1147,10 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                             </thead>
                             <tbody>
                               {mats.map((m, idx) => (
-                                <tr key={m.id || idx} className="border-b border-slate-700/25 last:border-b-0">
+                                <tr
+                                  key={m.id || idx}
+                                  className="border-b border-slate-700/25 last:border-b-0"
+                                >
                                   <td className="py-2 px-2 text-center font-mono-num text-[#94A3B8]">
                                     {idx + 1}
                                   </td>
@@ -789,15 +1192,15 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                       </div>
                     )}
 
-                    {/* Feed Laporan Real-Time Mandor */}
+                    {/* Riwayat Laporan Progres Real-Time Mandor */}
                     <div className="neu-inset rounded-2xl p-4 space-y-3 border border-slate-600/30">
                       <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#E2E8F0] flex items-center gap-1.5">
                         <MessageSquare className="w-4 h-4 text-sky-300 shrink-0" />
-                        <span>Feed Laporan Progres Mandor ({jobReports.length})</span>
+                        <span>Riwayat Progres Real-Time Mandor ({jobReports.length})</span>
                       </h4>
                       {jobReports.length === 0 ? (
                         <p className="text-xs text-[#94A3B8]">
-                          Belum ada laporan progres masuk dari lapangan untuk pekerjaan ini.
+                          Belum ada laporan progres masuk dari Mandor untuk pekerjaan ini.
                         </p>
                       ) : (
                         <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
@@ -816,7 +1219,7 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                                   </span>
                                 </div>
                                 <div className="flex items-center gap-2 shrink-0">
-                                  <span className="dark-metallic-number text-xs font-extrabold">
+                                  <span className="dark-metallic-number text-xs font-extrabold font-mono-num">
                                     {rep.progres_persen}%
                                   </span>
                                   <span className="text-[10px] text-[#94A3B8]">
@@ -850,6 +1253,11 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
             );
           })}
         </div>
+      )}
+
+      {/* Tabel Log Pekerjaan Selesai (Terkonfirmasi Manager Teknik) + Siap Cetak Word, PDF, Excel */}
+      {showCompletedLogTable && (
+        <CompletedJobsLogSection data={data} user={user} onNotify={onNotify} />
       )}
     </div>
   );

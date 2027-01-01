@@ -291,6 +291,8 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       <AdminKantorDashboard
         data={data}
         user={user}
+        token={token}
+        onRefresh={onRefresh}
         onNavigate={onNavigate}
         onNotify={onNotify}
       />
