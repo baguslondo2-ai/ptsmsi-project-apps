@@ -1,5 +1,3 @@
-import { jsPDF } from 'jspdf';
-import * as XLSX from 'xlsx';
 import type {
   AbsensiRecord,
   AlatDibawaLog,
@@ -311,11 +309,12 @@ function safeSlug(text: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-export function exportAdminKantorExcel(
+export async function exportAdminKantorExcel(
   report: AdminReportDataset,
   activeTab: AdminTab,
   format: 'xlsx' | 'xls' | 'csv' = 'xlsx'
 ) {
+  const XLSX = await import('xlsx');
   const summaryRows = [
     { Divisi: '1. Proyek Aktif', Metrik: 'Total Nilai Kontrak', Nilai: formatRupiah(report.totalNilaiKontrak), Keterangan: `${report.proyekList.length} proyek (${report.avgProgresFisik}% rata-rata progres)` },
     { Divisi: '2. Pengeluaran & Kas', Metrik: `Total Pengeluaran (${report.periodLabel})`, Nilai: formatRupiah(report.totalPengeluaran), Keterangan: `Sisa saldo kas: ${formatRupiah(report.sisaSaldoKas)}` },
@@ -722,11 +721,12 @@ export function exportAdminKantorWord(
   URL.revokeObjectURL(url);
 }
 
-export function exportAdminKantorPdf(
+export async function exportAdminKantorPdf(
   report: AdminReportDataset,
   activeTab: AdminTab,
   printedByName: string
 ) {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = 210;
   const marginX = 14;
@@ -1269,7 +1269,8 @@ export function exportCompletedJobsWord(data: AppDataset, printedByName: string)
   URL.revokeObjectURL(url);
 }
 
-export function exportCompletedJobsPdf(data: AppDataset, printedByName: string) {
+export async function exportCompletedJobsPdf(data: AppDataset, printedByName: string) {
+  const { jsPDF } = await import('jspdf');
   const rows = buildCompletedJobsLogRows(data);
   const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const managerSigner = rows[0]?.dikonfirmasiOleh || 'Manager Teknik';
@@ -1436,7 +1437,8 @@ export function exportCompletedJobsPdf(data: AppDataset, printedByName: string) 
   doc.save(`Log-Pekerjaan-Selesai-PT-SMSI-${todayWib}.pdf`);
 }
 
-export function exportCompletedJobsExcel(data: AppDataset, printedByName: string) {
+export async function exportCompletedJobsExcel(data: AppDataset, printedByName: string) {
+  const XLSX = await import('xlsx');
   const rows = buildCompletedJobsLogRows(data);
   const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
@@ -1605,7 +1607,8 @@ export function exportPersiapanKeberangkatanWord(data: AppDataset, printedByName
   URL.revokeObjectURL(url);
 }
 
-export function exportPersiapanKeberangkatanPdf(data: AppDataset, printedByName: string) {
+export async function exportPersiapanKeberangkatanPdf(data: AppDataset, printedByName: string) {
+  const { jsPDF } = await import('jspdf');
   const rows = buildPersiapanKeberangkatanRows(data);
   const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
@@ -1728,7 +1731,8 @@ export function exportPersiapanKeberangkatanPdf(data: AppDataset, printedByName:
   doc.save(`Laporan-Keberangkatan-Tim-Material-Alat-PT-SMSI-${todayWib}.pdf`);
 }
 
-export function exportPersiapanKeberangkatanExcel(data: AppDataset, printedByName: string) {
+export async function exportPersiapanKeberangkatanExcel(data: AppDataset, printedByName: string) {
+  const XLSX = await import('xlsx');
   const rows = buildPersiapanKeberangkatanRows(data);
   const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 

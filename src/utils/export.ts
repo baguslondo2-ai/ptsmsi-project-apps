@@ -1,14 +1,13 @@
-import { jsPDF } from 'jspdf';
-import * as XLSX from 'xlsx';
 import type { AppDataset } from '../types';
 import { formatJamWib, formatRupiah, NAMA_BULAN } from './format';
 
-export function exportLaporanBulananExcel(
+export async function exportLaporanBulananExcel(
   data: AppDataset,
   bulan: number,
   tahun: number,
   format: 'xlsx' | 'csv' = 'xlsx'
 ) {
+  const XLSX = await import('xlsx');
   const prefix = `${tahun}-${String(bulan).padStart(2, '0')}`;
   const kasBulan = data.arus_kas.filter((k) => k.tanggal.startsWith(prefix));
   const expBulan = data.pengeluaran.filter((e) => e.tanggal.startsWith(prefix));
@@ -109,7 +108,8 @@ export function exportLaporanBulananExcel(
   XLSX.writeFile(wb, `Laporan-Keuangan-PT-SMSI-${NAMA_BULAN[bulan - 1]}-${tahun}.xlsx`);
 }
 
-export function exportLaporanBulananPdf(data: AppDataset, bulan: number, tahun: number) {
+export async function exportLaporanBulananPdf(data: AppDataset, bulan: number, tahun: number) {
+  const { jsPDF } = await import('jspdf');
   const prefix = `${tahun}-${String(bulan).padStart(2, '0')}`;
   const kasBulan = data.arus_kas.filter((k) => k.tanggal.startsWith(prefix));
   const totalKas = data.rekening.reduce((s, r) => s + r.saldo_berjalan, 0);
@@ -174,7 +174,8 @@ export function exportLaporanBulananPdf(data: AppDataset, bulan: number, tahun: 
   doc.save(`Laporan-Keuangan-PT-SMSI-${NAMA_BULAN[bulan - 1]}-${tahun}.pdf`);
 }
 
-export function exportLaporanGabunganDivisiExcel(data: AppDataset) {
+export async function exportLaporanGabunganDivisiExcel(data: AppDataset) {
+  const XLSX = await import('xlsx');
   const wb = XLSX.utils.book_new();
 
   const proyekRows = (data.proyek || []).map((p) => {
@@ -303,7 +304,8 @@ export function exportLaporanGabunganDivisiExcel(data: AppDataset) {
   XLSX.writeFile(wb, `Laporan-Gabungan-Seluruh-Divisi-PT-SMSI-${stamp}.xlsx`);
 }
 
-export function exportLaporanGabunganDivisiPdf(data: AppDataset) {
+export async function exportLaporanGabunganDivisiPdf(data: AppDataset) {
+  const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
   const stamp = new Date().toISOString().slice(0, 10);
 

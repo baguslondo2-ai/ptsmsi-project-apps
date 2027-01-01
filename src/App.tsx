@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Briefcase,
@@ -17,10 +17,8 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { AppLaunchSplash } from './components/AppLaunchSplash';
 import { AppNavbar, type NavItem } from './components/AppNavbar';
 import { BentoRevealContext } from './components/BentoMotion';
-import { DriverArmadaGate } from './components/DriverArmadaGate';
 import { LoginPage } from './components/LoginPage';
 import {
   PostLoginTransition,
@@ -28,27 +26,105 @@ import {
   type SplitTransitionPhase,
 } from './components/PostLoginTransition';
 import { NotificationProvider } from './context/NotificationContext';
-import { ArmadaPerawatanModule } from './components/modules/ArmadaPerawatanModule';
-import { ArusKasModule } from './components/modules/ArusKasModule';
-import { DashboardKaryawanModule } from './components/modules/DashboardKaryawanModule';
-import { DashboardModule } from './components/modules/DashboardModule';
-import { GajiMakanBbmModule } from './components/modules/GajiMakanBbmModule';
-import { GudangFasilitasModule } from './components/modules/GudangFasilitasModule';
-import { GudangPengajuanModule } from './components/modules/GudangPengajuanModule';
-import { KelolaPenggunaModule } from './components/modules/KelolaPenggunaModule';
-import { PengaturanAbsensiModule } from './components/modules/PengaturanAbsensiModule';
-import { PengeluaranModule } from './components/modules/PengeluaranModule';
-import { PiutangModule } from './components/modules/PiutangModule';
-import { PersiapanKeberangkatanModule } from './components/modules/PersiapanKeberangkatanModule';
-import { ProgresPekerjaanModule } from './components/modules/ProgresPekerjaanModule';
-import { ProyekModule } from './components/modules/ProyekModule';
-import { SystemBuilderModule } from './components/modules/SystemBuilderModule';
-import { TimAbsensiModule } from './components/modules/TimAbsensiModule';
-import { DynamicWidgetRenderer } from './components/dynamic/DynamicWidgetRenderer';
 import { getDynamicIcon } from './components/dynamic/DynamicIcon';
 import { DynamicConfigProvider, useDynamicConfig } from './context/DynamicConfigContext';
 import { GlobalSupabaseSyncProvider } from './context/DataContext';
 import { apiFetch } from './lib/api';
+
+const DriverArmadaGate = lazy(() =>
+  import('./components/DriverArmadaGate').then((m) => ({ default: m.DriverArmadaGate }))
+);
+const ArmadaPerawatanModule = lazy(() =>
+  import('./components/modules/ArmadaPerawatanModule').then((m) => ({
+    default: m.ArmadaPerawatanModule,
+  }))
+);
+const ArusKasModule = lazy(() =>
+  import('./components/modules/ArusKasModule').then((m) => ({ default: m.ArusKasModule }))
+);
+const DashboardKaryawanModule = lazy(() =>
+  import('./components/modules/DashboardKaryawanModule').then((m) => ({
+    default: m.DashboardKaryawanModule,
+  }))
+);
+const DashboardModule = lazy(() =>
+  import('./components/modules/DashboardModule').then((m) => ({ default: m.DashboardModule }))
+);
+const GajiMakanBbmModule = lazy(() =>
+  import('./components/modules/GajiMakanBbmModule').then((m) => ({
+    default: m.GajiMakanBbmModule,
+  }))
+);
+const GudangFasilitasModule = lazy(() =>
+  import('./components/modules/GudangFasilitasModule').then((m) => ({
+    default: m.GudangFasilitasModule,
+  }))
+);
+const GudangPengajuanModule = lazy(() =>
+  import('./components/modules/GudangPengajuanModule').then((m) => ({
+    default: m.GudangPengajuanModule,
+  }))
+);
+const KelolaPenggunaModule = lazy(() =>
+  import('./components/modules/KelolaPenggunaModule').then((m) => ({
+    default: m.KelolaPenggunaModule,
+  }))
+);
+const PengaturanAbsensiModule = lazy(() =>
+  import('./components/modules/PengaturanAbsensiModule').then((m) => ({
+    default: m.PengaturanAbsensiModule,
+  }))
+);
+const PengeluaranModule = lazy(() =>
+  import('./components/modules/PengeluaranModule').then((m) => ({
+    default: m.PengeluaranModule,
+  }))
+);
+const PiutangModule = lazy(() =>
+  import('./components/modules/PiutangModule').then((m) => ({ default: m.PiutangModule }))
+);
+const PersiapanKeberangkatanModule = lazy(() =>
+  import('./components/modules/PersiapanKeberangkatanModule').then((m) => ({
+    default: m.PersiapanKeberangkatanModule,
+  }))
+);
+const ProgresPekerjaanModule = lazy(() =>
+  import('./components/modules/ProgresPekerjaanModule').then((m) => ({
+    default: m.ProgresPekerjaanModule,
+  }))
+);
+const ProyekModule = lazy(() =>
+  import('./components/modules/ProyekModule').then((m) => ({ default: m.ProyekModule }))
+);
+const SystemBuilderModule = lazy(() =>
+  import('./components/modules/SystemBuilderModule').then((m) => ({
+    default: m.SystemBuilderModule,
+  }))
+);
+const TimAbsensiModule = lazy(() =>
+  import('./components/modules/TimAbsensiModule').then((m) => ({ default: m.TimAbsensiModule }))
+);
+const DynamicWidgetRenderer = lazy(() =>
+  import('./components/dynamic/DynamicWidgetRenderer').then((m) => ({
+    default: m.DynamicWidgetRenderer,
+  }))
+);
+
+const ModuleChunkFallback: React.FC = () => (
+  <div className="space-y-4 animate-pulse" aria-label="Memuat modul ruang kerja">
+    <div className="dark-metallic-card p-5 rounded-3xl flex items-center justify-between gap-4">
+      <div className="space-y-2 flex-1">
+        <div className="h-5 w-44 max-w-full rounded-lg bg-white/10" />
+        <div className="h-3 w-64 max-w-full rounded-md bg-white/5" />
+      </div>
+      <div className="h-9 w-24 rounded-xl bg-white/10 shrink-0" />
+    </div>
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="dark-metallic-card p-5 rounded-2xl h-36 bg-white/5" />
+      <div className="dark-metallic-card p-5 rounded-2xl h-36 bg-white/5" />
+    </div>
+  </div>
+);
 import {
   clearActiveMemoryUser,
   createEmptyAppDataset,
@@ -266,14 +342,12 @@ export default function App() {
   const [quotaExceeded, setQuotaExceeded] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' } | null>(null);
   const toastTimerRef = useRef<number | undefined>(undefined);
-  const [showLaunchSplash, setShowLaunchSplash] = useState(true);
 
   const showToast = useCallback((msg: string, type: 'success' | 'error' = 'success') => {
     window.clearTimeout(toastTimerRef.current);
     setToast({ msg, type });
     toastTimerRef.current = window.setTimeout(() => setToast(null), 4000);
   }, []);
-  const [splashFadingOut, setSplashFadingOut] = useState(false);
   const [splitPhase, setSplitPhase] = useState<SplitTransitionPhase>('idle');
   const [isDataReady, setIsDataReady] = useState(false);
   const [isDashboardMounted, setIsDashboardMounted] = useState(false);
@@ -782,16 +856,10 @@ export default function App() {
     return (
       <>
         {quotaBanner}
-        {showLaunchSplash && (
-          <AppLaunchSplash
-            onStartCrossFade={() => setSplashFadingOut(true)}
-            onComplete={() => setShowLaunchSplash(false)}
-          />
-        )}
         <LoginPage
           onAuthenticated={handleAuthenticated}
           onProfileSynced={handleProfileSynced}
-          heroRevealReady={!showLaunchSplash || splashFadingOut}
+          heroRevealReady={true}
         />
       </>
     );
@@ -848,19 +916,21 @@ export default function App() {
               active={splitPhase === 'preparing'}
               onMounted={handleDashboardMounted}
             />
-            <DriverArmadaGate
-              token={token}
-              user={user}
-              data={data}
-              todayWib={todayWib}
-              onSelected={async (updatedUser) => {
-                setUser(updatedUser);
-                setActiveModule('driver_armada');
-                await fetchData(token);
-              }}
-              onLogout={handleLogout}
-              onNotify={showToast}
-            />
+            <Suspense fallback={<ModuleChunkFallback />}>
+              <DriverArmadaGate
+                token={token}
+                user={user}
+                data={data}
+                todayWib={todayWib}
+                onSelected={async (updatedUser) => {
+                  setUser(updatedUser);
+                  setActiveModule('driver_armada');
+                  await fetchData(token);
+                }}
+                onLogout={handleLogout}
+                onNotify={showToast}
+              />
+            </Suspense>
           </BentoRevealContext.Provider>
         </NotificationProvider>
       ) : (
@@ -960,7 +1030,7 @@ export default function App() {
               </div>
             </div>
           ) : data ? (
-            <>
+            <Suspense fallback={<ModuleChunkFallback />}>
               {(activeModule === 'dashboard' ||
                 (user.role === 'admin_kantor' && activeModule === 'dashboard_karyawan')) && (
                 <DashboardModule
@@ -1130,7 +1200,7 @@ export default function App() {
                   builtInModuleIds={BUILT_IN_MODULE_IDS}
                 />
               )}
-            </>
+            </Suspense>
           ) : null}
         </div>
         </main>

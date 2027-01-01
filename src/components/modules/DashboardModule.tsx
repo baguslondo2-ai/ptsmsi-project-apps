@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -44,13 +44,24 @@ import {
   getDaysUntil,
 } from '../../utils/format';
 import { computeEmployeePerformance } from '../../utils/kinerja';
-import { FinancialChartsWideStack } from '../charts/FinancialChartsWideStack';
-import { AdminKantorDashboard } from '../AdminKantorDashboard';
 import { AnimatedRupiahCounter } from '../AnimatedRupiahCounter';
 import { BentoCard, BentoContainer, BentoFrameGroup } from '../BentoMotion';
 import { CompanyLogo } from '../CompanyLogo';
-import { DirectorCompactDashboard } from '../DirectorCompactDashboard';
 import { FeatureHeader } from '../FeatureHeader';
+
+const FinancialChartsWideStack = lazy(() =>
+  import('../charts/FinancialChartsWideStack').then((m) => ({
+    default: m.FinancialChartsWideStack,
+  }))
+);
+const AdminKantorDashboard = lazy(() =>
+  import('../AdminKantorDashboard').then((m) => ({ default: m.AdminKantorDashboard }))
+);
+const DirectorCompactDashboard = lazy(() =>
+  import('../DirectorCompactDashboard').then((m) => ({
+    default: m.DirectorCompactDashboard,
+  }))
+);
 import { AlatDibawaPanel } from '../AlatDibawaPanel';
 import { DonutRing3DChart } from '../DonutRing3DChart';
 import { ManifestTimPanel } from '../ManifestTimPanel';
@@ -287,14 +298,16 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
 
   if (user.role === 'admin_kantor') {
     return (
-      <AdminKantorDashboard
-        data={data}
-        user={user}
-        token={token}
-        onRefresh={onRefresh}
-        onNavigate={onNavigate}
-        onNotify={onNotify}
-      />
+      <Suspense fallback={<div className="dark-metallic-card p-6 rounded-3xl h-44 animate-pulse" />}>
+        <AdminKantorDashboard
+          data={data}
+          user={user}
+          token={token}
+          onRefresh={onRefresh}
+          onNavigate={onNavigate}
+          onNotify={onNotify}
+        />
+      </Suspense>
     );
   }
 
@@ -305,26 +318,28 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
     user.role === 'direktur_keuangan'
   ) {
     return (
-      <DirectorCompactDashboard
-        data={data}
-        user={user}
-        bulan={bulan}
-        tahun={tahun}
-        onChangeBulan={setBulan}
-        onChangeTahun={setTahun}
-        onNavigate={onNavigate}
-        categoryChartData={categoryChartData}
-        kinerjaStats={kinerjaStats}
-        totalSaldo={totalSaldo}
-        pemasukanBulan={pemasukanBulan}
-        pengeluaranBulan={pengeluaranBulan}
-        totalPiutangBelumLunas={totalPiutangBelumLunas}
-        arusKasCount={arusKasBulan.length}
-        pendingApprovalExpenses={pendingApprovals.length}
-        token={token}
-        onRefresh={onRefresh}
+      <Suspense fallback={<div className="dark-metallic-card p-6 rounded-3xl h-44 animate-pulse" />}>
+        <DirectorCompactDashboard
+          data={data}
+          user={user}
+          bulan={bulan}
+          tahun={tahun}
+          onChangeBulan={setBulan}
+          onChangeTahun={setTahun}
+          onNavigate={onNavigate}
+          categoryChartData={categoryChartData}
+          kinerjaStats={kinerjaStats}
+          totalSaldo={totalSaldo}
+          pemasukanBulan={pemasukanBulan}
+          pengeluaranBulan={pengeluaranBulan}
+          totalPiutangBelumLunas={totalPiutangBelumLunas}
+          arusKasCount={arusKasBulan.length}
+          pendingApprovalExpenses={pendingApprovals.length}
+          token={token}
+          onRefresh={onRefresh}
         onNotify={onNotify}
-      />
+        />
+      </Suspense>
     );
   }
 
@@ -683,15 +698,17 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
       </BentoFrameGroup>
 
       {/* 4 Grafik Keuangan Persegi Panjang Penuh (1 Grafik per Baris) + Log Pengeluaran Terfilter */}
-      <FinancialChartsWideStack
-        data={data}
-        bulan={bulan}
-        tahun={tahun}
-        totalSaldo={totalSaldo}
-        pengeluaranBulan={pengeluaranBulan}
-        onNavigateProyek={() => onNavigate('proyek')}
-        onNavigatePengeluaran={() => onNavigate('pengeluaran')}
-      />
+      <Suspense fallback={<div className="dark-metallic-card p-6 rounded-3xl h-56 animate-pulse" />}>
+        <FinancialChartsWideStack
+          data={data}
+          bulan={bulan}
+          tahun={tahun}
+          totalSaldo={totalSaldo}
+          pengeluaranBulan={pengeluaranBulan}
+          onNavigateProyek={() => onNavigate('proyek')}
+          onNavigatePengeluaran={() => onNavigate('pengeluaran')}
+        />
+      </Suspense>
 
       {/* Antrean Persetujuan & Jejak Audit dalam Metallic Silver Outer Frame */}
       <BentoFrameGroup className="silver-frame-3d">

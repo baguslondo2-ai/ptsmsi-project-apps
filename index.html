@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" class="dark" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -17,11 +17,145 @@
     <meta property="og:description" content="Sistem Manajemen Keuangan dan Operasional Vendor Jaringan PLN PT Sentosa Makmur Sejahtera Indonesia (PT SMSI)." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      html,
+      body {
+        background-color: #050507;
+        color: #F8FAFC;
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button,
+      a,
+      [role="button"] {
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .smsi-instant-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        user-select: none;
+        overflow: hidden;
+        background-color: #050507;
+        background-image:
+          radial-gradient(ellipse 68% 54% at 50% 48%, rgba(226, 232, 240, 0.08) 0%, rgba(148, 163, 184, 0.02) 45%, transparent 75%),
+          linear-gradient(to right, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+          linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
+        background-size: 100% 100%, 40px 40px, 40px 40px;
+      }
+
+      .smsi-instant-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 5px 14px;
+        margin-bottom: 18px;
+        border-radius: 9999px;
+        border: 1px solid rgba(226, 232, 240, 0.22);
+        background: linear-gradient(160deg, rgba(24, 27, 34, 0.92), rgba(9, 10, 14, 0.96));
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 20px rgba(0, 0, 0, 0.65);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.24em;
+        color: #E2E8F0;
+        text-transform: uppercase;
+      }
+
+      .smsi-instant-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 9999px;
+        background: #E2E8F0;
+        box-shadow: 0 0 8px rgba(255, 255, 255, 0.75);
+      }
+
+      .smsi-instant-title {
+        margin: 0;
+        font-weight: 800;
+        text-transform: uppercase;
+        font-size: clamp(1.2rem, 5.2vw, 2.75rem);
+        line-height: 1.08;
+        letter-spacing: 0.2em;
+        padding-left: 0.2em;
+        background: linear-gradient(180deg, #FFFFFF 28%, #94A3B8 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        -webkit-text-fill-color: transparent;
+        color: #F8FAFC;
+        filter: drop-shadow(0 2px 14px rgba(255, 255, 255, 0.18));
+      }
+
+      .smsi-instant-subtitle {
+        margin: 10px 0 0;
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: clamp(0.7rem, 2.5vw, 1.12rem);
+        line-height: 1.2;
+        letter-spacing: 0.34em;
+        padding-left: 0.34em;
+        color: #CBD5E1;
+      }
+
+      .smsi-instant-bar {
+        margin-top: 24px;
+        width: 148px;
+        height: 2px;
+        border-radius: 9999px;
+        background: rgba(255, 255, 255, 0.1);
+        overflow: hidden;
+        position: relative;
+      }
+
+      .smsi-instant-bar-fill {
+        position: absolute;
+        inset: 0;
+        width: 55%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, rgba(255, 255, 255, 0.15), #FFFFFF, rgba(226, 232, 240, 0.3));
+        animation: smsiInstantSweep 1.15s ease-in-out infinite;
+      }
+
+      .smsi-instant-caption {
+        margin: 12px 0 0;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #94A3B8;
+      }
+
+      @keyframes smsiInstantSweep {
+        0% {
+          transform: translateX(-100%);
+        }
+        100% {
+          transform: translateX(220%);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .smsi-instant-bar-fill {
+          width: 100%;
+          animation: none;
+        }
+      }
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Anton&family=JetBrains+Mono:wght@500;600;700&family=Mrs+Saint+Delafield&family=Plus+Jakarta+Sans:ital,wght@0,500;0,600;0,700;0,800;1,400;1,500&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" media="print" onload="this.media='all'" />
+    <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
     <script>
       (function () {
         try {
@@ -46,8 +180,20 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="smsi-instant-splash" role="status" aria-label="Memuat PT Sentosa Makmur Sejahtera Indonesia">
+        <div class="smsi-instant-badge">
+          <span class="smsi-instant-dot"></span>
+          <span>PT SMSI · Enterprise</span>
+        </div>
+        <h1 class="smsi-instant-title">PT SENTOSA MAKMUR</h1>
+        <p class="smsi-instant-subtitle">SEJAHTERA INDONESIA</p>
+        <div class="smsi-instant-bar" aria-hidden="true">
+          <div class="smsi-instant-bar-fill"></div>
+        </div>
+        <p class="smsi-instant-caption">Menyiapkan Ruang Kerja Terpadu...</p>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

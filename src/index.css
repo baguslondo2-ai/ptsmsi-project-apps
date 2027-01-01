@@ -199,6 +199,13 @@
     background-color: var(--bg-select-option);
     color: var(--text-primary);
   }
+
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
 }
 
 /* Latar Belakang Utama Dual-Theme: Obsidian Gelap (#050507) / Putih Neumorphism (#EDF1F6) + Grid 32px */
