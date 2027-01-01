@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { GoogleGenAI } from '@google/genai';
 import crypto from 'crypto';
 import express from 'express';
 import fs from 'fs';
@@ -3003,6 +3004,115 @@ async function startServer() {
     );
     saveDatabase(db);
     res.json({ ...target, synced_expense_status: syncedExpenseStatus });
+  });
+
+  // --- OCR EKSTRAKSI MATERIAL DARI FOTO / SCAN SURAT JALAN (GEMINI SERVER-SIDE) ---
+  app.post('/api/ocr/material', async (req, res) => {
+    const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      res.status(503).json({
+        error: 'Layanan OCR server belum dikonfigurasi (GEMINI_API_KEY belum tersedia).',
+      });
+      return;
+    }
+
+    const { imageDataUrl, hint } = req.body as { imageDataUrl?: string; hint?: string };
+    if (!imageDataUrl || typeof imageDataUrl !== 'string') {
+      res.status(400).json({ error: 'Data gambar hasil scan wajib dikirim.' });
+      return;
+    }
+
+    const match = imageDataUrl.match(/^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/);
+    if (!match) {
+      res.status(400).json({ error: 'Format gambar OCR harus PNG, JPEG, atau WEBP.' });
+      return;
+    }
+
+    const mimeType = match[1] === 'image/jpg' ? 'image/jpeg' : match[1];
+    const base64Data = match[2].replace(/\s+/g, '');
+
+    try {
+      const ai = new GoogleGenAI({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+      });
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction:
+          'Anda adalah mesin OCR dokumen teknik kelistrikan & konstruksi PT SMSI (Surat Jalan / Daftar Material / Reservasi PLN). Baca seluruh teks pada foto dokumen secara akurat dan ekstrak setiap baris material beserta jumlah/satuannya (contoh: "120 m", "4 unit", "10 pcs", "2 btg"). Abaikan judul kop surat, tanggal, tanda tangan, atau nomor urut baris.',
+        input: [
+          {
+            type: 'image',
+            mime_type: mimeType,
+            data: base64Data,
+          },
+          {
+            type: 'text',
+            text: `Ekstrak seluruh nama material dan jumlah unitnya dari dokumen berikut${hint ? ` (${hint})` : ''}. Kembalikan JSON valid sesuai skema.`,
+          },
+        ],
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              raw_text: {
+                type: 'string',
+                description: 'Ringkasan teks mentah baris-baris yang terbaca dari dokumen.',
+              },
+              items: {
+                type: 'array',
+                description: 'Daftar material dan jumlah yang berhasil diekstrak.',
+                items: {
+                  type: 'object',
+                  properties: {
+                    nama_material: {
+                      type: 'string',
+                      description: 'Nama lengkap material / barang.',
+                    },
+                    jumlah: {
+                      type: 'string',
+                      description: 'Jumlah beserta satuannya bila ada (misal 120 m, 5 unit).',
+                    },
+                  },
+                  required: ['nama_material', 'jumlah'],
+                },
+              },
+            },
+            required: ['raw_text', 'items'],
+          },
+        },
+      });
+
+      const rawJson = interaction.output_text?.trim() || '{}';
+      const parsed = JSON.parse(rawJson) as {
+        raw_text?: string;
+        items?: Array<{ nama_material?: string; jumlah?: string }>;
+      };
+
+      const cleanItems = (Array.isArray(parsed.items) ? parsed.items : [])
+        .map((item) => ({
+          nama_material: String(item.nama_material || '').trim(),
+          jumlah: String(item.jumlah || '').trim(),
+        }))
+        .filter((item) => item.nama_material.length > 0);
+
+      res.json({
+        raw_text: String(parsed.raw_text || '').trim(),
+        items: cleanItems,
+        engine: 'gemini',
+      });
+    } catch (err) {
+      res.status(502).json({
+        error:
+          err instanceof Error
+            ? `Gagal memproses OCR Gemini: ${err.message}`
+            : 'Gagal memproses OCR dokumen.',
+      });
+    }
   });
 
   // Vite / Static Frontend

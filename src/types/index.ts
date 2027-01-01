@@ -738,6 +738,7 @@ export interface Proyek {
   file_reservasi?: string;
   file_reservasi_nama?: string;
   file_surat_jalan?: string;
+  file_surat_jalan_url?: string;
   file_surat_jalan_nama?: string;
   material_pln?: MaterialPlnRow[];
   skema_pembayaran?: string;
@@ -1030,6 +1031,7 @@ export type NotifikasiTipe =
   | 'ARMADA_DIPAKAI'
   | 'PROGRES_LAPANGAN'
   | 'PROYEK_WORKFLOW'
+  | 'SURAT_JALAN_SCAN'
   | 'PENGAJUAN_ALAT'
   | 'ROTASI_MANDOR'
   | 'MANIFEST_LAPANGAN'
@@ -1044,6 +1046,8 @@ export interface NotifikasiSistem {
   severity: 'info' | 'warning' | 'critical';
   target_roles: UserRole[];
   referensi_id?: string;
+  file_url?: string;
+  file_nama?: string;
   is_read: boolean;
   created_at: string;
 }

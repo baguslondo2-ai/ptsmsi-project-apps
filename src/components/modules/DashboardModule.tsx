@@ -55,7 +55,6 @@ import { AlatDibawaPanel } from '../AlatDibawaPanel';
 import { DonutRing3DChart } from '../DonutRing3DChart';
 import { ManifestTimPanel } from '../ManifestTimPanel';
 import { PenugasanHarianPanel } from '../PenugasanHarianPanel';
-import { ProjectApprovalWorkflowPanel } from '../ProjectApprovalWorkflowPanel';
 import { StatusLabel } from '../StatusLabel';
 import { TiltCard3D } from '../TiltCard3D';
 
@@ -1015,30 +1014,6 @@ export const DashboardModule: React.FC<DashboardModuleProps> = ({
           </div>
         </BentoCard>
       )}
-
-      {/* Panel Alur Persetujuan Proyek Berjenjang (Manager Teknik -> Dirkeu -> Dirut -> Staf Teknik -> Mandor) */}
-      {token &&
-        onRefresh &&
-        onNotify &&
-        (isDirectorRole(user.role) ||
-          isOfficeOrSuperAdmin(user.role) ||
-          user.role === 'staf_teknik' ||
-          user.role === 'mandor') && (
-          <div id="approval-dirut-section" className="no-print scroll-mt-6">
-            <BentoCard>
-              <ProjectApprovalWorkflowPanel
-                data={data}
-                user={user}
-                token={token}
-                onRefresh={onRefresh}
-                onNotify={onNotify}
-                compact
-                defaultOpenForm={false}
-                onOpenProyek={() => onNavigate('proyek')}
-              />
-            </BentoCard>
-          </div>
-        )}
 
       {/* Feed Real-Time Laporan Persiapan Keberangkatan (Laden -> Staf Teknik, Manager Teknik, Admin Kantor, Admin Aplikasi) */}
       {(isDirectorRole(user.role) ||

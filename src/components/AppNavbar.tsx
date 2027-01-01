@@ -333,11 +333,10 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
       } else if (dashboardItem) {
         items.push({
           key: 'rad-approval',
-          label: 'Pengajuan',
-          ariaLabel: 'Pengajuan',
+          label: 'Dashboard',
+          ariaLabel: 'Dashboard',
           icon: CheckCircle2,
           moduleId: dashboardItem.id,
-          scrollTargetId: 'approval-dirut-section',
         });
       }
       if (arusKasItem) {
@@ -491,9 +490,6 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
       onSelectModule(item.moduleId);
       if (item.scrollTargetId) {
         window.setTimeout(() => {
-          if (item.scrollTargetId === 'approval-dirut-section') {
-            window.dispatchEvent(new CustomEvent('smsi:focus-dirut-approval'));
-          }
           const el = document.getElementById(item.scrollTargetId!);
           if (el) {
             el.scrollIntoView({ behavior: 'smooth', block: 'start' });

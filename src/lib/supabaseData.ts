@@ -565,7 +565,12 @@ function mapProyekTableRow(
       : undefined,
     file_reservasi: row.file_reservasi ? String(row.file_reservasi) : undefined,
     file_reservasi_nama: row.file_reservasi_nama ? String(row.file_reservasi_nama) : undefined,
-    file_surat_jalan: row.file_surat_jalan ? String(row.file_surat_jalan) : undefined,
+    file_surat_jalan: (row.file_surat_jalan || row.file_surat_jalan_url)
+      ? String(row.file_surat_jalan || row.file_surat_jalan_url)
+      : undefined,
+    file_surat_jalan_url: (row.file_surat_jalan_url || row.file_surat_jalan)
+      ? String(row.file_surat_jalan_url || row.file_surat_jalan)
+      : undefined,
     file_surat_jalan_nama: row.file_surat_jalan_nama ? String(row.file_surat_jalan_nama) : undefined,
     material_pln: Array.isArray(row.material_pln) ? (row.material_pln as Proyek['material_pln']) : undefined,
     skema_pembayaran: row.skema_pembayaran ? String(row.skema_pembayaran) : DEFAULT_SKEMA_PEMBAYARAN,
@@ -671,7 +676,8 @@ async function syncProyekToSupabaseTable(proyek: Proyek, throwOnError = true): P
     file_gambar_pekerjaan_nama: proyek.file_gambar_pekerjaan_nama || null,
     file_reservasi: proyek.file_reservasi || null,
     file_reservasi_nama: proyek.file_reservasi_nama || null,
-    file_surat_jalan: proyek.file_surat_jalan || null,
+    file_surat_jalan: proyek.file_surat_jalan || proyek.file_surat_jalan_url || null,
+    file_surat_jalan_url: proyek.file_surat_jalan_url || proyek.file_surat_jalan || null,
     file_surat_jalan_nama: proyek.file_surat_jalan_nama || null,
     material_pln: Array.isArray(proyek.material_pln) ? proyek.material_pln : [],
     skema_pembayaran: proyek.skema_pembayaran || DEFAULT_SKEMA_PEMBAYARAN,
@@ -899,7 +905,19 @@ async function loadAllProyekUnified(): Promise<Proyek[]> {
       file_reservasi_nama:
         baseMerged.file_reservasi_nama || normalizedDoc.file_reservasi_nama || existing.file_reservasi_nama,
       file_surat_jalan:
-        baseMerged.file_surat_jalan || normalizedDoc.file_surat_jalan || existing.file_surat_jalan,
+        baseMerged.file_surat_jalan ||
+        baseMerged.file_surat_jalan_url ||
+        normalizedDoc.file_surat_jalan ||
+        normalizedDoc.file_surat_jalan_url ||
+        existing.file_surat_jalan ||
+        existing.file_surat_jalan_url,
+      file_surat_jalan_url:
+        baseMerged.file_surat_jalan_url ||
+        baseMerged.file_surat_jalan ||
+        normalizedDoc.file_surat_jalan_url ||
+        normalizedDoc.file_surat_jalan ||
+        existing.file_surat_jalan_url ||
+        existing.file_surat_jalan,
       file_surat_jalan_nama:
         baseMerged.file_surat_jalan_nama ||
         normalizedDoc.file_surat_jalan_nama ||
@@ -5881,7 +5899,12 @@ export async function handleSupabaseRequest<T>(
         : undefined,
       file_reservasi: body.file_reservasi ? String(body.file_reservasi) : undefined,
       file_reservasi_nama: body.file_reservasi_nama ? String(body.file_reservasi_nama) : undefined,
-      file_surat_jalan: body.file_surat_jalan ? String(body.file_surat_jalan) : undefined,
+      file_surat_jalan: (body.file_surat_jalan || body.file_surat_jalan_url)
+        ? String(body.file_surat_jalan || body.file_surat_jalan_url)
+        : undefined,
+      file_surat_jalan_url: (body.file_surat_jalan_url || body.file_surat_jalan)
+        ? String(body.file_surat_jalan_url || body.file_surat_jalan)
+        : undefined,
       file_surat_jalan_nama: body.file_surat_jalan_nama ? String(body.file_surat_jalan_nama) : undefined,
       material_pln: rawMaterialPln as Proyek['material_pln'],
       skema_pembayaran: skemaPembayaran,
@@ -5920,6 +5943,23 @@ export async function handleSupabaseRequest<T>(
         is_read: false,
         created_at: now,
       });
+
+      const suratJalanVal = savedProyek.file_surat_jalan_url || savedProyek.file_surat_jalan;
+      if (suratJalanVal && Boolean(body.from_scanner_pdf)) {
+        notifs.unshift({
+          id: `notif-sj-scan-${savedProyek.id}-${Date.now().toString(36)}`,
+          tipe: 'SURAT_JALAN_SCAN',
+          judul: `PDF Hasil Scan Surat Jalan · ${savedProyek.kode_proyek}`,
+          pesan: `${currentUser.nama_lengkap} mengirim PDF hasil scan dokumen/surat jalan untuk pekerjaan "${savedProyek.nama_proyek}".`,
+          severity: 'info',
+          target_roles: ['admin_kantor', 'manager_teknik', 'admin_aplikasi'],
+          referensi_id: savedProyek.id,
+          file_url: suratJalanVal,
+          file_nama: savedProyek.file_surat_jalan_nama || `surat_jalan_${savedProyek.kode_proyek}.pdf`,
+          is_read: false,
+          created_at: now,
+        });
+      }
       await saveCloudDoc('notifikasi', notifs.slice(0, 80));
     } catch {
       // Proyek sudah tersimpan permanen di public.proyek; jangan batalkan respons jika notif gagal
@@ -5943,7 +5983,7 @@ export async function handleSupabaseRequest<T>(
         currentUser.role
       );
     if (!canEditTeknis) {
-      throw new Error('Anda tidak memiliki kewenangan memperbarui tabel Material PLN pekerjaan.');
+      throw new Error('Anda tidak memiliki kewenangan memperbarui tabel Material pekerjaan.');
     }
     const proyekId = url.replace('/api/proyek/', '').replace('/teknis', '');
     const list = await loadAllProyekUnified();
@@ -5973,23 +6013,51 @@ export async function handleSupabaseRequest<T>(
     if (body.file_reservasi_nama !== undefined) {
       proyek.file_reservasi_nama = body.file_reservasi_nama ? String(body.file_reservasi_nama) : undefined;
     }
-    if (body.file_surat_jalan !== undefined) {
-      proyek.file_surat_jalan = body.file_surat_jalan ? String(body.file_surat_jalan) : undefined;
+    const incomingSuratJalan = body.file_surat_jalan_url ?? body.file_surat_jalan;
+    if (incomingSuratJalan !== undefined) {
+      const sjStr = incomingSuratJalan ? String(incomingSuratJalan) : undefined;
+      proyek.file_surat_jalan = sjStr;
+      proyek.file_surat_jalan_url = sjStr;
     }
     if (body.file_surat_jalan_nama !== undefined) {
       proyek.file_surat_jalan_nama = body.file_surat_jalan_nama
         ? String(body.file_surat_jalan_nama)
         : undefined;
     }
-    proyek.updated_at = new Date().toISOString();
+    const nowIso = new Date().toISOString();
+    proyek.updated_at = nowIso;
 
     const saved = (await saveProyekListSynced(list, proyek)) || proyek;
+
+    const suratJalanPdf = saved.file_surat_jalan_url || saved.file_surat_jalan;
+    if (Boolean(body.notify_surat_jalan) && suratJalanPdf) {
+      try {
+        const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
+        notifs.unshift({
+          id: `notif-sj-scan-${saved.id}-${Date.now().toString(36)}`,
+          tipe: 'SURAT_JALAN_SCAN',
+          judul: `PDF Scan Surat Jalan Diterima · ${saved.kode_proyek}`,
+          pesan: `${currentUser.nama_lengkap} mengirim PDF hasil scan dokumen/surat jalan untuk pekerjaan "${saved.nama_pelanggan || saved.nama_proyek}" (${Array.isArray(saved.material_pln) ? saved.material_pln.length : 0} baris material).`,
+          severity: 'info',
+          target_roles: ['admin_kantor', 'manager_teknik', 'admin_aplikasi'],
+          referensi_id: saved.id,
+          file_url: suratJalanPdf,
+          file_nama: saved.file_surat_jalan_nama || `surat_jalan_${saved.kode_proyek}.pdf`,
+          is_read: false,
+          created_at: nowIso,
+        });
+        await saveCloudDoc('notifikasi', notifs.slice(0, 80));
+      } catch {
+        // Notifikasi gagal tidak membatalkan simpan lampiran
+      }
+    }
+
     await insertAuditLog(
       currentUser,
       'UPDATE',
       'Proyek',
       saved.id,
-      `Perbarui data teknis / Material PLN pekerjaan ${saved.kode_proyek}`
+      `Perbarui data teknis / Material pekerjaan ${saved.kode_proyek}`
     );
     return saved as T;
   }

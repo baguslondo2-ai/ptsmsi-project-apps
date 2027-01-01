@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Activity,
   ArrowDownRight,
   ArrowUpRight,
-  Award,
   Briefcase,
   Building2,
   CheckCircle2,
@@ -14,7 +13,6 @@ import {
   FileText,
   Fuel,
   Gauge,
-  History,
   LayoutDashboard,
   MapPin,
   PackagePlus,
@@ -27,7 +25,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import type { AppDataset, ModuleId, UserProfile } from '../types';
-import { ROLE_LABELS, isGlobalViewerRole } from '../types';
+import { isGlobalViewerRole } from '../types';
 import {
   exportLaporanBulananExcel,
   exportLaporanBulananPdf,
@@ -35,7 +33,7 @@ import {
   exportLaporanGabunganDivisiPdf,
 } from '../utils/export';
 import { evaluateFleetHealth } from '../utils/fleetMaintenance';
-import { NAMA_BULAN, formatRupiah, formatTanggal, formatWaktu } from '../utils/format';
+import { NAMA_BULAN, formatRupiah, formatTanggal } from '../utils/format';
 import { calcProjectProgress } from '../utils/projectWorkflow';
 import { AnimatedRupiahCounter } from './AnimatedRupiahCounter';
 import type { CategorySlice } from './charts/FinancialCharts3D';
@@ -43,10 +41,8 @@ import { FinancialChartsWideStack } from './charts/FinancialChartsWideStack';
 import { CompanyLogo } from './CompanyLogo';
 import { ExcelImportModalButton } from './ExcelImportModalButton';
 import { FeatureHeader } from './FeatureHeader';
-import { ManifestTimPanel } from './ManifestTimPanel';
 import { PersiapanKeberangkatanFeedCard } from './PersiapanKeberangkatanFeedCard';
-import { PenugasanHarianPanel } from './PenugasanHarianPanel';
-import { ProjectApprovalWorkflowPanel } from './ProjectApprovalWorkflowPanel';
+import { SuratJalanPdfFeedCard } from './SuratJalanPdfFeedCard';
 
 interface DirectorCompactDashboardProps {
   data: AppDataset;
@@ -73,18 +69,6 @@ interface DirectorCompactDashboardProps {
   onRefresh?: () => Promise<void>;
   onNotify?: (msg: string, type?: 'success' | 'error') => void;
 }
-
-type OpsTab =
-  | 'approval'
-  | 'rekening'
-  | 'pengajuan_teknis'
-  | 'sdm'
-  | 'penugasan'
-  | 'armada'
-  | 'laden'
-  | 'manifest'
-  | 'audit'
-  | 'kinerja';
 
 function formatCompactRp(val: number): string {
   const abs = Math.abs(val);
@@ -118,16 +102,7 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
   const isManagerTeknik = user.role === 'manager_teknik';
   const isDirkeu = user.role === 'direktur_keuangan';
 
-  const [activeOpsTab, setActiveOpsTab] = useState<OpsTab>('approval');
   const [selectedExpenseCategory, setSelectedExpenseCategory] = useState<string | null>(null);
-  const [showAllKinerja, setShowAllKinerja] = useState(false);
-
-  // Dengarkan event dari navigasi radial mobile "Approval / Pengajuan"
-  useEffect(() => {
-    const onFocusApproval = () => setActiveOpsTab('approval');
-    window.addEventListener('smsi:focus-dirut-approval', onFocusApproval);
-    return () => window.removeEventListener('smsi:focus-dirut-approval', onFocusApproval);
-  }, []);
 
   const proyekList = useMemo(() => data.proyek || [], [data.proyek]);
   const monthPrefix = `${tahun}-${String(bulan).padStart(2, '0')}`;
@@ -183,11 +158,6 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
     [data.pengajuan_alat]
   );
 
-  const pendingPengeluaran = useMemo(
-    () => (data.pengeluaran || []).filter((e) => e.status === 'Diajukan'),
-    [data.pengeluaran]
-  );
-
   const sdmSummary = useMemo(() => {
     const payrollList = (data.payroll || []).filter(
       (p) => p.bulan === bulan && p.tahun === tahun
@@ -197,26 +167,10 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
     );
     const totalPayroll = payrollList.reduce((s, p) => s + (Number(p.total_bersih) || 0), 0);
     const totalMakan = makanList.reduce((s, m) => s + (Number(m.nominal) || 0), 0);
-    const unpaidPayroll = payrollList.filter((p) => p.status !== 'Dibayar').length;
-    const unpaidMakan = makanList.filter((m) => m.status_bayar !== 'Dibayar').length;
     return {
-      payrollCount: payrollList.length,
-      makanCount: makanList.length,
-      totalPayroll,
-      totalMakan,
       totalSdm: totalPayroll + totalMakan,
-      unpaidPayroll,
-      unpaidMakan,
     };
   }, [data.payroll, data.makan_bbm, bulan, tahun, monthPrefix]);
-
-  const recentLaden = useMemo(() => (data.laporan_laden || []).slice(0, 8), [data.laporan_laden]);
-  const manifestCount = (data.manifest_keberangkatan || []).length;
-  const auditLogs = useMemo(() => (data.audit_logs || []).slice(0, 20), [data.audit_logs]);
-
-  const displayedKinerja = showAllKinerja
-    ? kinerjaStats.list
-    : kinerjaStats.list.slice(0, 5);
 
   const rekeningBreakdown = useMemo(() => {
     if (!data.rekening || data.rekening.length === 0) return 'Belum ada rekening aktif di database';
@@ -293,246 +247,6 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
       modeText: 'Mode Baca Eksekutif & Validasi Final Proyek',
     };
   }, [isAdminApp, isAdminKantor, isManagerTeknik, isDirkeu, bulan, tahun, data.rekening.length, data.armada, proyekSummary.count, arusKasCount]);
-
-  const opsTabs = useMemo<
-    Array<{
-      id: OpsTab;
-      label: string;
-      shortLabel: string;
-      icon: React.ComponentType<{ className?: string }>;
-      badge?: number;
-      badgeTone?: 'amber' | 'rose' | 'neutral';
-    }>
-  >(() => {
-    if (isManagerTeknik) {
-      return [
-        {
-          id: 'approval',
-          label: 'Penambahan Pekerjaan & Alur',
-          shortLabel: 'Pekerjaan',
-          icon: Briefcase,
-          badge: proyekSummary.waitingDirkeuCount + proyekSummary.revisiCount,
-          badgeTone: proyekSummary.revisiCount > 0 ? 'rose' : proyekSummary.waitingDirkeuCount > 0 ? 'amber' : 'neutral',
-        },
-        {
-          id: 'laden',
-          label: 'Laporan Progres Lapangan Real-Time',
-          shortLabel: 'Progres Lapangan',
-          icon: ClipboardList,
-          badge: (data.laporan_laden || []).length,
-          badgeTone: 'neutral',
-        },
-        {
-          id: 'armada',
-          label: 'Armada & Perawatan Blueprint CAD',
-          shortLabel: 'Armada H-7',
-          icon: Truck,
-          badge: fleetAlerts.length,
-          badgeTone: fleetAlerts.length > 0 ? 'rose' : 'neutral',
-        },
-        {
-          id: 'manifest',
-          label: 'Tim & Manifest Keberangkatan',
-          shortLabel: 'Tim & Manifest',
-          icon: Users,
-          badge: manifestCount,
-          badgeTone: 'neutral',
-        },
-        {
-          id: 'pengajuan_teknis',
-          label: 'Pengajuan Teknis & Servis',
-          shortLabel: 'Pengajuan Teknis',
-          icon: PackagePlus,
-          badge: pendingPengajuanAlat.length,
-          badgeTone: pendingPengajuanAlat.length > 0 ? 'amber' : 'neutral',
-        },
-        {
-          id: 'kinerja',
-          label: 'Kinerja Tim Lapangan',
-          shortLabel: 'Kinerja Tim',
-          icon: Award,
-          badge: kinerjaStats.list.length,
-          badgeTone: 'neutral',
-        },
-      ];
-    }
-
-    if (isDirkeu) {
-      return [
-        {
-          id: 'approval',
-          label: 'ACC Proyek Tahap 2A (Dirkeu)',
-          shortLabel: 'ACC Tahap 2A',
-          icon: CheckCircle2,
-          badge: proyekSummary.waitingDirkeuCount,
-          badgeTone: proyekSummary.waitingDirkeuCount > 0 ? 'amber' : 'neutral',
-        },
-        {
-          id: 'rekening',
-          label: 'Arus Kas 5 Rekening',
-          shortLabel: 'Arus Kas',
-          icon: Wallet,
-          badge: data.rekening.length,
-          badgeTone: 'neutral',
-        },
-        {
-          id: 'pengajuan_teknis',
-          label: 'Pengajuan & Beli Alat',
-          shortLabel: 'Pengajuan ACC',
-          icon: PackagePlus,
-          badge: pendingPengajuanAlat.length + pendingPengeluaran.length,
-          badgeTone: pendingPengajuanAlat.length + pendingPengeluaran.length > 0 ? 'amber' : 'neutral',
-        },
-        {
-          id: 'sdm',
-          label: 'Gaji, Makan & BBM',
-          shortLabel: 'Gaji/BBM',
-          icon: Fuel,
-          badge: sdmSummary.unpaidPayroll + sdmSummary.unpaidMakan,
-          badgeTone: sdmSummary.unpaidPayroll + sdmSummary.unpaidMakan > 0 ? 'amber' : 'neutral',
-        },
-        {
-          id: 'armada',
-          label: 'Notifikasi Biaya Servis Armada H-7',
-          shortLabel: 'Servis H-7',
-          icon: Truck,
-          badge: fleetAlerts.length,
-          badgeTone: fleetAlerts.length > 0 ? 'rose' : 'neutral',
-        },
-        {
-          id: 'audit',
-          label: 'Jejak Audit',
-          shortLabel: 'Jejak Audit',
-          icon: History,
-          badge: (data.audit_logs || []).length,
-          badgeTone: 'neutral',
-        },
-      ];
-    }
-
-    const dirutBase: Array<{
-      id: OpsTab;
-      label: string;
-      shortLabel: string;
-      icon: React.ComponentType<{ className?: string }>;
-      badge?: number;
-      badgeTone?: 'amber' | 'rose' | 'neutral';
-    }> = [
-      {
-        id: 'approval',
-        label: isAdminApp
-          ? 'Approval & Input Proyek'
-          : isAdminKantor
-            ? 'Rekap Pipeline & Status Proyek'
-            : 'Persetujuan Final Proyek Dirut',
-        shortLabel: isAdminApp ? 'Proyek & ACC' : isAdminKantor ? 'Pipeline Proyek' : 'Approval Dirut',
-        icon: CheckCircle2,
-        badge:
-          isAdminApp || isAdminKantor
-            ? proyekSummary.waitingDirkeuCount + proyekSummary.waitingDirutCount
-            : proyekSummary.waitingDirutCount,
-        badgeTone:
-          (isAdminApp || isAdminKantor
-            ? proyekSummary.waitingDirkeuCount + proyekSummary.waitingDirutCount
-            : proyekSummary.waitingDirutCount) > 0
-            ? 'amber'
-            : 'neutral',
-      },
-      ...(isAdminKantor
-        ? [
-            {
-              id: 'rekening' as OpsTab,
-              label: 'Rekap Saldo 3 Rekening Kas',
-              shortLabel: 'Arus Kas',
-              icon: Wallet,
-              badge: data.rekening.length,
-              badgeTone: 'neutral' as const,
-            },
-            {
-              id: 'pengajuan_teknis' as OpsTab,
-              label: 'Rekap Pengajuan Alat & Servis',
-              shortLabel: 'Pengajuan',
-              icon: PackagePlus,
-              badge: pendingPengajuanAlat.length + pendingPengeluaran.length,
-              badgeTone: (pendingPengajuanAlat.length + pendingPengeluaran.length > 0 ? 'amber' : 'neutral') as 'amber' | 'neutral',
-            },
-          ]
-        : []),
-      ...(isAdminApp
-        ? [
-            {
-              id: 'penugasan' as OpsTab,
-              label: 'Penugasan Harian Tim Lapangan',
-              shortLabel: 'Penugasan',
-              icon: Users,
-              badge: (data.pekerja_lapangan || []).length,
-              badgeTone: 'neutral' as const,
-            },
-          ]
-        : []),
-      {
-        id: 'armada',
-        label: 'Peringatan Armada H-7 & Crane',
-        shortLabel: 'Armada H-7',
-        icon: Truck,
-        badge: fleetAlerts.length,
-        badgeTone: fleetAlerts.length > 0 ? 'rose' : 'neutral',
-      },
-      {
-        id: 'laden',
-        label: 'Laporan Progres Laden',
-        shortLabel: 'Progres Laden',
-        icon: ClipboardList,
-        badge: (data.laporan_laden || []).length,
-        badgeTone: 'neutral',
-      },
-      {
-        id: 'manifest',
-        label: 'Manifest Keberangkatan',
-        shortLabel: 'Manifest',
-        icon: Truck,
-        badge: manifestCount,
-        badgeTone: 'neutral',
-      },
-      {
-        id: 'audit',
-        label: 'Jejak Audit',
-        shortLabel: 'Jejak Audit',
-        icon: History,
-        badge: (data.audit_logs || []).length,
-        badgeTone: 'neutral',
-      },
-      {
-        id: 'kinerja',
-        label: 'Kinerja Karyawan (Top 5)',
-        shortLabel: 'Kinerja Tim',
-        icon: Award,
-        badge: kinerjaStats.list.length,
-        badgeTone: 'neutral',
-      },
-    ];
-
-    return dirutBase;
-  }, [
-    isManagerTeknik,
-    isDirkeu,
-    isAdminApp,
-    isAdminKantor,
-    proyekSummary.waitingDirkeuCount,
-    proyekSummary.waitingDirutCount,
-    proyekSummary.revisiCount,
-    data.laporan_laden,
-    data.rekening.length,
-    data.audit_logs,
-    data.pekerja_lapangan,
-    fleetAlerts.length,
-    manifestCount,
-    pendingPengajuanAlat.length,
-    pendingPengeluaran.length,
-    sdmSummary.unpaidPayroll,
-    sdmSummary.unpaidMakan,
-    kinerjaStats.list.length,
-  ]);
 
   const roleQuickNavPills = useMemo<
     Array<{ id: ModuleId; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }>
@@ -1095,504 +809,16 @@ export const DirectorCompactDashboard: React.FC<DirectorCompactDashboardProps> =
         )}
       </section>
 
-      {/* BARIS 3: PANEL TINDAK LANJUT & MONITORING TERPADU DALAM TAB */}
-      <section
-        id="approval-dirut-section"
-        aria-label="Panel Tindak Lanjut dan Monitoring Terpadu"
-        className="dark-metallic-card p-4 sm:p-5 space-y-4 scroll-mt-6 no-print"
-      >
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm sm:text-base font-extrabold text-[#F8FAFC]">
-                {isManagerTeknik
-                  ? 'Tindak Lanjut Teknis & Penambahan Pekerjaan Terpadu'
-                  : isDirkeu
-                    ? 'Tindak Lanjut Keuangan, ACC & Arus Kas Terpadu'
-                    : isAdminKantor
-                      ? 'Rekapitulasi & Verifikasi Operasional Semua Divisi'
-                      : 'Tindak Lanjut & Monitoring Operasional Terpadu'}
-              </h2>
-              <p className="text-[11px] text-[#94A3B8]">
-                {isManagerTeknik
-                  ? 'Kelola penambahan pekerjaan teknis, material PLN, progres lapangan, armada CAD, dan pengajuan teknis.'
-                  : isDirkeu
-                    ? 'Validasi proyek Tahap 2A, pantau 3 rekening kas, ACC pembelian alat/servis, gaji/BBM, serta peringatan servis H-7.'
-                    : isAdminKantor
-                      ? 'Pantau rekap pekerjaan, pengeluaran, pengajuan divisi, gudang, tim & absensi, serta armada sebelum ekspor laporan PDF/Excel.'
-                      : 'Pilih tab di bawah untuk meninjau persetujuan, armada, laporan lapangan, audit & kinerja tanpa scroll panjang.'}
-              </p>
-            </div>
-          </div>
-
-          {/* Baris Tab dengan Tombol Putih 3D Neumorphism untuk Tab Aktif */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-            {opsTabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeOpsTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveOpsTab(tab.id)}
-                  className={`min-h-[38px] px-3.5 py-2 text-xs font-extrabold flex items-center gap-2 shrink-0 whitespace-nowrap cursor-pointer ${
-                    isActive ? 'btn-silver-neu-3d' : 'btn-neu'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{tab.shortLabel}</span>
-                  {typeof tab.badge === 'number' && (
-                    <span
-                      className={`inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-mono-num font-extrabold ${
-                        tab.badgeTone === 'rose'
-                          ? 'bg-[#EF4444] text-white'
-                          : tab.badgeTone === 'amber'
-                            ? 'bg-[#F59E0B] text-[#090A0F]'
-                            : isActive
-                              ? 'bg-[#090A0F]/15 text-[#090A0F]'
-                              : 'bg-slate-700/80 text-[#E2E8F0]'
-                      }`}
-                    >
-                      {tab.badge}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
+      {/* Feed Real-Time Dokumen Scan Surat Jalan (PDF -> Admin Kantor & Manager Teknik) */}
+      {(isManagerTeknik || isAdminKantor || isAdminApp) && (
+        <div className="no-print">
+          <SuratJalanPdfFeedCard
+            notifications={data.notifikasi || []}
+            proyekList={data.proyek || []}
+            onOpenProyek={() => onNavigate('proyek')}
+          />
         </div>
-
-        {/* Isi Tab Aktif */}
-        <div className="pt-1">
-          {activeOpsTab === 'approval' &&
-            (token && onRefresh && onNotify ? (
-              <ProjectApprovalWorkflowPanel
-                data={data}
-                user={user}
-                token={token}
-                onRefresh={onRefresh}
-                onNotify={onNotify}
-                compact
-                defaultOpenForm={isManagerTeknik}
-                onOpenProyek={() => onNavigate('proyek')}
-              />
-            ) : (
-              <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#94A3B8]">
-                Tidak ada antrean proyek menunggu persetujuan saat ini.
-              </div>
-            ))}
-
-          {activeOpsTab === 'penugasan' &&
-            isAdminApp &&
-            token &&
-            onRefresh &&
-            onNotify && (
-              <PenugasanHarianPanel
-                token={token}
-                user={user}
-                data={data}
-                onRefresh={onRefresh}
-                onNotify={onNotify}
-                compact
-              />
-            )}
-
-          {activeOpsTab === 'rekening' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-[#94A3B8]">
-                  Saldo real-time {data.rekening.length} rekening kas perusahaan (100% sinkron Supabase).
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('arus_kas')}
-                  className="btn-silver-neu-3d min-h-[34px] px-3 py-1.5 text-xs font-extrabold cursor-pointer"
-                >
-                  Buka Arus Kas 5 Rekening
-                </button>
-              </div>
-              {data.rekening.length === 0 ? (
-                <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#94A3B8]">
-                  Belum ada rekening kas aktif di database.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {data.rekening.map((rek) => (
-                    <div
-                      key={rek.id}
-                      className="dark-metallic-card p-4 flex flex-col justify-between gap-2.5"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-sm font-extrabold text-[#F8FAFC]">{rek.nama_bank}</p>
-                          <p className="text-[11px] font-mono-num text-[#94A3B8]">
-                            {rek.nomor_rekening}
-                          </p>
-                        </div>
-                        <Building2 className="w-4 h-4 text-[#CBD5E1] shrink-0" />
-                      </div>
-                      <p className="text-2xl sm:text-3xl font-bold dark-metallic-number tracking-tight font-mono-num">
-                        {formatRupiah(rek.saldo_berjalan)}
-                      </p>
-                      <p className="text-[11px] text-[#94A3B8]">
-                        Saldo Awal: {formatRupiah(rek.saldo_awal)}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeOpsTab === 'pengajuan_teknis' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-[#94A3B8]">
-                  {pendingPengajuanAlat.length} pengajuan alat/servis armada ·{' '}
-                  {pendingPengeluaran.length} pengajuan pengeluaran menunggu ACC.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('gudang_pengajuan')}
-                  className="btn-silver-neu-3d min-h-[34px] px-3 py-1.5 text-xs font-extrabold cursor-pointer"
-                >
-                  Buka Tab Pengajuan
-                </button>
-              </div>
-              {pendingPengajuanAlat.length === 0 && pendingPengeluaran.length === 0 ? (
-                <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#94A3B8]">
-                  Seluruh pengajuan alat, servis armada, dan pengeluaran telah diproses.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {pendingPengajuanAlat.slice(0, 6).map((item) => (
-                    <div
-                      key={item.id}
-                      className="neu-inset rounded-2xl p-3.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-[#F8FAFC] truncate">
-                          {item.nama_alat}
-                        </p>
-                        <p className="text-[11px] text-[#94A3B8]">
-                          {item.kode_pengajuan} · {item.diajukan_oleh} · {item.status}
-                        </p>
-                      </div>
-                      <span className="dark-metallic-number text-sm font-bold shrink-0">
-                        {formatRupiah(Number(item.total_estimasi) || 0)}
-                      </span>
-                    </div>
-                  ))}
-                  {pendingPengeluaran.slice(0, 4).map((exp) => (
-                    <div
-                      key={exp.id}
-                      className="neu-inset rounded-2xl p-3.5 flex items-center justify-between gap-3"
-                    >
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-[#F8FAFC] truncate">
-                          {exp.uraian}
-                        </p>
-                        <p className="text-[11px] text-[#94A3B8]">
-                          {exp.kategori} · {exp.created_by_name}
-                        </p>
-                      </div>
-                      <span className="dark-metallic-number text-sm font-bold shrink-0">
-                        {formatRupiah(Number(exp.nominal) || 0)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeOpsTab === 'sdm' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-[#94A3B8]">
-                  Ringkasan Gaji, Uang Makan &amp; BBM periode {NAMA_BULAN[bulan - 1]} {tahun}.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('payroll')}
-                  className="btn-silver-neu-3d min-h-[34px] px-3 py-1.5 text-xs font-extrabold cursor-pointer"
-                >
-                  Buka Gaji, Makan &amp; BBM
-                </button>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="dark-metallic-card p-4 space-y-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">
-                    Total Uang Makan &amp; BBM
-                  </p>
-                  <p className="text-2xl sm:text-3xl font-bold dark-metallic-number tracking-tight">
-                    {formatRupiah(sdmSummary.totalMakan)}
-                  </p>
-                  <p className="text-[11px] text-[#94A3B8]">
-                    {sdmSummary.makanCount} klaim · {sdmSummary.unpaidMakan} belum bayar
-                  </p>
-                </div>
-                <div className="dark-metallic-card p-4 space-y-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">
-                    Total Beban Gaji Bulanan
-                  </p>
-                  <p className="text-2xl sm:text-3xl font-bold dark-metallic-number tracking-tight">
-                    {formatRupiah(sdmSummary.totalPayroll)}
-                  </p>
-                  <p className="text-[11px] text-[#94A3B8]">
-                    {sdmSummary.payrollCount} slip gaji · {sdmSummary.unpaidPayroll} menunggu
-                  </p>
-                </div>
-                <div className="dark-metallic-card p-4 space-y-1">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#94A3B8]">
-                    Total SDM &amp; Lapangan
-                  </p>
-                  <p className="text-2xl sm:text-3xl font-bold dark-metallic-number tracking-tight">
-                    {formatRupiah(sdmSummary.totalSdm)}
-                  </p>
-                  <p className="text-[11px] text-[#94A3B8]">
-                    Sinkron otomatis ke Tab Pengeluaran
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {activeOpsTab === 'armada' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-[#94A3B8]">
-                  {fleetAlerts.length > 0
-                    ? `${fleetAlerts.length} unit armada memerlukan perhatian H-7 / servis crane.`
-                    : 'Seluruh 12 unit armada dalam status aman dan normal.'}{' '}
-                  · Biaya servis {NAMA_BULAN[bulan - 1]}:{' '}
-                  <span className="dark-metallic-number font-bold">
-                    {formatRupiah(servisBulanIni.totalBiaya)}
-                  </span>
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('driver_armada')}
-                  className="btn-silver-neu-3d min-h-[34px] px-3 py-1.5 text-xs font-extrabold cursor-pointer"
-                >
-                  Buka Armada &amp; Perawatan
-                </button>
-              </div>
-              {fleetAlerts.length === 0 ? (
-                <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#94A3B8]">
-                  Tidak ada peringatan H-7 ganti oli/ban maupun masalah hidrolik crane saat ini.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {fleetAlerts.map((h) => (
-                    <div
-                      key={h.unit.id}
-                      className="neu-inset rounded-2xl p-3.5 border border-[#EF4444]/35 space-y-1"
-                    >
-                      <p className="text-xs font-extrabold text-[#F8FAFC]">
-                        {h.unit.kode_unit} · {h.unit.plat_nomor}
-                      </p>
-                      <p className="text-[11px] text-[#94A3B8] truncate">{h.unit.nama_unit}</p>
-                      <p className="text-[11px] font-bold text-[#F87171]">
-                        {h.urgentReasons.join(' · ')}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeOpsTab === 'laden' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold text-[#94A3B8]">
-                  {recentLaden.length > 0
-                    ? `Menampilkan ${recentLaden.length} laporan progres lapangan terbaru.`
-                    : 'Belum ada laporan progres lapangan di database Supabase.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('proyek')}
-                  className="btn-silver-neu-3d min-h-[34px] px-3 py-1.5 text-xs font-extrabold cursor-pointer"
-                >
-                  Buka Penambahan Pekerjaan
-                </button>
-              </div>
-              {recentLaden.length === 0 ? (
-                <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#94A3B8]">
-                  Belum ada laporan progres fisik lapangan yang masuk.
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {recentLaden.map((rep) => (
-                    <div key={rep.id} className="neu-inset rounded-2xl p-3.5 space-y-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-extrabold text-[#F8FAFC] truncate">
-                          {rep.nama_sub}
-                        </span>
-                        <span className="dark-metallic-number text-xs shrink-0">
-                          {rep.progres_persen}%
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-[#94A3B8] truncate">{rep.catatan}</p>
-                      <p className="text-[10px] text-slate-400">
-                        {rep.pelapor_nama} · {formatTanggal(rep.tanggal)} {rep.waktu}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeOpsTab === 'manifest' &&
-            (token && onRefresh ? (
-              <ManifestTimPanel
-                data={data}
-                user={user}
-                token={token}
-                canCreate={isAdminApp || isManagerTeknik}
-                canUpdateStatus={isAdminApp || isManagerTeknik}
-                compact
-                title="Manifest Keberangkatan Hari Ini"
-                subtitle="Pantauan real-time pergerakan tim Driver, Mandor & Laden di lapangan."
-                onRefresh={onRefresh}
-                onToast={(type, text) => onNotify?.(text, type === 'error' ? 'error' : 'success')}
-              />
-            ) : (
-              <div className="neu-inset rounded-2xl p-6 text-center text-xs text-[#94A3B8]">
-                Belum ada manifest keberangkatan hari ini.
-              </div>
-            ))}
-
-          {activeOpsTab === 'audit' && (
-            <div className="max-h-72 overflow-auto rounded-2xl neu-inset px-3">
-              {auditLogs.length === 0 ? (
-                <p className="py-8 text-center text-xs text-[#94A3B8]">
-                  Belum ada catatan jejak audit aktivitas.
-                </p>
-              ) : (
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
-                      <th className="py-3 pr-3">Waktu</th>
-                      <th className="py-3 px-3">Pengguna</th>
-                      <th className="py-3 px-3">Aksi</th>
-                      <th className="py-3 pl-3">Ringkasan</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-400/15 text-xs">
-                    {auditLogs.map((log) => (
-                      <tr key={log.id} className="hover:bg-white/[0.04]">
-                        <td className="py-2.5 pr-3 font-mono-num text-[11px] text-[#94A3B8] whitespace-nowrap">
-                          {formatWaktu(log.waktu)}
-                        </td>
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <span className="font-bold text-[#F8FAFC]">{log.user_name}</span>
-                          <span className="block text-[10px] text-[#94A3B8]">
-                            {ROLE_LABELS[log.user_role] || log.user_role}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 font-bold text-[#CBD5E1] whitespace-nowrap">
-                          {log.aksi}
-                        </td>
-                        <td className="py-2.5 pl-3 text-[#94A3B8]">
-                          <span className="font-semibold text-[#F8FAFC]">{log.modul}:</span>{' '}
-                          {log.ringkasan}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          )}
-
-          {activeOpsTab === 'kinerja' && (
-            <div className="space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-[#94A3B8]">
-                  Rata-rata Tim:{' '}
-                  <span className="dark-metallic-number text-sm">
-                    {kinerjaStats.avgSkor.toFixed(1)}%
-                  </span>{' '}
-                  · Hadir Tepat Waktu:{' '}
-                  <span className="font-extrabold text-[#22C55E] font-mono-num">
-                    {kinerjaStats.tepatWaktuHariIni}/{kinerjaStats.list.length}
-                  </span>
-                </span>
-                {kinerjaStats.list.length > 5 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllKinerja((p) => !p)}
-                    className="btn-neu min-h-[32px] px-3 py-1 text-[11px] font-bold cursor-pointer"
-                  >
-                    {showAllKinerja ? 'Tampilkan 5 Besar' : `Lihat Semua (${kinerjaStats.list.length})`}
-                  </button>
-                )}
-              </div>
-
-              <div className="overflow-x-auto rounded-2xl neu-inset px-3">
-                {displayedKinerja.length === 0 ? (
-                  <p className="py-8 text-center text-xs text-[#94A3B8]">
-                    Belum ada data kinerja karyawan di database Supabase.
-                  </p>
-                ) : (
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="border-b border-slate-400/20 text-[11px] font-bold text-[#94A3B8]">
-                        <th className="py-3 pr-3">Peringkat &amp; Nama</th>
-                        <th className="py-3 px-3 text-right">Disiplin</th>
-                        <th className="py-3 px-3 text-right">Produktivitas</th>
-                        <th className="py-3 px-3 text-right">Total</th>
-                        <th className="py-3 pl-3 text-right">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-400/15 text-xs">
-                      {displayedKinerja.map((item, idx) => (
-                        <tr key={item.karyawan.id} className="hover:bg-white/[0.04]">
-                          <td className="py-2.5 pr-3 whitespace-nowrap">
-                            <span className="font-mono-num font-extrabold text-[#94A3B8] mr-2">
-                              #{idx + 1}
-                            </span>
-                            <span className="font-bold text-[#F8FAFC]">{item.karyawan.nama}</span>
-                            <span className="block text-[10px] text-[#94A3B8] pl-6">
-                              {item.karyawan.jabatan}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-3 text-right dark-metallic-number text-xs whitespace-nowrap">
-                            {item.kedisiplinan.toFixed(1)}%
-                          </td>
-                          <td className="py-2.5 px-3 text-right dark-metallic-number text-xs whitespace-nowrap">
-                            {item.produktivitas.toFixed(1)}%
-                          </td>
-                          <td className="py-2.5 px-3 text-right dark-metallic-number text-xs whitespace-nowrap">
-                            {item.total_skor.toFixed(1)}%
-                          </td>
-                          <td className="py-2.5 pl-3 text-right whitespace-nowrap">
-                            <span
-                              className={`inline-block px-2 py-0.5 rounded-md text-[10px] font-extrabold border ${
-                                item.badge_variant === 'green'
-                                  ? 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/35'
-                                  : item.badge_variant === 'yellow'
-                                    ? 'bg-[#F59E0B]/15 text-[#F59E0B] border-[#F59E0B]/35'
-                                    : 'bg-[#EF4444]/15 text-[#EF4444] border-[#EF4444]/35'
-                              }`}
-                            >
-                              {item.kategori}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
+      )}
 
       {/* Feed Real-Time Laporan Persiapan Keberangkatan (Laden -> Staf Teknik, Manager Teknik, Admin Kantor, Admin Aplikasi) */}
       <div className="no-print">

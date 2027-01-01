@@ -33,6 +33,7 @@ import { CompletedJobsLogSection } from './CompletedJobsLogSection';
 import { ExcelImportModalButton } from './ExcelImportModalButton';
 import { FeatureHeader } from './FeatureHeader';
 import { PersiapanKeberangkatanFeedCard } from './PersiapanKeberangkatanFeedCard';
+import { SuratJalanPdfFeedCard } from './SuratJalanPdfFeedCard';
 
 interface AdminKantorDashboardProps {
   data: AppDataset;
@@ -1145,6 +1146,15 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
           </BentoCard>
         </div>
       )}
+
+      {/* Feed Real-Time Dokumen Scan Surat Jalan (PDF -> Admin Kantor) */}
+      <BentoCard>
+        <SuratJalanPdfFeedCard
+          notifications={data.notifikasi || []}
+          proyekList={data.proyek || []}
+          onOpenProyek={() => onNavigate('proyek')}
+        />
+      </BentoCard>
 
       {/* Feed Real-Time Laporan Persiapan Keberangkatan dari Akun Laden */}
       <BentoCard>

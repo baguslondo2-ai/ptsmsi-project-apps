@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Bell, BellRing, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertTriangle, Bell, BellRing, CheckCircle2, Download, Info, X } from 'lucide-react';
 import type { NotifikasiSistem, UserRole } from '../types';
 import { formatWaktu } from '../utils/format';
 import {
@@ -224,6 +224,20 @@ export const NotificationCenter: React.FC<NotificationCenterProps> = ({
                             <p className="text-[11px] text-[#94A3B8] leading-relaxed">
                               {n.pesan}
                             </p>
+                            {n.file_url && (
+                              <div className="pt-1">
+                                <a
+                                  href={n.file_url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  download={n.file_nama || 'Surat_Jalan_Scan.pdf'}
+                                  className="btn-silver-neu-3d min-h-[32px] px-3 py-1 !rounded-lg text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                  <Download className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{n.file_nama || 'Unduh PDF Surat Jalan'}</span>
+                                </a>
+                              </div>
+                            )}
                             <p className="text-[10px] text-slate-500 font-mono-num">
                               {n.created_at ? formatWaktu(n.created_at) : ''}
                             </p>
