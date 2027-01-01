@@ -24,7 +24,7 @@ import { DriverArmadaGate } from './components/DriverArmadaGate';
 import { LoginPage } from './components/LoginPage';
 import {
   PostLoginTransition,
-  SPLIT_MIN_PREP_MS,
+  SPLIT_PRIORITY_TIMEOUT_MS,
   type SplitTransitionPhase,
 } from './components/PostLoginTransition';
 import { NotificationProvider } from './context/NotificationContext';
@@ -188,6 +188,18 @@ const DynamicWidgetsSlot: React.FC<{
 
 const BUILT_IN_MODULE_IDS = new Set<string>(NAV_ITEMS.map((n) => n.id));
 
+const DashboardMountObserver: React.FC<{
+  active: boolean;
+  onMounted: () => void;
+}> = ({ active, onMounted }) => {
+  useEffect(() => {
+    if (active) {
+      onMounted();
+    }
+  }, [active, onMounted]);
+  return null;
+};
+
 function normalizeRolePermissions(
   raw?: Record<UserRole, ModuleId[]>
 ): Record<UserRole, ModuleId[]> {
@@ -253,6 +265,8 @@ export default function App() {
   const [splashFadingOut, setSplashFadingOut] = useState(false);
   const [splitPhase, setSplitPhase] = useState<SplitTransitionPhase>('idle');
   const [isDataReady, setIsDataReady] = useState(false);
+  const [isDashboardMounted, setIsDashboardMounted] = useState(false);
+  const [isInitialSyncDone, setIsInitialSyncDone] = useState(false);
   const prepStartedAtRef = useRef<number>(0);
   const isMountedRef = useRef(true);
   const inFlightFetchRef = useRef<{ token: string; promise: Promise<void> } | null>(null);
@@ -431,6 +445,11 @@ export default function App() {
             }
           } catch (priorityErr) {
             console.warn('[PT SMSI] Sync prioritas tab aktif gagal, lanjut background sync:', priorityErr);
+          } finally {
+            if (isMountedRef.current && tokenRef.current === authToken) {
+              setIsInitialSyncDone(true);
+              setIsDataReady(true);
+            }
           }
         }
 
@@ -452,6 +471,7 @@ export default function App() {
         }
         if (isMountedRef.current) {
           setLoadingData(false);
+          setIsInitialSyncDone(true);
           setIsDataReady(true);
         }
         window.dispatchEvent(new CustomEvent('ptsmsi-sync-state', { detail: { loading: false } }));
@@ -510,7 +530,9 @@ export default function App() {
       setDataError(null);
       setData((prev) => prev || createEmptyAppDataset(effectivePermissions));
       setIsDesktopViewport(typeof window !== 'undefined' ? window.innerWidth >= 768 : true);
-      setIsDataReady(true);
+      setIsDashboardMounted(false);
+      setIsInitialSyncDone(false);
+      setIsDataReady(false);
       prepStartedAtRef.current = performance.now();
       setSplitPhase('preparing');
     },
@@ -544,34 +566,45 @@ export default function App() {
     []
   );
 
+  const handleDashboardMounted = useCallback(() => {
+    setIsDashboardMounted(true);
+  }, []);
+
   const handleSplitComplete = useCallback(() => {
     setSplitPhase('idle');
   }, []);
 
-  // Tahan posisi tertutup minimal 300ms dan hingga data siap (isDataReady === true),
-  // lalu tunggu 2 frame requestAnimationFrame agar seluruh kartu/grafik Dashboard Utama ter-paint utuh sebelum terbelah.
+  // Batas tunggu maksimal 1.5 detik untuk pengambilan data prioritas agar transisi tidak pernah macet
   useEffect(() => {
-    if (splitPhase !== 'preparing' || !isDataReady) return;
+    if (splitPhase !== 'preparing' || isInitialSyncDone) return;
 
-    const elapsed = performance.now() - prepStartedAtRef.current;
-    const remainingMs = Math.max(0, SPLIT_MIN_PREP_MS - elapsed);
+    const maxWaitTimer = window.setTimeout(() => {
+      setIsInitialSyncDone(true);
+      setIsDataReady(true);
+    }, SPLIT_PRIORITY_TIMEOUT_MS);
+
+    return () => window.clearTimeout(maxWaitTimer);
+  }, [splitPhase, isInitialSyncDone]);
+
+  // Tahan belahan sampai Dashboard Utama selesai ter-render di DOM (isDashboardMounted)
+  // DAN pengambilan data prioritas selesai / timeout 1.5s tercapai (isInitialSyncDone),
+  // lalu tunggu 2 frame requestAnimationFrame agar kartu/angka/grafik ter-paint utuh sebelum terbelah 1.4s.
+  useEffect(() => {
+    if (splitPhase !== 'preparing' || !isDashboardMounted || !isInitialSyncDone) return;
 
     let raf1 = 0;
     let raf2 = 0;
-    const timer = window.setTimeout(() => {
-      raf1 = window.requestAnimationFrame(() => {
-        raf2 = window.requestAnimationFrame(() => {
-          setSplitPhase('splitting');
-        });
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setSplitPhase('splitting');
       });
-    }, remainingMs);
+    });
 
     return () => {
-      window.clearTimeout(timer);
       window.cancelAnimationFrame(raf1);
       window.cancelAnimationFrame(raf2);
     };
-  }, [splitPhase, isDataReady]);
+  }, [splitPhase, isDashboardMounted, isInitialSyncDone]);
 
   const activeUserId = user?.id || null;
   useEffect(() => {
@@ -674,6 +707,8 @@ export default function App() {
     tokenRef.current = null;
     clearActiveMemoryUser();
     setSplitPhase('idle');
+    setIsDashboardMounted(false);
+    setIsInitialSyncDone(false);
     setIsDataReady(false);
     setToken(null);
     setUser(null);
@@ -765,6 +800,15 @@ export default function App() {
                 {toast.msg}
               </div>
             )}
+            <PostLoginTransition
+              phase={splitPhase}
+              isDesktop={isDesktopViewport}
+              onComplete={handleSplitComplete}
+            />
+            <DashboardMountObserver
+              active={splitPhase === 'preparing'}
+              onMounted={handleDashboardMounted}
+            />
             <DriverArmadaGate
               token={token}
               user={user}
@@ -807,6 +851,10 @@ export default function App() {
         style={dashboardScaleStyle}
         className="relative z-10 min-h-screen bg-architectural-canvas text-[#F8FAFC] flex flex-col"
       >
+        <DashboardMountObserver
+          active={splitPhase === 'preparing'}
+          onMounted={handleDashboardMounted}
+        />
         {/* Floating Vertical Pill Navbar (Desktop md+) & Floating Bottom Tab Bar (Mobile) */}
         <DynamicNavbarBridge
           user={user}

@@ -1,10 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import { useReducedMotion } from 'framer-motion';
+import { Loader2 } from 'lucide-react';
 import { LoginPage } from './LoginPage';
 
 export type SplitTransitionPhase = 'idle' | 'preparing' | 'splitting';
 
 export const SPLIT_MIN_PREP_MS = 120;
+export const SPLIT_PRIORITY_TIMEOUT_MS = 1500;
 export const SPLIT_ANIMATION_DURATION_MS = 1400;
 export const SPLIT_FALLBACK_UNMOUNT_MS = 1600;
 export const DASHBOARD_ZOOM_OUT_DURATION_MS = 1400;
@@ -14,6 +16,7 @@ interface PostLoginTransitionProps {
   phase: SplitTransitionPhase;
   isDesktop: boolean;
   onComplete: () => void;
+  statusText?: string;
 }
 
 /**
@@ -30,6 +33,7 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
   phase,
   isDesktop,
   onComplete,
+  statusText = 'Menyiapkan Ruang Kerja & Sinkronisasi Data...',
 }) => {
   const prefersReducedMotion = useReducedMotion();
   const completedRef = useRef(false);
@@ -231,6 +235,22 @@ export const PostLoginTransition: React.FC<PostLoginTransitionProps> = ({
             )}
           </div>
         </>
+      )}
+
+      {/* Indikator status singkat di tengah sambungan layar login selama DOM dashboard & sync prioritas diproses */}
+      {!isSplitting && (
+        <div className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center px-4">
+          <div
+            className="inline-flex items-center gap-2.5 rounded-2xl border border-slate-300/30 bg-[#0B0D12]/95 px-4 py-2.5 text-xs font-bold tracking-wide text-[#F8FAFC] shadow-[0_18px_40px_-10px_rgba(0,0,0,0.9)]"
+            style={{
+              backdropFilter: 'none',
+              WebkitBackdropFilter: 'none',
+            }}
+          >
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-200 shrink-0" />
+            <span className="truncate max-w-[260px] sm:max-w-xs">{statusText}</span>
+          </div>
+        </div>
       )}
     </div>
   );
