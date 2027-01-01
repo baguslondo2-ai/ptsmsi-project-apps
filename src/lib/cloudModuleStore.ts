@@ -2,6 +2,7 @@ import { supabase, isSupabaseConfigured } from './supabase';
 
 export type CloudDocKey =
   | 'proyek'
+  | 'completed_jobs_archive'
   | 'pengajuan_alat'
   | 'inventaris_fasilitas'
   | 'rotasi_mandor'

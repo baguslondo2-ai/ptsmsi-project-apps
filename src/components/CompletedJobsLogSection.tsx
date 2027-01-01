@@ -45,14 +45,14 @@ export const CompletedJobsLogSection: React.FC<CompletedJobsLogSectionProps> = (
           <div className="flex flex-wrap items-center gap-2">
             <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
             <h3 className="text-sm sm:text-base font-extrabold text-[#F8FAFC]">
-              Log Pekerjaan Selesai (Terkonfirmasi Manager Teknik)
+              Log Pekerjaan Selesai (100% Otomatis &amp; Terkonfirmasi)
             </h3>
             <span className="dark-metallic-number text-sm font-extrabold font-mono-num">
               {rows.length}
             </span>
           </div>
           <p className="text-[11px] text-[#94A3B8]">
-            Arsip otomatis seluruh pekerjaan 100% yang telah dikonfirmasi Manager Teknik, lengkap dengan nama mandor &amp; material PLN — siap cetak Word, PDF, dan Excel.
+            Arsip otomatis seluruh pekerjaan 100% dari laporan Mandor maupun konfirmasi Manager Teknik, lengkap dengan nama mandor &amp; material PLN — tetap tersimpan rapi &amp; siap cetak Word, PDF, dan Excel.
           </p>
         </div>
 
@@ -87,10 +87,10 @@ export const CompletedJobsLogSection: React.FC<CompletedJobsLogSectionProps> = (
       {rows.length === 0 ? (
         <div className="relative z-10 neu-inset p-6 text-center space-y-1.5">
           <p className="text-xs font-bold text-[#F8FAFC]">
-            Belum ada pekerjaan berstatus Selesai yang dikonfirmasi Manager Teknik.
+            Belum ada pekerjaan berstatus Selesai 100%.
           </p>
           <p className="text-[11px] text-[#94A3B8]">
-            Pekerjaan akan muncul otomatis di tabel ini begitu Manager Teknik menekan tombol Konfirmasi Pekerjaan Selesai.
+            Pekerjaan akan muncul otomatis di tabel ini begitu progres mencapai 100% dari Mandor atau dikonfirmasi selesai oleh Manager Teknik.
           </p>
         </div>
       ) : (

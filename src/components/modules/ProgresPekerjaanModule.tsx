@@ -14,6 +14,7 @@ import {
   MessageSquare,
   PackageCheck,
   Send,
+  Trash2,
   TrendingUp,
   UserCheck,
   X,
@@ -216,9 +217,14 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
       effectiveRole === 'mandor');
 
   const isManagerTeknik = user.role === 'manager_teknik' || isFullAccessRole(user.role);
+  const canDeleteCompleted =
+    isFullAccessRole(user.role) ||
+    user.role === 'manager_teknik' ||
+    user.role === 'staf_teknik';
   const showCompletedLogTable =
     user.role === 'admin_kantor' ||
     user.role === 'manager_teknik' ||
+    user.role === 'staf_teknik' ||
     isFullAccessRole(user.role);
 
   const activeJobs = useMemo(
@@ -269,6 +275,8 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
   const [draftPhotoName, setDraftPhotoName] = useState<Record<string, string>>({});
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [deletingConfirmId, setDeletingConfirmId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [uploadingId, setUploadingId] = useState<string | null>(null);
   const fileInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -360,7 +368,9 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
       setExpandedId(job.id);
       await onRefresh();
       onNotify(
-        `Laporan progres ${pct}% untuk "${job.nama_pelanggan || job.nama_proyek}" terkirim real-time ke Staf Teknik & Manager Teknik.`
+        pct >= 100
+          ? `Pekerjaan "${job.nama_pelanggan || job.nama_proyek}" mencapai 100% (Selesai Otomatis)! Laporan terkirim ke Manager Teknik & Staf Teknik dan masuk ke Log Admin Kantor.`
+          : `Laporan progres ${pct}% untuk "${job.nama_pelanggan || job.nama_proyek}" terkirim real-time ke Staf Teknik & Manager Teknik.`
       );
     } catch (err) {
       onNotify((err as Error).message, 'error');
@@ -409,7 +419,9 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
       if (inputEl) inputEl.value = '';
       await onRefresh();
       onNotify(
-        `Laporan progres ${pct}% untuk "${job.nama_pelanggan || job.nama_proyek}" terkirim real-time.`
+        pct >= 100
+          ? `Pekerjaan "${job.nama_pelanggan || job.nama_proyek}" mencapai 100% (Selesai Otomatis) & masuk Log Admin Kantor.`
+          : `Laporan progres ${pct}% untuk "${job.nama_pelanggan || job.nama_proyek}" terkirim real-time.`
       );
     } catch (err) {
       onNotify((err as Error).message, 'error');
@@ -440,6 +452,25 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
       onNotify((err as Error).message, 'error');
     } finally {
       setConfirmingId(null);
+    }
+  };
+
+  const handleDeleteCompletedJob = async (job: Proyek) => {
+    setDeletingId(job.id);
+    try {
+      await apiFetch(`/api/proyek/${job.id}`, {
+        method: 'DELETE',
+        token,
+      });
+      setDeletingConfirmId(null);
+      await onRefresh();
+      onNotify(
+        `Pekerjaan "${job.nama_pelanggan || job.nama_proyek}" dihapus dari daftar aktif. Arsip Log Pekerjaan Selesai di Admin Kantor tetap aman.`
+      );
+    } catch (err) {
+      onNotify((err as Error).message, 'error');
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -624,6 +655,11 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                       );
                     })}
                   </div>
+                  {clampPct(panelPct) >= 100 && (
+                    <p className="text-[11px] font-bold text-emerald-300">
+                      Progres 100% akan otomatis menandai pekerjaan Selesai, mengirim laporan ke Manager Teknik &amp; Staf Teknik, dan masuk Log Admin Kantor.
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -905,27 +941,66 @@ export const ProgresPekerjaanModule: React.FC<ProgresPekerjaanModuleProps> = ({
                     </div>
                   )}
 
-                  {/* Konfirmasi Pekerjaan Selesai (Khusus Manager Teknik pada pekerjaan aktif) */}
-                  {isManagerTeknik && !isDone && (
+                  {/* Konfirmasi Pekerjaan Selesai (Manager Teknik) & Tombol Hapus Pekerjaan 100% (Manager Teknik & Staf Teknik) */}
+                  {((isManagerTeknik && !isDone) || (canDeleteCompleted && (pct >= 100 || isDone))) && (
                     <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs font-bold text-emerald-300">
-                        {pct >= 100
-                          ? 'Progres telah mencapai 100%. Klik untuk konfirmasi pekerjaan selesai & masuk ke Log Admin Kantor.'
+                        {isDone || pct >= 100
+                          ? 'Progres telah mencapai 100% (Selesai & Tercatat di Log Admin Kantor). Anda dapat menghapus kartu ini agar daftar aktif tetap rapi.'
                           : 'Jika pekerjaan lapangan sudah tuntas 100%, Manager Teknik dapat mengonfirmasi selesai.'}
                       </p>
-                      <button
-                        type="button"
-                        disabled={confirmingId === job.id}
-                        onClick={() => void handleConfirmComplete(job)}
-                        className="btn-silver-neu-3d min-h-[42px] px-5 py-2 !rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
-                      >
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>
-                          {confirmingId === job.id
-                            ? 'Mengonfirmasi...'
-                            : 'Konfirmasi Pekerjaan Selesai'}
-                        </span>
-                      </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {isManagerTeknik && !isDone && (
+                          <button
+                            type="button"
+                            disabled={confirmingId === job.id}
+                            onClick={() => void handleConfirmComplete(job)}
+                            className="btn-silver-neu-3d min-h-[42px] px-5 py-2 !rounded-xl text-xs sm:text-sm font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                          >
+                            <CheckCircle2 className="w-4 h-4 shrink-0" />
+                            <span>
+                              {confirmingId === job.id
+                                ? 'Mengonfirmasi...'
+                                : 'Konfirmasi Pekerjaan Selesai'}
+                            </span>
+                          </button>
+                        )}
+
+                        {canDeleteCompleted && (pct >= 100 || isDone) && (
+                          deletingConfirmId === job.id ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                disabled={deletingId === job.id}
+                                onClick={() => void handleDeleteCompletedJob(job)}
+                                className="btn-silver-neu-3d min-h-[40px] px-4 py-1.5 !rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 text-rose-700 cursor-pointer disabled:opacity-60"
+                              >
+                                <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>
+                                  {deletingId === job.id ? 'Menghapus...' : 'Ya, Hapus dari Aktif'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                disabled={deletingId === job.id}
+                                onClick={() => setDeletingConfirmId(null)}
+                                className="btn-neu min-h-[40px] px-3 py-1.5 !rounded-xl text-xs font-bold text-[#CBD5E1] cursor-pointer"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setDeletingConfirmId(job.id)}
+                              className="btn-neu min-h-[40px] px-4 py-2 !rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 text-rose-300 border border-rose-500/35 hover:border-rose-400/60 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                              <span>Hapus Pekerjaan</span>
+                            </button>
+                          )
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>

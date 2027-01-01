@@ -113,6 +113,13 @@ const DynamicNavbarBridge: React.FC<{
     for (const ov of sorted) {
       if (ov.hidden) continue;
       if (ov.id === 'system_builder' && props.user.role !== 'admin_aplikasi') continue;
+      if (
+        (props.user.role === 'mandor' || props.dailyRole === 'mandor') &&
+        ov.id !== 'progres_pekerjaan' &&
+        ov.id !== 'dashboard_karyawan'
+      ) {
+        continue;
+      }
       const base = baseById.get(ov.id);
       if (base) {
         result.push({
@@ -140,7 +147,7 @@ const DynamicNavbarBridge: React.FC<{
       }
     }
     return result.length > 0 ? result : props.baseAllowedNavItems;
-  }, [config.roleMenus, props.user.role, props.baseAllowedNavItems]);
+  }, [config.roleMenus, props.user.role, props.dailyRole, props.baseAllowedNavItems]);
 
   return (
     <AppNavbar
@@ -220,12 +227,16 @@ function normalizeRolePermissions(
         })
       )
     );
+    if (roleKey === 'mandor') {
+      result[roleKey] = ['progres_pekerjaan', 'dashboard_karyawan'];
+      continue;
+    }
     if (normalized.includes('proyek') && !normalized.includes('progres_pekerjaan')) {
       const idx = normalized.indexOf('proyek');
       normalized.splice(idx + 1, 0, 'progres_pekerjaan');
     }
     if (
-      ['admin_aplikasi', 'admin_kantor', 'direktur_utama', 'manager_teknik', 'staf_teknik', 'mandor', 'laden'].includes(roleKey) &&
+      ['admin_aplikasi', 'admin_kantor', 'direktur_utama', 'manager_teknik', 'staf_teknik', 'laden'].includes(roleKey) &&
       !normalized.includes('persiapan_keberangkatan')
     ) {
       const idx = normalized.indexOf('progres_pekerjaan');
@@ -343,16 +354,8 @@ export default function App() {
         ? [{ ...baseItem, label: 'Absensi, Makan & Gaji', shortLabel: 'Absen' }]
         : [];
       if (activeRole === 'mandor') {
-        const timItem = NAV_ITEMS.find((i) => i.id === 'rotasi_mandor');
-        const pryItem = NAV_ITEMS.find((i) => i.id === 'proyek');
         const progItem = NAV_ITEMS.find((i) => i.id === 'progres_pekerjaan');
-        const pkbItem = NAV_ITEMS.find((i) => i.id === 'persiapan_keberangkatan');
-        const payItem = NAV_ITEMS.find((i) => i.id === 'payroll');
-        if (timItem) items.push({ ...timItem, label: 'Tim & Absensi', shortLabel: 'Tim/Absen' });
-        if (pryItem) items.push({ ...pryItem, label: 'Penambahan Pekerjaan', shortLabel: 'Pekerjaan' });
         if (progItem) items.push({ ...progItem, label: 'Progres Pekerjaan', shortLabel: 'Progres' });
-        if (pkbItem) items.push({ ...pkbItem, label: 'Persiapan Keberangkatan', shortLabel: 'Berangkat' });
-        if (payItem) items.push({ ...payItem, label: 'Gaji, Makan & BBM', shortLabel: 'Makan/BBM' });
       } else if (activeRole === 'laden') {
         const pkbItem = NAV_ITEMS.find((i) => i.id === 'persiapan_keberangkatan');
         const pryItem = NAV_ITEMS.find((i) => i.id === 'proyek');
@@ -628,26 +631,62 @@ export default function App() {
     }
   }, [user, data]);
 
-  // Notifikasi Real-Time & Push OS ke Staf Teknik & Manager Teknik saat Driver memilih armada hari ini
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const notifSeededForUserRef = useRef<string | null>(null);
+
+  // Notifikasi Real-Time & Push OS ke Staf Teknik, Manager Teknik, Kepala/Staf Gudang, Mandor & Admin Kantor
   useEffect(() => {
     if (!user || !data) return;
-    if (user.role !== 'staf_teknik' && user.role !== 'manager_teknik') return;
-    const list = (data.notifikasi || []).filter(
-      (n) =>
-        n.tipe === 'ARMADA_DIPAKAI' &&
-        !n.is_read &&
-        Array.isArray(n.target_roles) &&
-        n.target_roles.includes(user.role)
-    );
-    for (const notif of list.slice(0, 5)) {
+    const allNotifs = data.notifikasi || [];
+    if (notifSeededForUserRef.current !== user.id) {
+      notifSeededForUserRef.current = user.id;
+      seenNotifIdsRef.current = new Set(allNotifs.map((n) => n.id));
+      // Tetap kirim Push OS untuk ARMADA_DIPAKAI terbaru bila ada
+      if (user.role === 'staf_teknik' || user.role === 'manager_teknik') {
+        const fleetUsed = allNotifs.filter(
+          (n) =>
+            n.tipe === 'ARMADA_DIPAKAI' &&
+            !n.is_read &&
+            Array.isArray(n.target_roles) &&
+            n.target_roles.includes(user.role)
+        );
+        for (const notif of fleetUsed.slice(0, 3)) {
+          void showOsNotification({
+            id: notif.id,
+            title: notif.judul || 'Armada Digunakan Driver',
+            body: notif.pesan,
+            tag: notif.id,
+          });
+        }
+      }
+      return;
+    }
+
+    const activeRoles = new Set<UserRole>([user.role]);
+    if (effectiveDailyRole) activeRoles.add(effectiveDailyRole);
+
+    const freshNotifs = allNotifs.filter((n) => {
+      if (!n?.id || seenNotifIdsRef.current.has(n.id)) return false;
+      seenNotifIdsRef.current.add(n.id);
+      if (n.is_read) return false;
+      return (
+        Array.isArray(n.target_roles) && n.target_roles.some((r) => activeRoles.has(r))
+      );
+    });
+
+    for (const notif of freshNotifs.slice(0, 3)) {
       void showOsNotification({
         id: notif.id,
-        title: notif.judul || 'Armada Digunakan Driver',
+        title: notif.judul || 'Notifikasi PT SMSI',
         body: notif.pesan,
         tag: notif.id,
       });
     }
-  }, [user, data]);
+    if (freshNotifs.length > 0) {
+      const top = freshNotifs[0];
+      showToast(`${top.judul}: ${top.pesan}`, 'success');
+    }
+  }, [user, effectiveDailyRole, data, showToast]);
 
   const todayWib = useMemo(() => getTodayWibDateStr(), []);
 

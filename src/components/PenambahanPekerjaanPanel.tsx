@@ -180,9 +180,7 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
   const canInput =
     isFullAccessRole(user.role) ||
     user.role === 'manager_teknik' ||
-    user.role === 'admin_kantor' ||
-    user.role === 'staf_teknik' ||
-    user.role === 'direktur_keuangan';
+    user.role === 'staf_teknik';
 
   const [selectedKategori, setSelectedKategori] =
     useState<PemberiKerjaKategori>('PLN UP3 Pekalongan');
@@ -416,7 +414,7 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
       handleResetForm();
       await onRefresh();
       onNotify(
-        `Pekerjaan "${composedName}" berhasil disimpan ke Supabase & disinkronkan real-time.`
+        `Pekerjaan "${composedName}" berhasil disimpan & langsung diteruskan real-time ke Dashboard Mandor (Progres Pekerjaan).`
       );
     } catch (err) {
       onNotify((err as Error).message, 'error');

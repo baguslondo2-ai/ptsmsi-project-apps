@@ -189,6 +189,7 @@ export function createEmptyAppDataset(
       : structuredClone(DEFAULT_ROLE_PERMISSIONS),
     pending_user_count: 0,
     proyek: [],
+    completed_jobs_archive: [],
     pengajuan_alat: [],
     inventaris_fasilitas: [],
     rotasi_mandor: {
@@ -960,6 +961,33 @@ async function saveProyekListSynced(list: Proyek[], touched?: Proyek): Promise<P
     // Tabel public.proyek sudah menjadi penyimpanan utama yang terverifikasi
   });
   return savedTouched;
+}
+
+async function archiveCompletedProyek(proyek: Proyek): Promise<void> {
+  const now = new Date().toISOString();
+  const snapshot: Proyek = {
+    ...proyek,
+    status: 'Selesai',
+    progres_persen: 100,
+    progres_total_persen: 100,
+    dikonfirmasi_selesai_at: proyek.dikonfirmasi_selesai_at || proyek.updated_at || now,
+    dikonfirmasi_selesai_by:
+      proyek.dikonfirmasi_selesai_by ||
+      proyek.mandor_pelapor ||
+      proyek.mandor_ditugaskan ||
+      'Mandor Lapangan',
+    // Ringankan payload arsip dengan menghapus dataUrl base64 besar
+    file_spk: undefined,
+    file_gambar_pekerjaan: undefined,
+    file_reservasi: undefined,
+    file_surat_jalan: undefined,
+    file_surat_jalan_url: undefined,
+  };
+  const archive = await loadCloudDoc<Proyek[]>('completed_jobs_archive', () => []);
+  const next = [snapshot, ...archive.filter((a) => a.id !== snapshot.id)].slice(0, 300);
+  await saveCloudDoc('completed_jobs_archive', next).catch(() => {
+    // Abaikan jika penyimpanan CloudDoc gagal sementara
+  });
 }
 
 async function safeInsertRow(
@@ -1909,6 +1937,7 @@ async function fetchFullDatasetForUser(
     needProjects || needHr ? safeSelectOptionalTable('tim_lapangan') : emptyRows(),
     needFleet ? safeSelectOptionalTable('log_pemakaian_armada', { limit: 50 }) : emptyRows(),
     needProjects ? safeSelectOptionalTable('log_progres_pekerjaan', { limit: 200 }) : emptyRows(),
+    needProjects ? loadCloudDoc<Proyek[]>('completed_jobs_archive', () => []) : Promise.resolve([] as Proyek[]),
   ]);
 
   const rawRekening = safeArray(settledValue(settled[0] as PromiseSettledResult<Record<string, unknown>[]>, []));
@@ -1949,6 +1978,7 @@ async function fetchFullDatasetForUser(
   const rawTimLapangan = safeArray(settledValue(settled[32] as PromiseSettledResult<Record<string, unknown>[]>, []));
   const rawLogPemakaian = safeArray(settledValue(settled[33] as PromiseSettledResult<Record<string, unknown>[]>, []));
   const rawLogProgresPekerjaan = safeArray(settledValue(settled[34] as PromiseSettledResult<Record<string, unknown>[]>, []));
+  const completedJobsArchive = safeArray(settledValue(settled[35] as PromiseSettledResult<Proyek[]>, []));
 
   const profileMap = new Map<string, UserProfile>();
   for (const row of rawProfiles) {
@@ -2440,6 +2470,7 @@ async function fetchFullDatasetForUser(
           pemberi_kerja: op.pemberi_kerja ? String(op.pemberi_kerja) : undefined,
           mandor_nama: String(op.mandor_nama || '-'),
           driver_nama: String(op.driver_nama || '-'),
+          laden_nama: op.laden_nama ? String(op.laden_nama) : undefined,
           armada_id: op.armada_id ? String(op.armada_id) : undefined,
           nama_armada: String(op.nama_armada || '-'),
           karyawan_list: parseArr<string>(op.karyawan_list),
@@ -2793,6 +2824,7 @@ async function fetchFullDatasetForUser(
     role_permissions: rolePermissions,
     pending_user_count: pendingUserCount,
     proyek: proyekList,
+    completed_jobs_archive: completedJobsArchive,
     pengajuan_alat: pengajuanAlatList,
     inventaris_fasilitas: finalInventarisList,
     rotasi_mandor: rotasiMandorState,
@@ -5793,17 +5825,16 @@ export async function handleSupabaseRequest<T>(
 
   // ===== MULTI-DIVISION ENDPOINTS (PROYEK, ALAT, INVENTARIS, ROTASI MANDOR, LADEN, DRIVER 12 ARMADA) =====
 
-  // PENAMBAHAN PEKERJAAN & SUB-PEKERJAAN (ALUR TEKNIS & PERSETUJUAN BERJENJANG: MANAGER TEKNIK -> DIRKEU -> DIRUT -> STAF TEKNIK -> MANDOR)
+  // PENAMBAHAN PEKERJAAN & SUB-PEKERJAAN (MANAGER TEKNIK, STAF TEKNIK & ADMIN APLIKASI -> OTOMATIS KE PROGRES MANDOR)
   if (url === '/api/proyek' && method === 'POST') {
     const isTechnicalJob = Boolean(body.is_technical_job);
     const canSubmitWorkflow =
       isFullAccessRole(currentUser.role) ||
       currentUser.role === 'manager_teknik' ||
-      (isTechnicalJob &&
-        ['admin_kantor', 'staf_teknik', 'direktur_keuangan'].includes(currentUser.role));
+      (isTechnicalJob && currentUser.role === 'staf_teknik');
     if (!canSubmitWorkflow) {
       throw new Error(
-        'Hanya Manager Teknik atau Admin Aplikasi yang dapat menambahkan pekerjaan baru.'
+        'Hanya Manager Teknik, Staf Teknik, atau Admin Aplikasi yang dapat menambahkan pekerjaan baru.'
       );
     }
 
@@ -5932,13 +5963,15 @@ export async function handleSupabaseRequest<T>(
         id: `notif-pry-new-${savedProyek.id}`,
         tipe: 'PROYEK_WORKFLOW',
         judul: isTechnicalJob
-          ? `Pekerjaan Baru · ${savedProyek.kode_proyek}`
+          ? `Pekerjaan Baru Masuk · ${savedProyek.kode_proyek}`
           : `Pengajuan Proyek Baru · ${savedProyek.kode_proyek}`,
         pesan: isTechnicalJob
-          ? `${currentUser.nama_lengkap} menambahkan pekerjaan "${savedProyek.nama_proyek}" (${pemberiKerja || klien}${subKategori ? ` · ${subKategori}` : ''}).`
+          ? `${currentUser.nama_lengkap} menambahkan pekerjaan "${savedProyek.nama_proyek}" (${pemberiKerja || klien}${subKategori ? ` · ${subKategori}` : ''}) dan langsung diteruskan ke Progres Pekerjaan Mandor.`
           : `${currentUser.nama_lengkap} mengajukan "${savedProyek.nama_proyek}" (${sumberKlien}, ${skemaPembayaran}). Menunggu validasi Direktur Keuangan.`,
         severity: isTechnicalJob ? 'info' : 'warning',
-        target_roles: ['direktur_keuangan', 'direktur_utama', 'manager_teknik', 'admin_kantor', 'admin_aplikasi'],
+        target_roles: isTechnicalJob
+          ? ['mandor', 'staf_teknik', 'manager_teknik', 'admin_kantor', 'admin_aplikasi', 'direktur_utama']
+          : ['direktur_keuangan', 'direktur_utama', 'manager_teknik', 'admin_kantor', 'admin_aplikasi'],
         referensi_id: savedProyek.id,
         is_read: false,
         created_at: now,
@@ -7448,15 +7481,23 @@ export async function handleSupabaseRequest<T>(
       proyek.mandor_pelapor = proyek.mandor_ditugaskan || mandorPelapor;
     }
 
-    if (confirmSelesai) {
+    const autoCompleted = confirmSelesai || progres >= 100;
+    if (autoCompleted) {
       proyek.status = 'Selesai';
+      proyek.progres_total_persen = 100;
+      proyek.progres_persen = 100;
       proyek.dikonfirmasi_selesai_at = now;
-      proyek.dikonfirmasi_selesai_by = currentUser.nama_lengkap;
+      proyek.dikonfirmasi_selesai_by = confirmSelesai
+        ? currentUser.nama_lengkap
+        : `${mandorPelapor} (Mandor · 100%)`;
     } else if (proyek.status !== 'Selesai' && progres > 0) {
       proyek.status = 'Berjalan';
     }
     proyek.updated_at = now;
     const savedProyek = (await saveProyekListSynced(list, proyek)) || proyek;
+    if (autoCompleted) {
+      await archiveCompletedProyek(savedProyek);
+    }
 
     const logId = newUuid();
     const report: LaporanLaden = {
@@ -7525,12 +7566,14 @@ export async function handleSupabaseRequest<T>(
       notifs.unshift({
         id: `notif-prog-${logId.slice(0, 12)}`,
         tipe: 'PROGRES_LAPANGAN',
-        judul: confirmSelesai
-          ? `Pekerjaan Selesai 100% (ACC Manager Teknik) · ${savedProyek.kode_proyek}`
-          : `Laporan Progres Mandor ${progres}% · ${savedProyek.kode_proyek}`,
-        pesan: confirmSelesai
-          ? `${currentUser.nama_lengkap} mengonfirmasi selesai: ${savedProyek.nama_pelanggan || savedProyek.nama_proyek} (${catatan}). Masuk ke Log Pekerjaan Selesai Admin Kantor.`
-          : `${currentUser.nama_lengkap} (${savedProyek.nama_pelanggan || savedProyek.nama_proyek}): ${catatan}`,
+        judul:
+          confirmSelesai || progres >= 100
+            ? `Pekerjaan Selesai 100% · ${savedProyek.kode_proyek}`
+            : `Laporan Progres Mandor ${progres}% · ${savedProyek.kode_proyek}`,
+        pesan:
+          confirmSelesai || progres >= 100
+            ? `${currentUser.nama_lengkap} melaporkan "${savedProyek.nama_pelanggan || savedProyek.nama_proyek}" selesai 100% (${catatan}). Otomatis masuk ke Log Pekerjaan Selesai Admin Kantor.`
+            : `${currentUser.nama_lengkap} (${savedProyek.nama_pelanggan || savedProyek.nama_proyek}): ${catatan}`,
         severity: 'info',
         target_roles: [
           'admin_aplikasi',
@@ -7555,20 +7598,82 @@ export async function handleSupabaseRequest<T>(
       'UPDATE',
       'Proyek',
       savedProyek.id,
-      confirmSelesai
-        ? `Konfirmasi Pekerjaan Selesai 100% ${savedProyek.kode_proyek} oleh ${currentUser.nama_lengkap}`
+      confirmSelesai || progres >= 100
+        ? `Pekerjaan Selesai 100% ${savedProyek.kode_proyek} oleh ${currentUser.nama_lengkap}`
         : `Laporan progres ${progres}% pekerjaan ${savedProyek.kode_proyek} oleh ${currentUser.nama_lengkap}: ${catatan}`
     );
 
     return { proyek: savedProyek, laporan: report } as T;
   }
 
-  // LAPORAN PERSIAPAN KEBERANGKATAN (LADEN -> STAF TEKNIK, MANAGER TEKNIK, ADMIN KANTOR, ADMIN APLIKASI)
+  // HAPUS PEKERJAAN YANG SUDAH SELESAI 100% DARI DAFTAR AKTIF (MANAGER TEKNIK & STAF TEKNIK) — ARSIP LOG ADMIN KANTOR TETAP AMAN
+  if (url.startsWith('/api/proyek/') && method === 'DELETE') {
+    const canDelete =
+      isFullAccessRole(currentUser.role) ||
+      currentUser.role === 'manager_teknik' ||
+      currentUser.role === 'staf_teknik';
+    if (!canDelete) {
+      throw new Error(
+        'Hanya Manager Teknik, Staf Teknik, atau Admin Aplikasi yang dapat menghapus pekerjaan selesai.'
+      );
+    }
+    const proyekId = url.replace('/api/proyek/', '').trim();
+    const list = await loadAllProyekUnified();
+    const proyek = list.find((p) => p.id === proyekId);
+    if (!proyek) {
+      throw new Error('Pekerjaan tidak ditemukan atau sudah dihapus.');
+    }
+    const pct = Math.max(
+      Number(proyek.progres_persen ?? 0),
+      Number(proyek.progres_total_persen ?? 0),
+      calcProjectProgress(proyek)
+    );
+    if (proyek.status !== 'Selesai' && pct < 100 && !isFullAccessRole(currentUser.role)) {
+      throw new Error('Hanya pekerjaan yang sudah mencapai progres 100% yang dapat dihapus dari daftar aktif.');
+    }
+
+    // Pastikan arsip Log Pekerjaan Selesai Admin Kantor tetap tersimpan permanen
+    await archiveCompletedProyek(proyek);
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('ptsmsi-local-proyek-write'));
+    }
+
+    try {
+      const subTable = await resolveTable(['sub_pekerjaan', 'proyek_sub_pekerjaan']);
+      await sb.from(subTable).delete().eq('proyek_id', proyek.id);
+    } catch {
+      // Abaikan jika tabel sub_pekerjaan tidak ada
+    }
+
+    try {
+      const proyekTable = await resolveTable(['proyek']);
+      await sb.from(proyekTable).delete().eq('id', proyek.id);
+    } catch (delErr) {
+      console.warn('[PT SMSI] Gagal menghapus baris public.proyek:', delErr);
+    }
+
+    const remaining = list.filter((p) => p.id !== proyek.id);
+    await saveCloudDoc('proyek', remaining).catch(() => null);
+
+    await insertAuditLog(
+      currentUser,
+      'DELETE',
+      'Proyek',
+      proyek.id,
+      `Hapus pekerjaan selesai 100% "${proyek.nama_pelanggan || proyek.nama_proyek}" (${proyek.kode_proyek}) dari daftar aktif — arsip tetap tersimpan di Log Admin Kantor`
+    );
+
+    return { deleted: true, id: proyek.id, archived: true } as T;
+  }
+
+  // LAPORAN PERSIAPAN KEBERANGKATAN (LADEN -> ROTASI TIM STAF/MANAGER TEKNIK + KURANGI STOK GUDANG + REKAP ADMIN KANTOR)
   if (url === '/api/persiapan-keberangkatan' && method === 'POST') {
     const proyekId = String(body.proyek_id || '').trim();
     const namaProyek = String(body.nama_proyek || '').trim();
     const mandorNama = String(body.mandor_nama || '').trim();
     const driverNama = String(body.driver_nama || '').trim();
+    const ladenNama = String(body.laden_nama || currentUser.nama_lengkap).trim();
     const namaArmada = String(body.nama_armada || '').trim();
     if (!proyekId || !namaProyek || !mandorNama || !driverNama) {
       throw new Error('Pilih pekerjaan tujuan, Mandor, dan Driver terlebih dahulu.');
@@ -7594,6 +7699,7 @@ export async function handleSupabaseRequest<T>(
       pemberi_kerja: body.pemberi_kerja ? String(body.pemberi_kerja) : undefined,
       mandor_nama: mandorNama,
       driver_nama: driverNama,
+      laden_nama: ladenNama,
       armada_id: body.armada_id ? String(body.armada_id) : undefined,
       nama_armada: namaArmada || '-',
       karyawan_list: karyawanList,
@@ -7612,7 +7718,7 @@ export async function handleSupabaseRequest<T>(
     existing.unshift(entry);
     await saveCloudDoc('persiapan_keberangkatan', existing.slice(0, 150));
 
-    // Simpan langsung ke public.operasional_lapangan (best-effort kolom adaptif)
+    // 1. Simpan langsung ke public.operasional_lapangan (best-effort kolom adaptif)
     try {
       await safeInsertRow(['operasional_lapangan'], {
         id: toDeterministicUuid(entry.id),
@@ -7624,6 +7730,7 @@ export async function handleSupabaseRequest<T>(
         pemberi_kerja: entry.pemberi_kerja || null,
         mandor_nama: entry.mandor_nama,
         driver_nama: entry.driver_nama,
+        laden_nama: entry.laden_nama || null,
         armada_id: entry.armada_id || null,
         nama_armada: entry.nama_armada,
         karyawan_list: entry.karyawan_list,
@@ -7638,13 +7745,246 @@ export async function handleSupabaseRequest<T>(
       // Sudah tersimpan permanen di doc:persiapan_keberangkatan (pengaturan_sistem)
     }
 
+    // 2. Sinkronkan otomatis Rotasi Tim Hari Ini (Mandor, Driver, Laden, Karyawan Lapangan) ke rotasi_mandor untuk Staf & Manager Teknik
+    try {
+      const rotState = await loadCloudDoc<RotasiMandorState>('rotasi_mandor', createInitialRotasiMandor);
+      if (!rotState.penugasan_harian) rotState.penugasan_harian = {};
+      const profiles = await fetchOrderedProfiles().catch(() => [] as Record<string, unknown>[]);
+
+      const assignRoleForPerson = async (nama: string, nextRole: DailyFieldRole) => {
+        const cleanName = nama.trim();
+        if (!cleanName) return;
+        const lowerName = cleanName.toLowerCase();
+        const matchedAnggota = (rotState.anggota || []).find(
+          (a) => a.nama.trim().toLowerCase() === lowerName
+        );
+        const matchedProfile = profiles.find(
+          (p) => String(p.nama_lengkap || '').trim().toLowerCase() === lowerName
+        );
+        const email =
+          matchedAnggota?.email ||
+          (matchedProfile?.email ? String(matchedProfile.email) : '') ||
+          `${lowerName.replace(/[^a-z0-9]+/g, '.')}@ptsmsi.local`;
+        const key = email.trim().toLowerCase();
+        const profileId = matchedProfile?.id ? String(matchedProfile.id) : matchedAnggota?.profile_id;
+
+        rotState.penugasan_harian![key] = {
+          key,
+          email,
+          profile_id: profileId,
+          anggota_id: matchedAnggota?.id,
+          nama: cleanName,
+          peran_hari_ini: nextRole,
+          tanggal,
+          updated_at: now,
+          updated_by: `${ladenNama} (Persiapan Keberangkatan)`,
+          source: 'staf_teknik',
+        };
+
+        if (matchedAnggota) {
+          matchedAnggota.peran_hari_ini = nextRole;
+          matchedAnggota.is_mandor_aktif = nextRole === 'mandor';
+          if (nextRole === 'mandor') matchedAnggota.tanggal_ditunjuk = tanggal;
+        }
+        if (profileId) {
+          await safeUpdateRow(['profiles'], 'id', profileId, {
+            peran_hari_ini: nextRole,
+          }).catch(() => null);
+        }
+      };
+
+      const assignedNames = new Set<string>();
+      await assignRoleForPerson(mandorNama, 'mandor');
+      assignedNames.add(mandorNama.toLowerCase());
+      await assignRoleForPerson(driverNama, 'driver');
+      assignedNames.add(driverNama.toLowerCase());
+      if (ladenNama && !assignedNames.has(ladenNama.toLowerCase())) {
+        await assignRoleForPerson(ladenNama, 'laden');
+        assignedNames.add(ladenNama.toLowerCase());
+      }
+      for (const kw of karyawanList) {
+        if (!assignedNames.has(kw.toLowerCase())) {
+          await assignRoleForPerson(kw, 'karyawan_lapangan');
+          assignedNames.add(kw.toLowerCase());
+        }
+      }
+
+      rotState.riwayat.unshift({
+        id: `rot-pkb-${entry.id}`,
+        tanggal,
+        nama_tim: rotState.nama_tim || entry.nama_proyek,
+        mandor_baru_nama: `${mandorNama} · Driver ${driverNama} · Laden ${ladenNama}`,
+        mandor_sebelumnya_nama: 'Persiapan Keberangkatan',
+        ditunjuk_oleh: `${entry.pelapor_nama} (${ROLE_LABELS[entry.pelapor_role] || 'Laden'})`,
+        catatan: `Proyek: ${entry.nama_proyek}${karyawanList.length > 0 ? ` · ${karyawanList.length} karyawan lapangan` : ''}`,
+        created_at: now,
+      });
+      rotState.updated_at = now;
+      await saveCloudDoc('rotasi_mandor', rotState);
+    } catch {
+      // Abaikan jika sinkron rotasi gagal sementara
+    }
+
+    // 3. Catat Pengeluaran Material & Alat Kerja ke Gudang + Kurangi Stok Tersedia secara otomatis (Kepala & Staf Gudang)
+    const gudangDeductedItems: AlatDibawaItem[] = [];
+    const parseItemQty = (rawQty: string): number => {
+      const m = String(rawQty || '').match(/[\d.,]+/);
+      if (!m) return 1;
+      const n = Number(m[0].replace(/\./g, '').replace(',', '.'));
+      return Number.isFinite(n) && n > 0 ? Math.max(1, Math.round(n)) : 1;
+    };
+
+    try {
+      const invList = await loadCloudDoc<InventarisFasilitas[]>(
+        'inventaris_fasilitas',
+        createInitialInventarisFasilitas
+      );
+      let invChanged = false;
+      const gudangRows = await safeSelectOptionalTable('gudang_alat');
+
+      for (const [idx, alat] of alatList.entries()) {
+        const qtyNum = parseItemQty(alat.qty);
+        const invDoc = invList.find(
+          (f) =>
+            (alat.source_id && f.id === alat.source_id) ||
+            f.nama_item.trim().toLowerCase() === alat.nama.trim().toLowerCase()
+        );
+        const gudangRow = gudangRows.find(
+          (g) =>
+            (alat.source_id && String(g.id || '') === alat.source_id) ||
+            String(g.nama_item || g.nama_alat || g.nama || '')
+              .trim()
+              .toLowerCase() === alat.nama.trim().toLowerCase()
+        );
+        if (invDoc) {
+          invDoc.jumlah = Math.max(0, Number(invDoc.jumlah || 0) - qtyNum);
+          invDoc.updated_at = now;
+          invChanged = true;
+        }
+        if (gudangRow?.id) {
+          const curQty = Number(gudangRow.jumlah ?? gudangRow.qty ?? 0);
+          await safeUpdateRow(['gudang_alat'], 'id', String(gudangRow.id), {
+            jumlah: Math.max(0, curQty - qtyNum),
+            updated_at: now,
+          }).catch(() => null);
+        }
+        gudangDeductedItems.push({
+          id: `pkb-alat-${entry.id}-${idx}`,
+          source_type: 'inventaris',
+          source_id: invDoc?.id || (gudangRow?.id ? String(gudangRow.id) : alat.source_id),
+          nama_alat: alat.nama,
+          qty: qtyNum,
+          satuan: alat.satuan || 'Unit',
+          kondisi_awal: 'Baik',
+        });
+      }
+      if (invChanged) {
+        await saveCloudDoc('inventaris_fasilitas', invList);
+      }
+
+      const warehouseMaterials = materialList.filter((m) => m.tipe === 'material_gudang');
+      if (warehouseMaterials.length > 0) {
+        const matTables = ['material', 'material_stok', 'material_jaringan'];
+        let foundMatTable = 'material';
+        let matRows: Array<Record<string, unknown>> = [];
+        for (const candidate of matTables) {
+          const rows = await safeSelectOptionalTable(candidate);
+          if (rows.length > 0) {
+            matRows = rows;
+            foundMatTable = candidate;
+            break;
+          }
+        }
+        for (const [idx, mat] of warehouseMaterials.entries()) {
+          const qtyNum = parseItemQty(mat.qty);
+          const matRow = matRows.find(
+            (m) =>
+              (mat.source_id && String(m.id || '') === mat.source_id) ||
+              String(m.nama_material || '')
+                .trim()
+                .toLowerCase() === mat.nama.trim().toLowerCase()
+          );
+          if (matRow?.id) {
+            const curStock = Number(matRow.stok_saat_ini ?? matRow.stok_tersedia ?? 0);
+            const nextStock = Math.max(0, curStock - qtyNum);
+            await safeUpdateRow(
+              [foundMatTable, 'material', 'material_stok', 'material_jaringan'],
+              'id',
+              String(matRow.id),
+              {
+                stok_saat_ini: nextStock,
+                stok_tersedia: nextStock,
+                updated_at: now,
+              }
+            ).catch(() => null);
+
+            const hargaSatuan = Number(matRow.harga_satuan_terakhir || 0);
+            await safeInsertRow(['material_transaksi'], {
+              id: newUuid(),
+              tanggal,
+              material_id: String(matRow.id),
+              nama_material: String(matRow.nama_material || mat.nama),
+              satuan: String(matRow.satuan || mat.satuan || 'Unit'),
+              tipe: 'PEMAKAIAN',
+              qty: qtyNum,
+              harga_satuan: hargaSatuan,
+              total_nilai: qtyNum * hargaSatuan,
+              proyek_jaringan: namaProyek,
+              pembeli_supplier: `Tim ${mandorNama} / Laden ${ladenNama}`,
+              keterangan: `Pengambilan material keberangkatan (${entry.id})`,
+              created_by: toNullableUuid(currentUser.id),
+              created_by_name: ladenNama,
+              created_at: now,
+            }).catch(() => null);
+          }
+          gudangDeductedItems.push({
+            id: `pkb-mat-${entry.id}-${idx}`,
+            source_type: 'material',
+            source_id: matRow?.id ? String(matRow.id) : mat.source_id,
+            nama_alat: mat.nama,
+            qty: qtyNum,
+            satuan: mat.satuan || 'Unit',
+            kondisi_awal: 'Baik',
+          });
+        }
+      }
+
+      if (gudangDeductedItems.length > 0) {
+        const alatLogs = await loadCloudDoc<AlatDibawaLog[]>('alat_dibawa', createInitialAlatDibawa);
+        alatLogs.unshift({
+          id: `alt-pkb-${entry.id}`,
+          tanggal: entry.tanggal,
+          waktu: entry.waktu,
+          proyek_id: entry.proyek_id,
+          nama_proyek: entry.nama_proyek,
+          armada_nama: entry.nama_armada,
+          mandor_nama: entry.mandor_nama,
+          pelapor_nama: ladenNama,
+          pelapor_role: entry.pelapor_role,
+          items: gudangDeductedItems,
+          status: 'Keluar di Lapangan',
+          catatan: entry.catatan || `Otomatis dari Persiapan Keberangkatan (Driver: ${driverNama}, Laden: ${ladenNama})`,
+          stock_deducted: true,
+          stock_restored: false,
+          dikonfirmasi_oleh: `${ladenNama} (Persiapan Keberangkatan)`,
+          dikonfirmasi_at: now,
+          created_at: now,
+          updated_at: now,
+        });
+        await saveCloudDoc('alat_dibawa', alatLogs.slice(0, 120));
+      }
+    } catch {
+      // Tetap lanjutkan notifikasi dan response utama
+    }
+
+    // 4. Kirim Notifikasi Real-Time ke Teknik/Admin & Gudang
     try {
       const notifs = await loadCloudDoc<NotifikasiSistem[]>('notifikasi', () => []);
       notifs.unshift({
         id: `notif-pkb-${entry.id}`,
         tipe: 'PERSIAPAN_KEBERANGKATAN',
-        judul: `Persiapan Keberangkatan · ${entry.nama_proyek}`,
-        pesan: `${entry.pelapor_nama} melaporkan keberangkatan: Mandor ${entry.mandor_nama}, Driver ${entry.driver_nama}${entry.nama_armada && entry.nama_armada !== '-' ? ` (${entry.nama_armada})` : ''}, ${entry.karyawan_list.length} karyawan, ${entry.material_list.length} material, ${entry.alat_list.length} alat.`,
+        judul: `Keberangkatan & Rotasi Tim · ${entry.nama_proyek}`,
+        pesan: `${ladenNama} mengirim keberangkatan: Mandor ${entry.mandor_nama}, Driver ${entry.driver_nama}, Laden ${ladenNama}${entry.nama_armada && entry.nama_armada !== '-' ? ` (${entry.nama_armada})` : ''}, ${entry.karyawan_list.length} karyawan, ${entry.material_list.length} material, ${entry.alat_list.length} alat. Rotasi harian & rekap Admin Kantor diperbarui otomatis.`,
         severity: 'info',
         target_roles: [
           'staf_teknik',
@@ -7657,6 +7997,25 @@ export async function handleSupabaseRequest<T>(
         is_read: false,
         created_at: now,
       });
+
+      if (gudangDeductedItems.length > 0) {
+        notifs.unshift({
+          id: `notif-pkb-gdg-${entry.id}`,
+          tipe: 'ALAT_DIBAWA',
+          judul: `Barang Keluar Gudang (${gudangDeductedItems.length} item) · ${entry.nama_proyek}`,
+          pesan: `${ladenNama} & Mandor ${entry.mandor_nama} membawa: ${gudangDeductedItems.map((i) => `${i.nama_alat} (${i.qty} ${i.satuan})`).join(', ')}. Stok gudang otomatis berkurang.`,
+          severity: 'warning',
+          target_roles: [
+            'kepala_gudang',
+            'staf_gudang',
+            'admin_kantor',
+            'admin_aplikasi',
+          ],
+          referensi_id: entry.id,
+          is_read: false,
+          created_at: now,
+        });
+      }
       await saveCloudDoc('notifikasi', notifs.slice(0, 80));
     } catch {
       // Abaikan jika notifikasi gagal
@@ -7667,7 +8026,7 @@ export async function handleSupabaseRequest<T>(
       'CREATE',
       'Persiapan Keberangkatan',
       entry.id,
-      `Laporan persiapan keberangkatan untuk ${entry.nama_proyek} (Mandor: ${entry.mandor_nama}, Driver: ${entry.driver_nama})`
+      `Keberangkatan ${entry.nama_proyek} (Mandor: ${entry.mandor_nama}, Driver: ${entry.driver_nama}, Laden: ${ladenNama}, ${gudangDeductedItems.length} item gudang berkurang otomatis)`
     );
 
     return entry as T;

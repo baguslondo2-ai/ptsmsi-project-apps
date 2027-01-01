@@ -250,6 +250,38 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
     const slot5Item =
       slot5Preferred && slot5Preferred.id !== slot1Item?.id ? slot5Preferred : pickFallback();
 
+    const effectiveRoleForNav = dailyRole || user.role;
+    if (effectiveRoleForNav === 'mandor') {
+      const progItem = byId('progres_pekerjaan');
+      const absenItem = byId('dashboard_karyawan');
+      return [
+        progItem
+          ? {
+              key: `slot-1-${progItem.id}`,
+              label: progItem.shortLabel,
+              icon: progItem.icon,
+              moduleId: progItem.id,
+            }
+          : { key: 'slot-1-sync', label: 'Sinkron', icon: RefreshCw, isSync: true },
+        { key: 'slot-2-sync', label: 'Sinkron', icon: RefreshCw, isSync: true },
+        {
+          key: 'slot-3-settings',
+          label: 'Settings',
+          icon: Settings,
+          isSettingsToggle: true,
+        },
+        absenItem
+          ? {
+              key: `slot-4-${absenItem.id}`,
+              label: absenItem.shortLabel,
+              icon: absenItem.icon,
+              moduleId: absenItem.id,
+            }
+          : { key: 'slot-4-sync', label: 'Sinkron', icon: RefreshCw, isSync: true },
+        { key: 'slot-5-sync', label: 'Sinkron', icon: RefreshCw, isSync: true },
+      ];
+    }
+
     return [
       slot1Item
         ? {
@@ -296,7 +328,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
           }
         : { key: 'slot-5-sync', label: 'Sinkron', icon: RefreshCw, isSync: true },
     ];
-  }, [allowedNavItems, homeModule, user.role]);
+  }, [allowedNavItems, homeModule, user.role, dailyRole]);
 
   // Daftar ikon fitur yang melayang membentuk busur radial melingkar di atas tombol Settings tengah
   const radialItems = useMemo<RadialMenuItem[]>(() => {
@@ -412,6 +444,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
         'material',
         'pengeluaran',
       ],
+      mandor: ['progres_pekerjaan', 'dashboard_karyawan'],
       laden: [
         'persiapan_keberangkatan',
         'proyek',
@@ -429,7 +462,8 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
       ],
     };
 
-    const priorityIds: ModuleId[] = rolePriorities[user.role] || [
+    const effectiveNavRole = dailyRole || user.role;
+    const priorityIds: ModuleId[] = rolePriorities[effectiveNavRole] || [
       'dashboard',
       'proyek',
       'progres_pekerjaan',
@@ -466,7 +500,7 @@ export const AppNavbar: React.FC<AppNavbarProps> = ({
       isLogout: true,
     });
     return dynamicItems;
-  }, [allowedNavItems, user.role]);
+  }, [allowedNavItems, user.role, dailyRole]);
 
   const activeSlotIndex = useMemo(() => {
     if (radialOpen) return 2;

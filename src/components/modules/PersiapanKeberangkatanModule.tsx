@@ -77,20 +77,22 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
     [data.persiapan_keberangkatan]
   );
 
-  // Kumpulkan daftar personel Mandor, Driver & Karyawan Lapangan secara dinamis dari data real
-  const { mandorOptions, driverOptions, workerOptions } = useMemo(() => {
+  // Kumpulkan daftar personel Mandor, Driver, Laden & Karyawan Lapangan secara dinamis dari data real
+  const { mandorOptions, driverOptions, ladenOptions, workerOptions } = useMemo(() => {
     const workers = data.pekerja_lapangan || [];
     const anggota = data.rotasi_mandor?.anggota || [];
     const karyawan = data.karyawan || [];
 
     const mandorSet = new Set<string>();
     const driverSet = new Set<string>();
+    const ladenSet = new Set<string>();
     const workerSet = new Set<string>();
 
     for (const w of workers) {
       if (!w.nama) continue;
       if (w.peran_hari_ini === 'mandor' || w.base_role === 'mandor') mandorSet.add(w.nama);
       if (w.peran_hari_ini === 'driver' || w.base_role === 'driver') driverSet.add(w.nama);
+      if (w.peran_hari_ini === 'laden' || w.base_role === 'laden') ladenSet.add(w.nama);
       workerSet.add(w.nama);
     }
 
@@ -102,6 +104,9 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
       if (a.peran_hari_ini === 'driver' || a.peran_normal === 'driver') {
         driverSet.add(a.nama);
       }
+      if (a.peran_hari_ini === 'laden' || a.peran_normal === 'laden') {
+        ladenSet.add(a.nama);
+      }
       workerSet.add(a.nama);
     }
 
@@ -112,7 +117,12 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
       if (jab.includes('driver') || jab.includes('sopir') || jab.includes('supir')) {
         driverSet.add(k.nama);
       }
+      if (jab.includes('laden')) ladenSet.add(k.nama);
       workerSet.add(k.nama);
+    }
+
+    if (user.role === 'laden' || effectiveRole === 'laden') {
+      ladenSet.add(user.nama_lengkap);
     }
 
     for (const p of proyekList) {
@@ -121,14 +131,16 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
 
     const mandorArr = Array.from(mandorSet);
     const driverArr = Array.from(driverSet);
+    const ladenArr = Array.from(ladenSet);
     const workerArr = Array.from(workerSet);
 
     return {
       mandorOptions: mandorArr.length > 0 ? mandorArr : workerArr,
       driverOptions: driverArr.length > 0 ? driverArr : workerArr,
+      ladenOptions: ladenArr.length > 0 ? ladenArr : workerArr,
       workerOptions: workerArr,
     };
-  }, [data.pekerja_lapangan, data.rotasi_mandor?.anggota, data.karyawan, proyekList]);
+  }, [data.pekerja_lapangan, data.rotasi_mandor?.anggota, data.karyawan, proyekList, user.role, user.nama_lengkap, effectiveRole]);
 
   const [selectedProyekId, setSelectedProyekId] = useState<string>(proyekList[0]?.id || '');
   const selectedProyek = useMemo(
@@ -138,6 +150,9 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
 
   const [mandorNama, setMandorNama] = useState<string>('');
   const [driverNama, setDriverNama] = useState<string>('');
+  const [ladenNama, setLadenNama] = useState<string>(() =>
+    user.role === 'laden' || effectiveRole === 'laden' ? user.nama_lengkap : ''
+  );
   const [armadaId, setArmadaId] = useState<string>(data.armada?.[0]?.id || '');
   const [selectedWorkers, setSelectedWorkers] = useState<string[]>([]);
   const [pickedMatKeys, setPickedMatKeys] = useState<Record<string, boolean>>({});
@@ -148,6 +163,7 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
 
   const resolvedMandor = mandorNama || selectedProyek?.mandor_ditugaskan || mandorOptions[0] || '';
   const resolvedDriver = driverNama || driverOptions[0] || '';
+  const resolvedLaden = ladenNama || ladenOptions[0] || user.nama_lengkap || '';
   const selectedArmada = useMemo(
     () => (data.armada || []).find((a) => a.id === armadaId) || null,
     [data.armada, armadaId]
@@ -295,6 +311,7 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
           pemberi_kerja: selectedProyek.pemberi_kerja || undefined,
           mandor_nama: resolvedMandor,
           driver_nama: resolvedDriver,
+          laden_nama: resolvedLaden,
           armada_id: selectedArmada?.id || undefined,
           nama_armada: selectedArmada
             ? `${selectedArmada.kode_unit} (${selectedArmada.plat_nomor})`
@@ -312,7 +329,7 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
       setCatatan('');
       await onRefresh();
       onNotify(
-        'Laporan Persiapan Keberangkatan berhasil dikirim real-time ke Staf Teknik, Manager Teknik, Admin Kantor & Admin Aplikasi!'
+        'Persiapan Keberangkatan terkirim! Rotasi tim disinkronkan ke Staf & Manager Teknik, stok gudang otomatis berkurang untuk Kepala/Staf Gudang, dan masuk rekap Admin Kantor.'
       );
     } catch (err) {
       onNotify((err as Error).message, 'error');
@@ -342,7 +359,7 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
               <span>Form Cepat Persiapan Keberangkatan</span>
             </h2>
             <p className="text-[11px] text-[#94A3B8] mt-0.5">
-              Pilih menggunakan tombol cepat &amp; dropdown — otomatis masuk ke Dashboard Staf Teknik, Manager Teknik, Admin Kantor, dan Admin Aplikasi.
+              Pilih rotasi tim, material &amp; alat sebelum berangkat — otomatis memperbarui rotasi Staf &amp; Manager Teknik, mengurangi stok Gudang, dan masuk rekap Word/PDF/Excel Admin Kantor.
             </p>
           </div>
 
@@ -387,8 +404,8 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
               )}
             </div>
 
-            {/* 2 & 3. Mandor, Driver & Armada */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+            {/* 2. Susunan Rotasi Tim Hari Ini (Mandor, Driver, Laden & Armada) */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div className="space-y-1.5">
                 <label className="text-xs font-extrabold text-[#E2E8F0] flex items-center gap-1.5">
                   <HardHat className="w-3.5 h-3.5 text-amber-400" />
@@ -427,6 +444,28 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
                     driverOptions.map((d) => (
                       <option key={d} value={d}>
                         {d}
+                      </option>
+                    ))
+                  )}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-extrabold text-[#E2E8F0] flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-sky-300" />
+                  <span>Laden Bertugas</span>
+                </label>
+                <select
+                  value={resolvedLaden}
+                  onChange={(e) => setLadenNama(e.target.value)}
+                  className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-slate-900/85 border border-slate-500/40 text-xs font-bold text-[#F8FAFC] outline-none focus:border-slate-200"
+                >
+                  {ladenOptions.length === 0 ? (
+                    <option value={user.nama_lengkap}>{user.nama_lengkap}</option>
+                  ) : (
+                    ladenOptions.map((l) => (
+                      <option key={l} value={l}>
+                        {l}
                       </option>
                     ))
                   )}
@@ -704,7 +743,7 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
                   <div className="rounded-xl bg-slate-900/60 border border-slate-600/25 p-2.5">
                     <span className="text-[10px] text-[#94A3B8] block">Mandor</span>
                     <strong className="text-[#F8FAFC]">{rep.mandor_nama}</strong>
@@ -714,6 +753,12 @@ export const PersiapanKeberangkatanModule: React.FC<PersiapanKeberangkatanModule
                     <strong className="text-[#F8FAFC]">
                       {rep.driver_nama}
                       {rep.nama_armada && rep.nama_armada !== '-' ? ` · ${rep.nama_armada}` : ''}
+                    </strong>
+                  </div>
+                  <div className="rounded-xl bg-slate-900/60 border border-slate-600/25 p-2.5">
+                    <span className="text-[10px] text-[#94A3B8] block">Laden</span>
+                    <strong className="text-[#F8FAFC]">
+                      {rep.laden_nama || rep.pelapor_nama}
                     </strong>
                   </div>
                   <div className="rounded-xl bg-slate-900/60 border border-slate-600/25 p-2.5">

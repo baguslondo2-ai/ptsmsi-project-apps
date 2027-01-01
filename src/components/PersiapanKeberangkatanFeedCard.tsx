@@ -2,8 +2,11 @@ import React from 'react';
 import {
   ArrowRight,
   Clock,
+  FileSpreadsheet,
+  FileText,
   HardHat,
   Package,
+  Printer,
   Truck,
   Users,
   Wrench,
@@ -17,14 +20,20 @@ interface PersiapanKeberangkatanFeedCardProps {
   title?: string;
   subtitle?: string;
   onOpenAll?: () => void;
+  onExportWord?: () => void;
+  onExportPdf?: () => void;
+  onExportExcel?: () => void;
 }
 
 export const PersiapanKeberangkatanFeedCard: React.FC<PersiapanKeberangkatanFeedCardProps> = ({
   items,
   maxItems = 4,
   title = 'Laporan Persiapan Keberangkatan (Laden)',
-  subtitle = 'Tersinkronisasi real-time: proyek tujuan, Mandor, Driver, karyawan, material & alat',
+  subtitle = 'Tersinkronisasi real-time: proyek tujuan, Mandor, Driver, Laden, karyawan, material & alat',
   onOpenAll,
+  onExportWord,
+  onExportPdf,
+  onExportExcel,
 }) => {
   const visible = (items || []).slice(0, maxItems);
 
@@ -39,10 +48,40 @@ export const PersiapanKeberangkatanFeedCard: React.FC<PersiapanKeberangkatanFeed
           <p className="text-[11px] text-[#94A3B8] mt-0.5">{subtitle}</p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <span className="font-mono-num font-extrabold text-sm dark-metallic-number">
             {items.length}
           </span>
+          {onExportWord && (
+            <button
+              type="button"
+              onClick={onExportWord}
+              className="btn-silver-neu-3d min-h-[34px] px-3 py-1.5 !rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" />
+              <span>Word</span>
+            </button>
+          )}
+          {onExportPdf && (
+            <button
+              type="button"
+              onClick={onExportPdf}
+              className="btn-silver-neu-3d min-h-[34px] px-3 py-1.5 !rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5 shrink-0" />
+              <span>PDF</span>
+            </button>
+          )}
+          {onExportExcel && (
+            <button
+              type="button"
+              onClick={onExportExcel}
+              className="btn-silver-neu-3d min-h-[34px] px-3 py-1.5 !rounded-xl text-[11px] font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" />
+              <span>Excel (.XLSX)</span>
+            </button>
+          )}
           {onOpenAll && (
             <button
               type="button"
@@ -84,7 +123,7 @@ export const PersiapanKeberangkatanFeedCard: React.FC<PersiapanKeberangkatanFeed
                 </span>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
                 <div className="flex items-center gap-1.5 text-slate-200 min-w-0">
                   <HardHat className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                   <span className="truncate">
@@ -96,6 +135,12 @@ export const PersiapanKeberangkatanFeedCard: React.FC<PersiapanKeberangkatanFeed
                   <span className="truncate">
                     Driver: <strong className="text-[#F8FAFC]">{item.driver_nama}</strong>
                     {item.nama_armada && item.nama_armada !== '-' ? ` (${item.nama_armada})` : ''}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5 text-slate-200 min-w-0">
+                  <Users className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                  <span className="truncate">
+                    Laden: <strong className="text-[#F8FAFC]">{item.laden_nama || item.pelapor_nama}</strong>
                   </span>
                 </div>
               </div>

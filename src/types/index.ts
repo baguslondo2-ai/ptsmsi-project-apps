@@ -327,7 +327,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<UserRole, ModuleId[]> = {
     'payroll',
     'material',
   ],
-  mandor: ['proyek', 'progres_pekerjaan', 'persiapan_keberangkatan', 'rotasi_mandor', 'pengeluaran', 'payroll', 'material'],
+  mandor: ['progres_pekerjaan', 'dashboard_karyawan'],
   laden: ['persiapan_keberangkatan', 'proyek', 'progres_pekerjaan', 'dashboard_karyawan'],
   karyawan_lapangan: ['dashboard_karyawan'],
   driver: ['driver_armada', 'gudang_pengajuan', 'payroll', 'dashboard_karyawan'],
@@ -958,6 +958,7 @@ export interface PersiapanKeberangkatan {
   pemberi_kerja?: string;
   mandor_nama: string;
   driver_nama: string;
+  laden_nama?: string;
   armada_id?: string;
   nama_armada: string;
   karyawan_list: string[];
@@ -1073,6 +1074,7 @@ export interface AppDataset {
   pending_user_count?: number;
   // Data multi-divisi baru
   proyek: Proyek[];
+  completed_jobs_archive?: Proyek[];
   pengajuan_alat: PengajuanAlat[];
   inventaris_fasilitas: InventarisFasilitas[];
   rotasi_mandor: RotasiMandorState;

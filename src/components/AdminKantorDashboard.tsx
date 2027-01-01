@@ -20,6 +20,9 @@ import {
   exportAdminKantorExcel,
   exportAdminKantorPdf,
   exportAdminKantorWord,
+  exportPersiapanKeberangkatanExcel,
+  exportPersiapanKeberangkatanPdf,
+  exportPersiapanKeberangkatanWord,
   getProyekProgres,
   type AdminPeriod,
   type AdminTab,
@@ -1156,12 +1159,26 @@ export const AdminKantorDashboard: React.FC<AdminKantorDashboardProps> = ({
         />
       </BentoCard>
 
-      {/* Feed Real-Time Laporan Persiapan Keberangkatan dari Akun Laden */}
+      {/* Feed Real-Time Laporan Keberangkatan Tim, Material & Alat dari Akun Laden (Siap Cetak Word, PDF, Excel) */}
       <BentoCard>
         <PersiapanKeberangkatanFeedCard
           items={data.persiapan_keberangkatan || []}
-          maxItems={4}
+          maxItems={8}
+          title="Laporan Keberangkatan Tim, Material & Alat (Laden)"
+          subtitle="Masuk real-time dari Persiapan Keberangkatan Laden — siap cetak & ekspor ke Word, PDF, dan Excel (.xlsx)"
           onOpenAll={() => onNavigate('persiapan_keberangkatan')}
+          onExportWord={() => {
+            exportPersiapanKeberangkatanWord(data, user.nama_lengkap);
+            onNotify?.('File Word Laporan Keberangkatan (.doc) siap diunduh.');
+          }}
+          onExportPdf={() => {
+            exportPersiapanKeberangkatanPdf(data, user.nama_lengkap);
+            onNotify?.('File PDF Laporan Keberangkatan siap diunduh / dicetak.');
+          }}
+          onExportExcel={() => {
+            exportPersiapanKeberangkatanExcel(data, user.nama_lengkap);
+            onNotify?.('File Excel Laporan Keberangkatan (.xlsx) berhasil diunduh.');
+          }}
         />
       </BentoCard>
     </BentoContainer>

@@ -1116,17 +1116,25 @@ function resolvePemberiKerja(p: Proyek): string {
 
 export function buildCompletedJobsLogRows(data: AppDataset): CompletedJobLogRow[] {
   const proyekList = data.proyek || [];
+  const archiveList = data.completed_jobs_archive || [];
   const logs = data.log_progres_pekerjaan || [];
   const laporan = data.laporan_laden || [];
 
-  const completed = proyekList
-    .filter((p) => p.status === 'Selesai')
-    .slice()
-    .sort((a, b) =>
-      String(b.dikonfirmasi_selesai_at || b.updated_at || b.created_at || '').localeCompare(
-        String(a.dikonfirmasi_selesai_at || a.updated_at || a.created_at || '')
-      )
-    );
+  const mergedById = new Map<string, Proyek>();
+  for (const archived of archiveList) {
+    if (archived?.id) mergedById.set(archived.id, archived);
+  }
+  for (const p of proyekList) {
+    if (p?.id && p.status === 'Selesai') {
+      mergedById.set(p.id, p);
+    }
+  }
+
+  const completed = Array.from(mergedById.values()).sort((a, b) =>
+    String(b.dikonfirmasi_selesai_at || b.updated_at || b.created_at || '').localeCompare(
+      String(a.dikonfirmasi_selesai_at || a.updated_at || a.created_at || '')
+    )
+  );
 
   return completed.map((p, idx) => {
     const rawDoneDate =
@@ -1476,5 +1484,306 @@ export function exportCompletedJobsExcel(data: AppDataset, printedByName: string
   ];
   XLSX.utils.book_append_sheet(wb, ws, 'Log Pekerjaan Selesai');
   XLSX.writeFile(wb, `Log-Pekerjaan-Selesai-PT-SMSI-${todayWib}.xlsx`);
+}
+
+export interface PersiapanKeberangkatanReportRow {
+  no: number;
+  tanggalFormatted: string;
+  waktu: string;
+  namaProyek: string;
+  mandor: string;
+  driver: string;
+  laden: string;
+  armada: string;
+  karyawanText: string;
+  materialText: string;
+  alatText: string;
+  catatan: string;
+}
+
+export function buildPersiapanKeberangkatanRows(
+  data: AppDataset
+): PersiapanKeberangkatanReportRow[] {
+  const list = (data.persiapan_keberangkatan || [])
+    .slice()
+    .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+
+  return list.map((item, idx) => ({
+    no: idx + 1,
+    tanggalFormatted: formatTanggal(item.tanggal),
+    waktu: item.waktu || '-',
+    namaProyek: item.pemberi_kerja ? `${item.nama_proyek} (${item.pemberi_kerja})` : item.nama_proyek,
+    mandor: item.mandor_nama || '-',
+    driver: item.driver_nama || '-',
+    laden: item.laden_nama || item.pelapor_nama || '-',
+    armada: item.nama_armada || '-',
+    karyawanText:
+      item.karyawan_list && item.karyawan_list.length > 0 ? item.karyawan_list.join(', ') : '-',
+    materialText:
+      item.material_list && item.material_list.length > 0
+        ? item.material_list.map((m) => `${m.nama} (${m.qty})`).join('; ')
+        : '-',
+    alatText:
+      item.alat_list && item.alat_list.length > 0
+        ? item.alat_list.map((a) => `${a.nama} (${a.qty})`).join('; ')
+        : '-',
+    catatan: item.catatan || '-',
+  }));
+}
+
+export function exportPersiapanKeberangkatanWord(data: AppDataset, printedByName: string) {
+  const rows = buildPersiapanKeberangkatanRows(data);
+  const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const tableHtml = buildHtmlTable(
+    [
+      'No',
+      'Tanggal & Waktu',
+      'Proyek Tujuan',
+      'Mandor',
+      'Driver & Armada',
+      'Laden',
+      'Karyawan Lapangan',
+      'Material Dibawa',
+      'Alat Kerja Dibawa',
+    ],
+    rows.map((r) => [
+      String(r.no),
+      `${r.tanggalFormatted} · ${r.waktu}`,
+      r.namaProyek,
+      r.mandor,
+      `${r.driver} (${r.armada})`,
+      r.laden,
+      r.karyawanText,
+      r.materialText,
+      r.alatText,
+    ])
+  );
+
+  const html = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="utf-8" />
+<title>Laporan Keberangkatan Tim, Material & Alat PT SMSI</title>
+</head>
+<body style="font-family:Arial,Helvetica,sans-serif;color:#0f172a;margin:24px;">
+  <div style="background:#0c1017;color:#ffffff;padding:16px 20px;border:2px solid #94a3b8;margin-bottom:18px;">
+    <h1 style="margin:0;font-size:15pt;letter-spacing:0.5px;">${escapeHtml(COMPANY_FULL_NAME.toUpperCase())}</h1>
+    <p style="margin:4px 0 0;font-size:9.5pt;color:#cbd5e1;">Vendor &amp; Kontraktor Konstruksi Jaringan Distribusi PLN</p>
+    <p style="margin:6px 0 0;font-size:9.5pt;color:#e2e8f0;">
+      <strong>Dokumen:</strong> Rekap Laporan Keberangkatan Tim, Material &amp; Alat &nbsp;|&nbsp;
+      <strong>Total Keberangkatan:</strong> ${rows.length} &nbsp;|&nbsp;
+      <strong>Tanggal Cetak:</strong> ${escapeHtml(formatTanggal(todayWib))}
+    </p>
+  </div>
+  ${tableHtml}
+  <table style="width:100%;margin-top:28px;border-top:1px solid #94a3b8;padding-top:14px;">
+    <tr>
+      <td style="width:50%;text-align:center;vertical-align:top;font-size:10pt;">
+        <p style="margin:0;">Disusun / Dicetak Oleh,</p>
+        <div style="height:56px;"></div>
+        <p style="margin:0;border-top:1px solid #0f172a;display:inline-block;padding-top:4px;min-width:190px;"><strong>${escapeHtml(printedByName)}</strong></p>
+        <p style="margin:2px 0 0;font-size:9pt;color:#475569;">Admin Kantor · PT SMSI</p>
+      </td>
+      <td style="width:50%;text-align:center;vertical-align:top;font-size:10pt;">
+        <p style="margin:0;">Mengetahui,</p>
+        <div style="height:56px;"></div>
+        <p style="margin:0;border-top:1px solid #0f172a;display:inline-block;padding-top:4px;min-width:190px;"><strong>Manager Teknik / Direktur</strong></p>
+        <p style="margin:2px 0 0;font-size:9pt;color:#475569;">${escapeHtml(COMPANY_FULL_NAME)}</p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Laporan-Keberangkatan-Tim-Material-Alat-PT-SMSI-${todayWib}.doc`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export function exportPersiapanKeberangkatanPdf(data: AppDataset, printedByName: string) {
+  const rows = buildPersiapanKeberangkatanRows(data);
+  const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  const pageWidth = 297;
+  const pageHeight = 210;
+  const marginX = 12;
+  const contentWidth = pageWidth - marginX * 2;
+  let y = 12;
+
+  const drawHeader = () => {
+    doc.setFillColor(12, 16, 23);
+    doc.rect(marginX, 10, contentWidth, 22, 'F');
+    doc.setDrawColor(148, 163, 184);
+    doc.setLineWidth(0.5);
+    doc.rect(marginX, 10, contentWidth, 22);
+
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(12.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text(COMPANY_FULL_NAME.toUpperCase(), marginX + 5, 17.5);
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(203, 213, 225);
+    doc.text(
+      `LAPORAN KEBERANGKATAN TIM, MATERIAL & ALAT (LADEN)  |  Total: ${rows.length} Laporan`,
+      marginX + 5,
+      23.5
+    );
+    doc.text('Vendor & Kontraktor Konstruksi Jaringan Distribusi PLN', marginX + 5, 28.5);
+
+    doc.setFontSize(8);
+    doc.text(`Tanggal Cetak: ${formatTanggal(todayWib)}`, pageWidth - marginX - 4, 18, {
+      align: 'right',
+    });
+    doc.text(`Dicetak Oleh: ${printedByName}`, pageWidth - marginX - 4, 23.5, {
+      align: 'right',
+    });
+
+    y = 39;
+    doc.setTextColor(15, 23, 42);
+  };
+
+  const cols: Array<{ header: string; width: number }> = [
+    { header: 'No', width: 9 },
+    { header: 'Tanggal', width: 26 },
+    { header: 'Proyek Tujuan', width: 42 },
+    { header: 'Mandor / Driver / Laden', width: 44 },
+    { header: 'Karyawan Lapangan', width: 42 },
+    { header: 'Material Dibawa', width: 55 },
+    { header: 'Alat Kerja Dibawa', width: 55 },
+  ];
+
+  const drawTableHeader = () => {
+    doc.setFillColor(30, 41, 59);
+    doc.rect(marginX, y - 4, contentWidth, 7, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.4);
+    let x = marginX + 1.5;
+    for (const c of cols) {
+      doc.text(c.header, x, y);
+      x += c.width;
+    }
+    y += 5.5;
+  };
+
+  const ensureSpace = (needed: number) => {
+    if (y + needed > pageHeight - 16) {
+      doc.addPage();
+      drawHeader();
+      drawTableHeader();
+    }
+  };
+
+  drawHeader();
+  drawTableHeader();
+
+  if (rows.length === 0) {
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Belum ada laporan persiapan keberangkatan dari akun Laden.', marginX + 2, y + 3);
+    y += 10;
+  } else {
+    for (const r of rows) {
+      const cells = [
+        String(r.no),
+        `${r.tanggalFormatted}\n${r.waktu}`,
+        r.namaProyek,
+        `M: ${r.mandor}\nD: ${r.driver} (${r.armada})\nL: ${r.laden}`,
+        r.karyawanText,
+        r.materialText,
+        r.alatText,
+      ];
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(7.2);
+      const wrappedCells = cells.map((val, idx) =>
+        doc.splitTextToSize(val, Math.max(8, cols[idx].width - 2.5)) as string[]
+      );
+      const maxLines = Math.max(1, ...wrappedCells.map((arr) => arr.length));
+      const rowHeight = maxLines * 3.6 + 3.2;
+
+      ensureSpace(rowHeight + 2);
+
+      doc.setTextColor(15, 23, 42);
+      let x = marginX + 1.5;
+      for (let idx = 0; idx < cols.length; idx++) {
+        doc.text(wrappedCells[idx], x, y);
+        x += cols[idx].width;
+      }
+
+      y += rowHeight - 1.5;
+      doc.setDrawColor(226, 232, 240);
+      doc.line(marginX, y, marginX + contentWidth, y);
+      y += 3.2;
+    }
+  }
+
+  doc.save(`Laporan-Keberangkatan-Tim-Material-Alat-PT-SMSI-${todayWib}.pdf`);
+}
+
+export function exportPersiapanKeberangkatanExcel(data: AppDataset, printedByName: string) {
+  const rows = buildPersiapanKeberangkatanRows(data);
+  const todayWib = new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  const sheetData: Array<Array<string | number>> = [
+    [COMPANY_FULL_NAME.toUpperCase()],
+    ['REKAP LAPORAN KEBERANGKATAN TIM, MATERIAL & ALAT (LADEN)'],
+    [`Dicetak oleh: ${printedByName} | Tanggal: ${formatTanggal(todayWib)}`],
+    [],
+    [
+      'No',
+      'Tanggal',
+      'Waktu',
+      'Proyek Tujuan',
+      'Mandor',
+      'Driver',
+      'Laden',
+      'Armada',
+      'Karyawan Lapangan',
+      'Material Dibawa',
+      'Alat Kerja Dibawa',
+      'Catatan',
+    ],
+    ...rows.map((r) => [
+      r.no,
+      r.tanggalFormatted,
+      r.waktu,
+      r.namaProyek,
+      r.mandor,
+      r.driver,
+      r.laden,
+      r.armada,
+      r.karyawanText,
+      r.materialText,
+      r.alatText,
+      r.catatan,
+    ]),
+  ];
+
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(sheetData);
+  ws['!cols'] = [
+    { wch: 6 },
+    { wch: 16 },
+    { wch: 12 },
+    { wch: 28 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 18 },
+    { wch: 20 },
+    { wch: 30 },
+    { wch: 38 },
+    { wch: 38 },
+    { wch: 26 },
+  ];
+  XLSX.utils.book_append_sheet(wb, ws, 'Keberangkatan Tim & Alat');
+  XLSX.writeFile(wb, `Laporan-Keberangkatan-Tim-Material-Alat-PT-SMSI-${todayWib}.xlsx`);
 }
 
