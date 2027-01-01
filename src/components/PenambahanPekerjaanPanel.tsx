@@ -29,6 +29,7 @@ import {
   type PemberiKerjaKategori,
   type PlnSubKategori,
   type Proyek,
+  type ScanDocumentType,
   type UserProfile,
 } from '../types';
 import { formatTanggal } from '../utils/format';
@@ -197,7 +198,11 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
   const [fileReservasiNama, setFileReservasiNama] = useState('');
   const [fileSuratJalan, setFileSuratJalan] = useState('');
   const [fileSuratJalanNama, setFileSuratJalanNama] = useState('');
+  const [fileDaftarMaterial, setFileDaftarMaterial] = useState('');
+  const [fileDaftarMaterialNama, setFileDaftarMaterialNama] = useState('');
   const [scannedFromCamera, setScannedFromCamera] = useState(false);
+  const [scannedReservasiFromCamera, setScannedReservasiFromCamera] = useState(false);
+  const [scannedMaterialFromCamera, setScannedMaterialFromCamera] = useState(false);
   const [materialRows, setMaterialRows] = useState<MaterialPlnRow[]>(() => [createMaterialRow()]);
 
   const [saving, setSaving] = useState(false);
@@ -267,6 +272,7 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
       } else if (field === 'reservasi') {
         setFileReservasi(dataUrl);
         setFileReservasiNama(name);
+        setScannedReservasiFromCamera(false);
       } else {
         setFileSuratJalan(dataUrl);
         setFileSuratJalanNama(name);
@@ -319,6 +325,7 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
   };
 
   const handleApplyScannerToNewForm = (payload: {
+    docType: ScanDocumentType;
     materials: ExtractedMaterialItem[];
     pdfDataUrl: string;
     pdfFileName: string;
@@ -326,9 +333,19 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
     if (payload.materials.length > 0) {
       mergeExtractedMaterialsIntoForm(payload.materials);
     }
-    setFileSuratJalan(payload.pdfDataUrl);
-    setFileSuratJalanNama(payload.pdfFileName);
-    setScannedFromCamera(true);
+    if (payload.docType === 'surat_jalan') {
+      setFileSuratJalan(payload.pdfDataUrl);
+      setFileSuratJalanNama(payload.pdfFileName);
+      setScannedFromCamera(true);
+    } else if (payload.docType === 'surat_reservasi') {
+      setFileReservasi(payload.pdfDataUrl);
+      setFileReservasiNama(payload.pdfFileName);
+      setScannedReservasiFromCamera(true);
+    } else {
+      setFileDaftarMaterial(payload.pdfDataUrl);
+      setFileDaftarMaterialNama(payload.pdfFileName);
+      setScannedMaterialFromCamera(true);
+    }
   };
 
   const handleUpdateMaterialRow = (
@@ -356,7 +373,11 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
     setFileReservasiNama('');
     setFileSuratJalan('');
     setFileSuratJalanNama('');
+    setFileDaftarMaterial('');
+    setFileDaftarMaterialNama('');
     setScannedFromCamera(false);
+    setScannedReservasiFromCamera(false);
+    setScannedMaterialFromCamera(false);
     setMaterialRows([createMaterialRow()]);
     if (spkInputRef.current) spkInputRef.current.value = '';
     if (gambarInputRef.current) gambarInputRef.current.value = '';
@@ -400,12 +421,17 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
           file_spk_nama: fileSpkNama || undefined,
           file_gambar_pekerjaan: fileGambar || undefined,
           file_gambar_pekerjaan_nama: fileGambarNama || undefined,
-          file_reservasi: isPln && fileReservasi ? fileReservasi : undefined,
-          file_reservasi_nama: isPln && fileReservasiNama ? fileReservasiNama : undefined,
+          file_reservasi: fileReservasi || undefined,
+          file_reservasi_url: fileReservasi || undefined,
+          file_reservasi_nama: fileReservasiNama || undefined,
           file_surat_jalan: fileSuratJalan || undefined,
           file_surat_jalan_url: fileSuratJalan || undefined,
           file_surat_jalan_nama: fileSuratJalanNama || undefined,
+          file_daftar_material_url: fileDaftarMaterial || undefined,
+          file_daftar_material_nama: fileDaftarMaterialNama || undefined,
           from_scanner_pdf: scannedFromCamera && Boolean(fileSuratJalan),
+          from_scanner_reservasi: scannedReservasiFromCamera && Boolean(fileReservasi),
+          from_scanner_material: scannedMaterialFromCamera && Boolean(fileDaftarMaterial),
           material_pln: cleanedMaterials,
           status: 'Berjalan',
           is_technical_job: true,
@@ -745,7 +771,7 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
                     className="btn-silver-neu-3d min-h-[38px] px-3.5 py-1.5 !rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <ScanLine className="w-3.5 h-3.5 shrink-0" />
-                    <span>Scan Dokumen / Surat Jalan (Kamera HP &amp; Laptop)</span>
+                    <span>Scan Dokumen (Surat Jalan, Reservasi &amp; Material)</span>
                   </button>
 
                   <button
@@ -792,6 +818,7 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
                           onClick={() => {
                             setFileReservasi('');
                             setFileReservasiNama('');
+                            setScannedReservasiFromCamera(false);
                             if (reservasiInputRef.current) reservasiInputRef.current.value = '';
                           }}
                           className="btn-neu min-h-[40px] px-2.5 !rounded-xl text-rose-400 cursor-pointer"
@@ -846,36 +873,131 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
                   </div>
                 </div>
               ) : (
-                fileSuratJalan && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileText className="w-4 h-4 text-emerald-300 shrink-0" />
-                      <span className="font-bold text-emerald-200 truncate">
-                        PDF Scan Surat Jalan siap kirim: {fileSuratJalanNama}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <a
-                        href={fileSuratJalan}
-                        download={fileSuratJalanNama || 'Surat_Jalan_Scan.pdf'}
-                        className="text-sky-300 hover:text-sky-200 font-bold underline"
-                      >
-                        Unduh PDF
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFileSuratJalan('');
-                          setFileSuratJalanNama('');
-                          setScannedFromCamera(false);
-                        }}
-                        className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
-                      >
-                        Hapus
-                      </button>
-                    </div>
+                (fileSuratJalan || fileReservasi || fileDaftarMaterial) && (
+                  <div className="space-y-2">
+                    {fileSuratJalan && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="w-4 h-4 text-emerald-300 shrink-0" />
+                          <span className="font-bold text-emerald-200 truncate">
+                            PDF Scan Surat Jalan siap kirim: {fileSuratJalanNama}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={fileSuratJalan}
+                            download={fileSuratJalanNama || 'Surat_Jalan_Scan.pdf'}
+                            className="text-sky-300 hover:text-sky-200 font-bold underline"
+                          >
+                            Unduh PDF
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFileSuratJalan('');
+                              setFileSuratJalanNama('');
+                              setScannedFromCamera(false);
+                            }}
+                            className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {fileReservasi && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-500/35 bg-sky-500/10 px-3 py-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="w-4 h-4 text-sky-300 shrink-0" />
+                          <span className="font-bold text-sky-200 truncate">
+                            PDF Scan Surat Reservasi siap kirim: {fileReservasiNama}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={fileReservasi}
+                            download={fileReservasiNama || 'Surat_Reservasi_Scan.pdf'}
+                            className="text-sky-300 hover:text-sky-200 font-bold underline"
+                          >
+                            Unduh PDF
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFileReservasi('');
+                              setFileReservasiNama('');
+                              setScannedReservasiFromCamera(false);
+                            }}
+                            className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    {fileDaftarMaterial && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="w-4 h-4 text-amber-300 shrink-0" />
+                          <span className="font-bold text-amber-200 truncate">
+                            PDF Scan Daftar Material siap kirim: {fileDaftarMaterialNama}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <a
+                            href={fileDaftarMaterial}
+                            download={fileDaftarMaterialNama || 'Daftar_Material_Scan.pdf'}
+                            className="text-sky-300 hover:text-sky-200 font-bold underline"
+                          >
+                            Unduh PDF
+                          </a>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFileDaftarMaterial('');
+                              setFileDaftarMaterialNama('');
+                              setScannedMaterialFromCamera(false);
+                            }}
+                            className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )
+              )}
+
+              {isPln && fileDaftarMaterial && (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-4 h-4 text-amber-300 shrink-0" />
+                    <span className="font-bold text-amber-200 truncate">
+                      PDF Scan Daftar Material siap kirim: {fileDaftarMaterialNama}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <a
+                      href={fileDaftarMaterial}
+                      download={fileDaftarMaterialNama || 'Daftar_Material_Scan.pdf'}
+                      className="text-sky-300 hover:text-sky-200 font-bold underline"
+                    >
+                      Unduh PDF
+                    </a>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFileDaftarMaterial('');
+                        setFileDaftarMaterialNama('');
+                        setScannedMaterialFromCamera(false);
+                      }}
+                      className="text-rose-400 hover:text-rose-300 font-bold cursor-pointer"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                </div>
               )}
 
               {/* Tabel Material PLN Editable */}
@@ -1045,13 +1167,18 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
                       />
                       <AttachmentPill
                         label="Reservasi"
-                        dataUrl={job.file_reservasi}
-                        fileName={job.file_reservasi_nama}
+                        dataUrl={job.file_reservasi_url || job.file_reservasi}
+                        fileName={job.file_reservasi_nama || 'Surat_Reservasi.pdf'}
                       />
                       <AttachmentPill
                         label="Surat Jalan PDF"
                         dataUrl={suratJalanHref}
                         fileName={job.file_surat_jalan_nama || 'Surat_Jalan.pdf'}
+                      />
+                      <AttachmentPill
+                        label="Daftar Material PDF"
+                        dataUrl={job.file_daftar_material_url}
+                        fileName={job.file_daftar_material_nama || 'Daftar_Material.pdf'}
                       />
                       {canInput && (
                         <button
@@ -1061,10 +1188,10 @@ export const PenambahanPekerjaanPanel: React.FC<PenambahanPekerjaanPanelProps> =
                             setScannerOpen(true);
                           }}
                           className="btn-neu min-h-[36px] px-3 py-1.5 !rounded-xl text-[11px] font-bold inline-flex items-center gap-1.5 text-emerald-300 cursor-pointer"
-                          title="Scan Surat Jalan & kirim PDF ke Admin Kantor & Manager Teknik"
+                          title="Scan Surat Jalan, Surat Reservasi, atau Daftar Material & kirim PDF ke Admin Kantor & Manager Teknik"
                         >
                           <ScanLine className="w-3.5 h-3.5 shrink-0" />
-                          <span>Scan Surat Jalan</span>
+                          <span>Scan Dokumen</span>
                         </button>
                       )}
                       <button

@@ -721,6 +721,8 @@ export interface MaterialPlnRow {
   status_barang: MaterialPlnStatus;
 }
 
+export type ScanDocumentType = 'surat_jalan' | 'surat_reservasi' | 'daftar_material';
+
 export interface Proyek {
   id: string;
   kode_proyek: string;
@@ -736,10 +738,13 @@ export interface Proyek {
   file_gambar_pekerjaan?: string;
   file_gambar_pekerjaan_nama?: string;
   file_reservasi?: string;
+  file_reservasi_url?: string;
   file_reservasi_nama?: string;
   file_surat_jalan?: string;
   file_surat_jalan_url?: string;
   file_surat_jalan_nama?: string;
+  file_daftar_material_url?: string;
+  file_daftar_material_nama?: string;
   material_pln?: MaterialPlnRow[];
   skema_pembayaran?: string;
   lokasi: string;
